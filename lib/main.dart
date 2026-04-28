@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/auth/auth_service.dart';
-import 'package:teknisiku/screen/dashboard.dart'; // Pastikan class di file ini bernama HomePage
+import 'package:teknisiku/user/dashboard.dart'; // Pastikan class di file ini bernama HomePage
 
 void main() async {
   // 1. Wajib ada jika main adalah async
