@@ -4,16 +4,10 @@ import 'package:teknisiku/auth/auth_service.dart';
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key});
 
-  // HELPER: Fungsi ini menjamin data diambil secara berurutan
   Future<Map<String, dynamic>> _fetchFullDashboardData() async {
     final authService = AuthService();
-
-    // 1. Pastikan profil ada dulu
     final profile = await authService.getUserProfile();
-
-    // 2. Baru ambil perangkat menggunakan ID dari profil di atas
     final devices = await authService.getUserDevices();
-
     return {'profile': profile, 'devices': devices};
   }
 
@@ -24,11 +18,16 @@ class DashboardPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF0D1117),
       appBar: AppBar(
-        title: const Text("Dashboard Teknisiku"),
+        title: const Text(
+          "Dashboard TeknisiKu",
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+        ),
+        centerTitle: false,
+        elevation: 0,
         backgroundColor: const Color(0xFF161B22),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout_rounded, color: Colors.orangeAccent),
             onPressed: () async {
               await authService.logout();
               if (context.mounted) {
@@ -39,11 +38,11 @@ class DashboardPage extends StatelessWidget {
         ],
       ),
       body: FutureBuilder<Map<String, dynamic>>(
-        future: _fetchFullDashboardData(), // Panggil helper urutan di sini
+        future: _fetchFullDashboardData(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
-              child: CircularProgressIndicator(color: Colors.blue),
+              child: CircularProgressIndicator(color: Colors.orange),
             );
           }
 
@@ -60,71 +59,115 @@ class DashboardPage extends StatelessWidget {
           final List<dynamic> devices = snapshot.data?['devices'] ?? [];
 
           return RefreshIndicator(
-            onRefresh: () =>
-                _fetchFullDashboardData(), // Bisa ditarik ke bawah buat refresh
+            onRefresh: () => _fetchFullDashboardData(),
+            color: Colors.orange,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // --- SEKSI PROFIL ---
-                  const Text(
-                    "Informasi Profil",
-                    style: TextStyle(
-                      color: Colors.blue,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Table(
-                    border: TableBorder.all(
-                      color: Colors.white10,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                  // --- HEADER USER ---
+                  Row(
                     children: [
-                      _buildTableRow(
-                        "ID User",
-                        profileData['id_user']?.toString() ?? "-",
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.orangeAccent,
+                            width: 2,
+                          ),
+                        ),
+                        child: CircleAvatar(
+                          radius: 30,
+                          backgroundColor: Colors.blueGrey,
+                          // Menggunakan kunci 'gambar_profile' sesuai dengan kolom di tabel database kamu
+                          backgroundImage:
+                              profileData['gambar_profile'] != null &&
+                                  profileData['gambar_profile']
+                                      .toString()
+                                      .isNotEmpty
+                              ? NetworkImage(profileData['gambar_profile'])
+                              : null,
+                          child:
+                              profileData['gambar_profile'] == null ||
+                                  profileData['gambar_profile']
+                                      .toString()
+                                      .isEmpty
+                              ? const Icon(
+                                  Icons.person,
+                                  color: Colors.white,
+                                  size: 30,
+                                )
+                              : null,
+                        ),
                       ),
-                      _buildTableRow("Nama", profileData['nama'] ?? "User"),
-                      _buildTableRow("Email", profileData['email'] ?? "-"),
-                      _buildTableRow("No Telp", profileData['no_telp'] ?? "-"),
-                      _buildTableRow(
-                        "Role",
-                        profileData['role']?.toString().toUpperCase() ?? "-",
-                      ),
-                      _buildTableRow(
-                        "Verified",
-                        profileData['is_verified'] == true ? "Ya" : "Tidak",
+                      const SizedBox(width: 15),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profileData['nama'] ?? "User",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            profileData['email'] ?? "-",
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 30),
 
-                  // --- SEKSI PERANGKAT ---
-                  const Text(
-                    "Perangkat Saya",
-                    style: TextStyle(
-                      color: Colors.blue,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                  // --- SEKSI PROFIL (TABLE DIPERBAGUS) ---
+                  _buildSectionTitle("Informasi Akun"),
+                  const SizedBox(height: 12),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF161B22),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildProfileRow(
+                          "ID Pelanggan",
+                          profileData['id_user']?.toString() ?? "-",
+                          isFirst: true,
+                        ),
+                        _buildProfileRow(
+                          "No. Telepon",
+                          profileData['no_telp'] ?? "-",
+                        ),
+                        _buildProfileRow(
+                          "Status Akun",
+                          profileData['is_verified'] == true
+                              ? "Verified"
+                              : "Unverified",
+                          isLast: true,
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+
+                  const SizedBox(height: 35),
+
+                  // --- SEKSI PERANGKAT (IKON JADI GAMBAR) ---
+                  _buildSectionTitle("Perangkat Terdaftar"),
+                  const SizedBox(height: 12),
 
                   if (devices.isEmpty)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Text(
-                          "Belum ada perangkat terdaftar.",
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ),
-                    )
+                    _buildEmptyState()
                   else
                     ListView.builder(
                       shrinkWrap: true,
@@ -132,49 +175,66 @@ class DashboardPage extends StatelessWidget {
                       itemCount: devices.length,
                       itemBuilder: (context, index) {
                         final device = devices[index];
-                        return Card(
-                          color: const Color(0xFF1A212A),
-                          margin: const EdgeInsets.only(bottom: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                        // ASUMSI: API kamu mengirim field 'foto_perangkat'
+                        final String? imageUrl = device['foto_perangkat'];
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 15),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1A212A),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Colors.white.withOpacity(0.05),
+                            ),
                           ),
                           child: ListTile(
-                            leading: const Icon(
-                              Icons.laptop_mac,
-                              color: Colors.blue,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            leading: Container(
+                              width: 50,
+                              height: 50,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0D1117),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: imageUrl != null && imageUrl.isNotEmpty
+                                    ? Image.network(
+                                        imageUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (ctx, err, stack) =>
+                                            const Icon(
+                                              Icons.laptop_chromebook,
+                                              color: Colors.blue,
+                                            ),
+                                      )
+                                    : const Icon(
+                                        Icons.laptop_mac,
+                                        color: Colors.blue,
+                                      ),
+                              ),
                             ),
                             title: Text(
-                              device['nama'] ?? "Tanpa Nama",
+                              device['nama'] ?? "Unit Device",
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  "${device['merk']} ${device['model']} - Status: ${device['status']}",
-                                  style: const TextStyle(
-                                    color: Colors.grey,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                // MENAMPILKAN ID USER DI SINI
-                                Text(
-                                  "Owner ID: ${device['id_owner']}",
-                                  style: TextStyle(
-                                    color: Colors.blue.withOpacity(0.7),
-                                    fontSize: 10,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                ),
-                              ],
+                            subtitle: Text(
+                              "${device['merk']} ${device['model']} • ${device['status']}",
+                              style: const TextStyle(
+                                color: Colors.grey,
+                                fontSize: 12,
+                              ),
                             ),
                             trailing: const Icon(
-                              Icons.chevron_right,
+                              Icons.arrow_forward_ios_rounded,
                               color: Colors.white24,
+                              size: 16,
                             ),
                           ),
                         );
@@ -189,28 +249,79 @@ class DashboardPage extends StatelessWidget {
     );
   }
 
-  TableRow _buildTableRow(String label, String value) {
-    return TableRow(
+  Widget _buildSectionTitle(String title) {
+    return Row(
       children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.grey,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
+        Container(
+          width: 4,
+          height: 18,
+          decoration: BoxDecoration(
+            color: Colors.orange,
+            borderRadius: BorderRadius.circular(2),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            value,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildProfileRow(
+    String label,
+    String value, {
+    bool isFirst = false,
+    bool isLast = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: isLast
+              ? BorderSide.none
+              : const BorderSide(color: Colors.white10),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        children: [
+          const SizedBox(height: 20),
+          Icon(
+            Icons.devices_other_rounded,
+            size: 64,
+            color: Colors.white.withOpacity(0.1),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "Belum ada perangkat.",
+            style: TextStyle(color: Colors.grey),
+          ),
+        ],
+      ),
     );
   }
 }
