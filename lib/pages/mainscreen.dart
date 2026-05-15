@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
+import 'package:teknisiku/pages/user/setting_page.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -23,9 +24,7 @@ class _MainScreenState extends State<MainScreen> {
     const Center(
       child: Text("Halaman Pesan", style: TextStyle(color: Colors.white)),
     ),
-    const Center(
-      child: Text("Halaman Pengguna", style: TextStyle(color: Colors.white)),
-    ),
+    const SettingPage(),
   ];
 
   @override

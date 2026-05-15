@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthService {
   // Pattern Singleton supaya instance-nya cuma satu di seluruh aplikasi
@@ -16,6 +18,19 @@ class AuthService {
   static String? _accessToken;
 
   static String? get accessToken => _accessToken;
+
+  // Fungsi untuk memuat data dari cache saat aplikasi pertama kali dibuka
+  Future<void> loadSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? userJson = prefs.getString('user_profile');
+    final String? token = prefs.getString('access_token');
+
+    if (userJson != null && token != null) {
+      currentUserProfile = json.decode(userJson);
+      _accessToken = token;
+      debugPrint("DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}");
+    }
+  }
 
   Future<bool> login(String email, String password) async {
     try {
@@ -33,7 +48,12 @@ class AuthService {
         currentUserProfile = data['user'];
         _accessToken = data['token'] ?? data['access_token'];
 
-        print("Login Berhasil! Token disimpan.");
+        // SIMPAN KE CACHE (SharedPreferences)
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('user_profile', json.encode(currentUserProfile));
+        await prefs.setString('access_token', _accessToken!);
+
+        print("Login Berhasil! Sesi disimpan ke cache.");
         return true;
       }
       return false;
@@ -48,34 +68,13 @@ class AuthService {
   }
 
   Future<List<dynamic>> getUserDevices() async {
-    // Ambil ID dari profile yang sedang login
     final userId = currentUserProfile?['id_user'];
-
-    // Log untuk memastikan apakah userId sudah ada sebelum nembak API
-    print("DEBUG: Memulai getUserDevices untuk ID User: $userId");
-
-    if (_accessToken == null) {
-      print(
-        "DEBUG ERROR: Token tidak ada di memori. User ID saat ini: $userId",
-      );
-      return [];
-    }
-
-    if (userId == null) {
-      print(
-        "DEBUG ERROR: ID User null. Pastikan login berhasil dan profile tersimpan.",
-      );
-      return [];
-    }
+    if (_accessToken == null || userId == null) return [];
 
     try {
       final cleanToken = _accessToken!.replaceAll('"', '').trim();
-      final fullUrl = "$gatewayUrl/perangkat/my";
-
-      print("DEBUG: Nembak ke URL -> $fullUrl");
-
       final response = await http.get(
-        Uri.parse(fullUrl),
+        Uri.parse("$gatewayUrl/perangkat/my"),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $cleanToken',
@@ -84,35 +83,34 @@ class AuthService {
 
       if (response.statusCode == 200) {
         List<dynamic> devices = json.decode(response.body);
-
-        print(
-          "DEBUG SUCCESS: Berhasil ambil ${devices.length} perangkat untuk User: $userId",
-        );
-
         return devices.map((device) {
           device['id_owner'] = userId;
           return device;
         }).toList();
-      } else {
-        // Nampilin error backend lengkap dengan User ID yang bermasalah
-        print(
-          "DEBUG BACKEND ERROR (Status: ${response.statusCode}): ${response.body}",
-        );
-        print("Detail: Gagal ambil data perangkat untuk User ID: $userId");
-        return [];
       }
+      return [];
     } catch (e) {
-      // Nampilin error koneksi/sistem dengan User ID-nya
-      print(
-        "DEBUG EXCEPTION: Terjadi error saat fetching perangkat untuk ID: $userId. Error: $e",
-      );
       return [];
     }
   }
 
-  Future<void> logout() async {
-    await supabase.auth.signOut();
-    currentUserProfile = null;
-    _accessToken = null;
+  static Future<void> logout() async {
+    try {
+      // 1. Hapus dari cache
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('user_profile');
+      await prefs.remove('access_token');
+
+      // 2. Sign out dari Supabase
+      await Supabase.instance.client.auth.signOut();
+      
+      // 3. Bersihkan memori
+      _accessToken = null;
+      currentUserProfile = null;
+      
+      debugPrint("DEBUG: Logout berhasil, cache dibersihkan.");
+    } catch (e) {
+      debugPrint("Logout Error: $e");
+    }
   }
 }
