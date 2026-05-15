@@ -15,6 +15,8 @@ class AuthService {
   static Map<String, dynamic>? currentUserProfile;
   static String? _accessToken;
 
+  static String? get accessToken => _accessToken;
+
   Future<bool> login(String email, String password) async {
     try {
       final response = await http.post(
@@ -25,6 +27,7 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
+        print("DEBUG DATA DARI BACKEND: $data");
 
         // Simpan ke static memory
         currentUserProfile = data['user'];
