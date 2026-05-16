@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/pages/user/perangkat_saya.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -126,7 +127,9 @@ class _SettingPageState extends State<SettingPage> {
                   icon: Icons.laptop_mac_rounded,
                   title: "Perangkat Saya",
                   subtitle: subtitle,
-                  onTap: () {},
+                  onTap: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (context) => const PerangkatSayaPage()));
+                  },
                 );
               },
             ),
