@@ -13,6 +13,7 @@ class SettingPage extends StatefulWidget {
 class _SettingPageState extends State<SettingPage> {
   final DashboardService _dashboardService = DashboardService();
   final AuthService _authService = AuthService();
+  
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<dynamic>> _devicesFuture;
   bool _isLoggingOut = false;
@@ -20,6 +21,7 @@ class _SettingPageState extends State<SettingPage> {
   @override
   void initState() {
     super.initState();
+    // Inisialisasi future di initState agar tidak menembak API berulang kali saat build/setState
     _profileFuture = _dashboardService.getUserProfile();
     _devicesFuture = _authService.getUserDevices();
   }
@@ -27,7 +29,7 @@ class _SettingPageState extends State<SettingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF020C1B),
+      backgroundColor: const Color(0xFF020C1B), // Deep Blue Background khas TeknisiKu
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -37,189 +39,213 @@ class _SettingPageState extends State<SettingPage> {
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
+      body: FutureBuilder<Map<String, dynamic>?>(
+        future: _profileFuture,
+        builder: (context, profileSnapshot) {
+          // Nilai default / placeholder saat data sedang dimuat atau jika data kosong
+          String name = "Memuat...";
+          String username = "@user";
+          String? avatarUrl;
+          String role = "user"; // Fallback aman jika role tidak ditemukan
 
-            // --- SECTION: HEADER PROFIL ---
-            FutureBuilder<Map<String, dynamic>?>(
-              future: _profileFuture,
-              builder: (context, snapshot) {
-                String name = "Memuat...";
-                String username = "@user";
-                String? avatarUrl;
+          if (profileSnapshot.connectionState == ConnectionState.done && profileSnapshot.hasData) {
+            name = profileSnapshot.data!['nama'] ?? "Nama Pengguna";
+            username = "${profileSnapshot.data!['email'] ?? 'username'}";
+            avatarUrl = profileSnapshot.data!['gambar_profile'];
+            role = (profileSnapshot.data!['role'] ?? "user").toString().toLowerCase();
+          }
 
-                if (snapshot.connectionState == ConnectionState.done &&
-                    snapshot.hasData) {
-                  name = snapshot.data!['nama'] ?? "Ray Egan Primodium";
-                  username = "${snapshot.data!['email'] ?? 'rayganteng123'}";
-                  avatarUrl = snapshot.data!['gambar_profile'];
-                }
+          return SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              children: [
+                const SizedBox(height: 20),
 
-                return Column(
+                // ==========================================
+                // SECTION 1: HEADER PROFIL (FOTO & NAMA)
+                // ==========================================
+                Stack(
+                  alignment: Alignment.bottomRight,
                   children: [
-                    Stack(
-                      alignment: Alignment.bottomRight,
-                      children: [
-                        CircleAvatar(
-                          radius: 50,
-                          backgroundColor: const Color(0xFF1E6AFB),
-                          backgroundImage: avatarUrl != null
-                              ? NetworkImage(avatarUrl)
-                              : null,
-                          child: avatarUrl == null
-                              ? const Icon(
-                                  Icons.person,
-                                  size: 50,
-                                  color: Colors.white,
-                                )
-                              : null,
-                        ),
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFFF8C00),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.edit,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+                    CircleAvatar(
+                      radius: 50,
+                      backgroundColor: const Color(0xFF1E6AFB),
+                      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+                      child: avatarUrl == null
+                          ? const Icon(Icons.person, size: 50, color: Colors.white)
+                          : null,
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFF8C00), // Akses Orange Editor
+                        shape: BoxShape.circle,
                       ),
-                    ),
-                    Text(
-                      username,
-                      style: const TextStyle(color: Colors.grey, fontSize: 14),
+                      child: const Icon(Icons.edit, size: 16, color: Colors.white),
                     ),
                   ],
-                );
-              },
-            ),
-
-            const SizedBox(height: 32),
-
-            _buildSectionHeader("Personal"),
-            FutureBuilder<List<dynamic>>(
-              future: _devicesFuture,
-              builder: (context, snapshot) {
-                String subtitle = "Memuat...";
-                if (snapshot.connectionState == ConnectionState.done) {
-                  if (snapshot.hasData) {
-                    subtitle = "${snapshot.data!.length} Perangkat Terdaftar";
-                  } else {
-                    subtitle = "Gagal memuat data";
-                  }
-                }
-                return _buildSettingCard(
-                  icon: Icons.laptop_mac_rounded,
-                  title: "Perangkat Saya",
-                  subtitle: subtitle,
-                  onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) => const PerangkatSayaPage()));
-                  },
-                );
-              },
-            ),
-            _buildSettingCard(
-              icon: Icons.favorite_rounded,
-              title: "Favorit Saya",
-              subtitle: "Toko dan Layanan Tersimpan",
-              onTap: () {},
-            ),
-
-            const SizedBox(height: 24),
-
-            _buildSectionHeader("Account Center"),
-            _buildSettingCard(
-              icon: Icons.person_outline_rounded,
-              title: "Ubah Profil",
-              onTap: () {},
-            ),
-            _buildSettingCard(
-              icon: Icons.settings_suggest_outlined,
-              title: "Ubah Konfigurasi Akun",
-              onTap: () {},
-            ),
-
-            const SizedBox(height: 24),
-
-            // --- BUTTON LOGOUT ---
-            SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                onPressed: _isLoggingOut ? null : _showLogoutConfirmation,
-                icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
-                label: const Text(
-                  "Keluar Akun",
-                  style: TextStyle(
-                    color: Colors.redAccent,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Colors.redAccent),
+                const SizedBox(height: 4),
+                Text(
+                  username,
+                  style: const TextStyle(color: Colors.grey, fontSize: 14),
+                ),
+
+                const SizedBox(height: 32),
+
+                // ==========================================
+                // OTRORITAS KONDISI 1: USER & ADMIN
+                // Menampilkan Menu "Perangkat Saya" & "Favorit Saya"
+                // ==========================================
+                if (role == "user" || role == "admin") ...[
+                  _buildSectionHeader("Personal"),
+                  FutureBuilder<List<dynamic>>(
+                    future: _devicesFuture,
+                    builder: (context, deviceSnapshot) {
+                      String subtitle = "Memuat...";
+                      if (deviceSnapshot.connectionState == ConnectionState.done) {
+                        if (deviceSnapshot.hasData) {
+                          subtitle = "${deviceSnapshot.data!.length} Perangkat Terdaftar";
+                        } else {
+                          subtitle = "Gagal memuat data";
+                        }
+                      }
+                      return _buildSettingCard(
+                        icon: Icons.laptop_mac_rounded,
+                        title: "Perangkat Saya",
+                        subtitle: subtitle,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const PerangkatSayaPage()),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  _buildSettingCard(
+                    icon: Icons.favorite_rounded,
+                    title: "Favorit Saya",
+                    subtitle: "Toko dan Layanan Tersimpan",
+                    onTap: () {},
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
+                // ==========================================
+                // OTORITAS KONDISI 2: OWNER (PEMILIK TOKO)
+                // Menampilkan Menu "Tambah Cabang" & "Edit Cabang Saya"
+                // ==========================================
+                if (role == "owner") ...[
+                  _buildSectionHeader("Manajemen Toko"),
+                  _buildSettingCard(
+                    icon: Icons.add_business_rounded,
+                    title: "Tambah Cabang",
+                    subtitle: "Buka cabang teknisi baru",
+                    onTap: () {},
+                  ),
+                  _buildSettingCard(
+                    icon: Icons.store_mall_directory_rounded,
+                    title: "Edit Cabang Saya",
+                    subtitle: "Atur informasi dan operasional toko",
+                    onTap: () {},
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
+                // ==========================================
+                // ACCOUNT CENTER (GLOBAL - SEMUA ROLE ACCESSIBLE)
+                // Otoritas Teknisi otomatis langsung lompat ke bagian ini
+                // ==========================================
+                _buildSectionHeader("Account Center"),
+                _buildSettingCard(
+                  icon: Icons.person_outline_rounded,
+                  title: "Ubah Profil",
+                  onTap: () {},
+                ),
+                _buildSettingCard(
+                  icon: Icons.settings_suggest_outlined,
+                  title: "Ubah Konfigurasi Akun",
+                  onTap: () {},
+                ),
+
+                const SizedBox(height: 32),
+
+                // ==========================================
+                // BUTTON LOGOUT (GLOBAL - SEMUA ROLE ACCESSIBLE)
+                // ==========================================
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    onPressed: _isLoggingOut ? null : _showLogoutConfirmation,
+                    icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+                    label: const Text(
+                      "Keluar Akun",
+                      style: TextStyle(
+                        color: Colors.redAccent,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: Colors.redAccent),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 40),
+              ],
             ),
-            const SizedBox(height: 40),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
+  // --- WIDGET DIALOG KONFIRMASI KELUAR ---
   void _showLogoutConfirmation() {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF0A192F),
-        title: const Text("Keluar", style: TextStyle(color: Colors.white)),
+        title: const Text("Keluar", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         content: const Text(
-          "Apakah Anda yakin ingin keluar?",
+          "Apakah Anda yakin ingin keluar dari aplikasi TeknisiKu?",
           style: TextStyle(color: Colors.white70),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text("Batal"),
+            child: const Text("Batal", style: TextStyle(color: Colors.grey)),
           ),
           TextButton(
             onPressed: () async {
-              // 1. Tutup dialog segera
-              Navigator.pop(dialogContext);
-
-              // 2. Tandai sedang proses logout
-              setState(() => _isLoggingOut = true);
-
-              // 3. Jalankan logout
-              await AuthService.logout();
-
-              // 4. Navigasi ke Login
+              Navigator.pop(dialogContext); // Tutup dialog modal
+              setState(() => _isLoggingOut = true); // Aktifkan loading/disabled state
+              
+              await AuthService.logout(); // Panggil fungsi logout hapus token jwt/session
+              
               if (mounted) {
+                // Bersihkan stack page dan tendang kembali ke halaman login utama
                 Navigator.of(context, rootNavigator: true)
                     .pushNamedAndRemoveUntil('/login', (route) => false);
               }
             },
             child: const Text(
               "Keluar",
-              style: TextStyle(color: Colors.redAccent),
+              style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -227,6 +253,7 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
+  // --- REUSABLE COMPONENT: LABEL GRUP HEADER ---
   Widget _buildSectionHeader(String title) {
     return Container(
       width: double.infinity,
@@ -237,7 +264,7 @@ class _SettingPageState extends State<SettingPage> {
             width: 4,
             height: 16,
             decoration: BoxDecoration(
-              color: const Color(0xFFFF8C00),
+              color: const Color(0xFFFF8C00), // Aksen balok vertikal orange
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -255,6 +282,7 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
+  // --- REUSABLE COMPONENT: KARTU ITEM SETTING ---
   Widget _buildSettingCard({
     required IconData icon,
     required String title,
@@ -270,10 +298,11 @@ class _SettingPageState extends State<SettingPage> {
       ),
       child: ListTile(
         onTap: onTap,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E6AFB).withValues(alpha: 0.1),
+            color: const Color(0xFF1E6AFB).withValues(alpha: 0.1), // Background ikon biru transparan
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(icon, color: const Color(0xFF1E6AFB), size: 24),
