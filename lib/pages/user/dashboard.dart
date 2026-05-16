@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
-// Import service yang baru dibuat
-// import 'package:your_app/services/dashboard_service.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -21,7 +19,6 @@ class _DashboardPageState extends State<DashboardPage> {
       body: SafeArea(
         child: Center(
           child: Container(
-            // Membatasi lebar agar tidak aneh saat debug di Chrome/Web
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -61,22 +58,18 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- HEADER: Integrasi Supabase ---
+  // --- HEADER ---
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: FutureBuilder<Map<String, dynamic>?>(
         future: _dashboardService.getUserProfile(),
         builder: (context, snapshot) {
-          // State awal saat loading
           String name = "Memuat...";
           String? avatarUrl;
 
           if (snapshot.connectionState == ConnectionState.done) {
-            // Di dalam _buildHeader
             if (snapshot.hasData && snapshot.data != null) {
-              // Cek kembali: apakah kuncinya 'nama', 'full_name', atau 'nama_lengkap'?
-              // Gunakan operator ?? untuk memberikan fallback jika null
               name =
                   snapshot.data!['nama'] ??
                   snapshot.data!['nama_lengkap'] ??
@@ -202,7 +195,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- VERTICAL GRID: Card Toko ---
+  // --- VERTICAL GRID ---
   Widget _buildVerticalShopGrid() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -228,18 +221,19 @@ class _DashboardPageState extends State<DashboardPage> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: branches.length,
+            // Mengubah childAspectRatio ke 0.73 agar box sedikit lebih panjang ke bawah memberi ruang teks
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
-              childAspectRatio: 0.75,
+              childAspectRatio: 0.73,
             ),
             itemBuilder: (context, index) {
               final item = branches[index];
               return _buildShopCard(
                 item['nama_cabang'] ?? "Unknown",
-                "4.5", // Dummy rating karena belum ada di tabel
-                item['gambar'], // URL dari storage
+                "4.5",
+                item['gambar'],
                 item['alamat_lengkap'] ?? "-",
               );
             },
@@ -249,7 +243,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // Update parameter ShopCard agar menerima gambar dan alamat
+  // FIXED & RESPONSIVE SHOP CARD
   Widget _buildShopCard(
     String name,
     String rating,
@@ -264,28 +258,35 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Bagian Gambar
-          Container(
-            height: 200,
-            width: double.infinity,
-            margin: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              image: imageUrl != null
-                  ? DecorationImage(
-                      image: NetworkImage(imageUrl),
-                      fit: BoxFit.cover,
-                    )
+          // 1. Bagian Gambar dibuat Fleksibel menggunakan Expanded (Mencegah Overflow)
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              margin: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                image: imageUrl != null
+                    ? DecorationImage(
+                        image: NetworkImage(imageUrl),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
+                color: Colors.white10,
+              ),
+              child: imageUrl == null
+                  ? const Icon(Icons.image_outlined, color: Colors.grey)
                   : null,
-              color: Colors.white10,
             ),
-            child: imageUrl == null
-                ? const Icon(Icons.image_outlined, color: Colors.grey)
-                : null,
           ),
-          // Bagian Teks
+
+          // 2. Bagian Teks dengan Padding yang proporsional
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.only(
+              left: 10,
+              right: 10,
+              bottom: 12,
+              top: 4,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -299,9 +300,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                const SizedBox(height: 2),
                 const Text(
                   "Hardware & Upgrade",
-                  style: TextStyle(color: Colors.grey, fontSize: 9),
+                  style: TextStyle(color: Colors.grey, fontSize: 10),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -309,22 +311,21 @@ class _DashboardPageState extends State<DashboardPage> {
                     const Icon(
                       Icons.star_rounded,
                       color: Color(0xFFFF8C00),
-                      size: 14,
+                      size: 15,
                     ),
                     Text(
                       " $rating",
                       style: const TextStyle(
                         color: Colors.white70,
-                        fontSize: 10,
+                        fontSize: 11,
                       ),
                     ),
                     const Spacer(),
-                    // Menampilkan alamat singkat atau dummy jarak
-                    const Icon(Icons.location_on, color: Colors.grey, size: 10),
+                    const Icon(Icons.location_on, color: Colors.grey, size: 12),
                     const SizedBox(width: 2),
                     const Text(
                       "1 km",
-                      style: TextStyle(color: Colors.grey, fontSize: 10),
+                      style: TextStyle(color: Colors.grey, fontSize: 11),
                     ),
                   ],
                 ),
@@ -382,45 +383,54 @@ class _DashboardPageState extends State<DashboardPage> {
             'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?q=80&w=500',
           ),
           fit: BoxFit.cover,
-          colorFilter: ColorFilter.mode(
-            Colors.black.withValues(alpha: 0.4),
-            BlendMode.darken,
-          ),
         ),
       ),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-            ),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.8),
+              Colors.black.withValues(alpha: 0.1),
+            ],
           ),
-          Text(
-            loc,
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
-          ),
-          const SizedBox(height: 10),
-          ElevatedButton(
-            onPressed: () {},
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1E6AFB),
-              minimumSize: const Size(100, 32),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
               ),
             ),
-            child: const Text(
-              "Pelajari lebih lanjut",
-              style: TextStyle(color: Colors.white, fontSize: 10),
+            Text(
+              loc,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            ElevatedButton(
+              onPressed: () {},
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1E6AFB),
+                minimumSize: const Size(100, 32),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: const Text(
+                "Pelajari lebih lanjut",
+                style: TextStyle(color: Colors.white, fontSize: 10),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

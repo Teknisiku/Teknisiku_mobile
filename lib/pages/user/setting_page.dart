@@ -11,13 +11,16 @@ class SettingPage extends StatefulWidget {
 
 class _SettingPageState extends State<SettingPage> {
   final DashboardService _dashboardService = DashboardService();
+  final AuthService _authService = AuthService();
   late Future<Map<String, dynamic>?> _profileFuture;
+  late Future<List<dynamic>> _devicesFuture;
   bool _isLoggingOut = false;
 
   @override
   void initState() {
     super.initState();
     _profileFuture = _dashboardService.getUserProfile();
+    _devicesFuture = _authService.getUserDevices();
   }
 
   @override
@@ -108,11 +111,24 @@ class _SettingPageState extends State<SettingPage> {
             const SizedBox(height: 32),
 
             _buildSectionHeader("Personal"),
-            _buildSettingCard(
-              icon: Icons.laptop_mac_rounded,
-              title: "Perangkat Saya",
-              subtitle: "3 Perangkat Terdaftar",
-              onTap: () {},
+            FutureBuilder<List<dynamic>>(
+              future: _devicesFuture,
+              builder: (context, snapshot) {
+                String subtitle = "Memuat...";
+                if (snapshot.connectionState == ConnectionState.done) {
+                  if (snapshot.hasData) {
+                    subtitle = "${snapshot.data!.length} Perangkat Terdaftar";
+                  } else {
+                    subtitle = "Gagal memuat data";
+                  }
+                }
+                return _buildSettingCard(
+                  icon: Icons.laptop_mac_rounded,
+                  title: "Perangkat Saya",
+                  subtitle: subtitle,
+                  onTap: () {},
+                );
+              },
             ),
             _buildSettingCard(
               icon: Icons.favorite_rounded,
