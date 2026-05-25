@@ -8,40 +8,37 @@ class DashboardService {
   factory DashboardService() => _instance;
   DashboardService._internal();
 
-  // Gunakan 10.0.2.2 jika menggunakan emulator Android untuk akses localhost PC
-  final String gatewayUrl = "http://192.168.1.196:3000/api";
+  final String gatewayUrl = "http://10.55.169.223:3000/api";
   final AuthService _authService = AuthService();
 
-  /// Fungsi mengambil data Cabang dari API Gateway
+  // ─── Helper: Header dengan token ─────────────────────────────────────────────
+  Map<String, String>? _authHeaders() {
+    final String? token = AuthService.accessToken;
+    if (token == null) {
+      print("DEBUG ERROR: Token tidak ditemukan. User mungkin belum login.");
+      return null;
+    }
+    final cleanToken = token.replaceAll('"', '').trim();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $cleanToken',
+    };
+  }
+
+  /// Fungsi mengambil semua data Cabang dari API Gateway
   Future<List<Map<String, dynamic>>> getNearbyBranches() async {
     try {
-      // 1. Ambil token dari static getter di AuthService
-      final String? token = AuthService.accessToken;
+      final headers = _authHeaders();
+      if (headers == null) return [];
 
-      if (token == null) {
-        print("DEBUG ERROR: DashboardService tidak menemukan token. User mungkin belum login.");
-        return [];
-      }
-
-      // Bersihkan token dari karakter kutip jika ada
-      final cleanToken = token.replaceAll('"', '').trim();
-
-      // 2. Request ke API Gateway endpoint /cabang
       final response = await http.get(
         Uri.parse("$gatewayUrl/cabang"),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $cleanToken',
-        },
+        headers: headers,
       );
 
       if (response.statusCode == 200) {
-        // Dekode response body menjadi List
         final List<dynamic> rawData = json.decode(response.body);
-        
         print("DEBUG SUCCESS: Ditemukan ${rawData.length} data cabang di database.");
-
-        // Pastikan konversi ke List<Map<String, dynamic>> aman
         return rawData.map((item) => Map<String, dynamic>.from(item)).toList();
       } else {
         print("DEBUG API ERROR: Status ${response.statusCode} - ${response.body}");
@@ -53,13 +50,38 @@ class DashboardService {
     }
   }
 
+  /// Fungsi mengambil detail satu Cabang berdasarkan ID
+  /// Digunakan saat navigasi ke DetailTokoPage
+  Future<Map<String, dynamic>?> getCabangById(String cabangId) async {
+    try {
+      final headers = _authHeaders();
+      if (headers == null) return null;
+
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/cabang/$cabangId"),
+        headers: headers,
+      );
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = json.decode(response.body);
+        print("DEBUG SUCCESS: Detail cabang $cabangId berhasil diambil.");
+        return data;
+      } else {
+        print("DEBUG API ERROR: Status ${response.statusCode} - ${response.body}");
+        return null;
+      }
+    } catch (e) {
+      print("DEBUG EXCEPTION: Gagal mengambil detail cabang. Error: $e");
+      return null;
+    }
+  }
+
   /// Fungsi mengambil data Profil User
   Future<Map<String, dynamic>?> getUserProfile() async {
     try {
-      // Mengambil profile yang sudah disimpan saat login di AuthService
       final profile = await _authService.getUserProfile();
-      
-      if (profile == null || profile.isEmpty) {
+
+      if (profile.isEmpty) {
         print("DEBUG WARNING: Profil di memori kosong.");
         return null;
       }

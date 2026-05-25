@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/detail_toko_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -58,7 +59,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- HEADER ---
+  // ─── HEADER ──────────────────────────────────────────────────────────────────
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -125,7 +126,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- SEARCH BAR ---
+  // ─── SEARCH BAR ──────────────────────────────────────────────────────────────
   Widget _buildSearchBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -149,7 +150,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- FILTER SECTION ---
+  // ─── FILTER SECTION ──────────────────────────────────────────────────────────
   Widget _buildFilterSection() {
     List<String> filters = ["Terdekat", "Populer", "Terbaik", "Termurah"];
     return SizedBox(
@@ -195,7 +196,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- VERTICAL GRID ---
+  // ─── VERTICAL GRID "Untuk Anda" ──────────────────────────────────────────────
   Widget _buildVerticalShopGrid() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -221,7 +222,6 @@ class _DashboardPageState extends State<DashboardPage> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: branches.length,
-            // Mengubah childAspectRatio ke 0.73 agar box sedikit lebih panjang ke bawah memberi ruang teks
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
@@ -231,10 +231,11 @@ class _DashboardPageState extends State<DashboardPage> {
             itemBuilder: (context, index) {
               final item = branches[index];
               return _buildShopCard(
-                item['nama_cabang'] ?? "Unknown",
-                "4.5",
-                item['gambar'],
-                item['alamat_lengkap'] ?? "-",
+                cabangId: item['id']?.toString() ?? '',
+                name: item['nama_cabang'] ?? "Unknown",
+                rating: "4.5",
+                imageUrl: item['gambar'],
+                address: item['alamat_lengkap'] ?? "-",
               );
             },
           );
@@ -243,101 +244,114 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // FIXED & RESPONSIVE SHOP CARD
-  Widget _buildShopCard(
-    String name,
-    String rating,
+  // ─── SHOP CARD (dengan navigasi) ─────────────────────────────────────────────
+  Widget _buildShopCard({
+    required String cabangId,
+    required String name,
+    required String rating,
     String? imageUrl,
-    String address,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Bagian Gambar dibuat Fleksibel menggunakan Expanded (Mencegah Overflow)
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                image: imageUrl != null
-                    ? DecorationImage(
-                        image: NetworkImage(imageUrl),
-                        fit: BoxFit.cover,
-                      )
+    required String address,
+  }) {
+    return GestureDetector(
+      // ✅ NAVIGASI KE DETAIL TOKO
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DetailTokoPage(
+              cabangId: cabangId,
+              cabangNama: name,
+            ),
+          ),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  image: imageUrl != null
+                      ? DecorationImage(
+                          image: NetworkImage(imageUrl),
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                  color: Colors.white10,
+                ),
+                child: imageUrl == null
+                    ? const Icon(Icons.image_outlined, color: Colors.grey)
                     : null,
-                color: Colors.white10,
               ),
-              child: imageUrl == null
-                  ? const Icon(Icons.image_outlined, color: Colors.grey)
-                  : null,
             ),
-          ),
-
-          // 2. Bagian Teks dengan Padding yang proporsional
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 10,
-              right: 10,
-              bottom: 12,
-              top: 4,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
+            Padding(
+              padding: const EdgeInsets.only(
+                left: 10,
+                right: 10,
+                bottom: 12,
+                top: 4,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  "Hardware & Upgrade",
-                  style: TextStyle(color: Colors.grey, fontSize: 10),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.star_rounded,
-                      color: Color(0xFFFF8C00),
-                      size: 15,
-                    ),
-                    Text(
-                      " $rating",
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 11,
+                  const SizedBox(height: 2),
+                  const Text(
+                    "Hardware & Upgrade",
+                    style: TextStyle(color: Colors.grey, fontSize: 10),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        color: Color(0xFFFF8C00),
+                        size: 15,
                       ),
-                    ),
-                    const Spacer(),
-                    const Icon(Icons.location_on, color: Colors.grey, size: 12),
-                    const SizedBox(width: 2),
-                    const Text(
-                      "1 km",
-                      style: TextStyle(color: Colors.grey, fontSize: 11),
-                    ),
-                  ],
-                ),
-              ],
+                      Text(
+                        " $rating",
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const Spacer(),
+                      const Icon(Icons.location_on,
+                          color: Colors.grey, size: 12),
+                      const SizedBox(width: 2),
+                      const Text(
+                        "1 km",
+                        style: TextStyle(color: Colors.grey, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // --- DUMMY COMPONENTS ---
+  // ─── SECTION TITLE ───────────────────────────────────────────────────────────
   Widget _buildSectionTitle(String title) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -358,78 +372,135 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  // ─── HORIZONTAL BRANCHES "Cari Cabang" ───────────────────────────────────────
   Widget _buildHorizontalBranches() {
-    return SizedBox(
-      height: 160,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(left: 20),
-        children: [
-          _buildHeroCard("HP Service Center", "Semarang"),
-          _buildHeroCard("ASUS Service", "Tembalang"),
-        ],
-      ),
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _dashboardService.getNearbyBranches(),
+      builder: (context, snapshot) {
+        // Fallback ke dummy jika API belum siap
+        final branches = snapshot.data ?? [];
+
+        final List<Map<String, String>> items = branches.isNotEmpty
+            ? branches
+                .map((b) => {
+                      'id': b['id']?.toString() ?? '',
+                      'title': b['nama_cabang']?.toString() ?? 'Service Center',
+                      'loc': b['kota']?.toString() ?? '-',
+                    })
+                .toList()
+            : [
+                {'id': '', 'title': 'HP Service Center', 'loc': 'Semarang'},
+                {'id': '', 'title': 'ASUS Service', 'loc': 'Tembalang'},
+              ];
+
+        return SizedBox(
+          height: 160,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(left: 20),
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return _buildHeroCard(
+                cabangId: item['id'] ?? '',
+                title: item['title'] ?? '',
+                loc: item['loc'] ?? '',
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildHeroCard(String title, String loc) {
-    return Container(
-      width: 260,
-      margin: const EdgeInsets.only(right: 15),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        image: DecorationImage(
-          image: const NetworkImage(
-            'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?q=80&w=500',
+  // ─── HERO CARD (dengan navigasi) ─────────────────────────────────────────────
+  Widget _buildHeroCard({
+    required String cabangId,
+    required String title,
+    required String loc,
+  }) {
+    return GestureDetector(
+      // ✅ NAVIGASI KE DETAIL TOKO
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DetailTokoPage(
+              cabangId: cabangId,
+              cabangNama: title,
+            ),
           ),
-          fit: BoxFit.cover,
-        ),
-      ),
+        );
+      },
       child: Container(
+        width: 260,
+        margin: const EdgeInsets.only(right: 15),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.8),
-              Colors.black.withValues(alpha: 0.1),
-            ],
+          image: const DecorationImage(
+            image: NetworkImage(
+              'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?q=80&w=500',
+            ),
+            fit: BoxFit.cover,
           ),
         ),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.8),
+                Colors.black.withValues(alpha: 0.1),
+              ],
             ),
-            Text(
-              loc,
-              style: const TextStyle(color: Colors.white70, fontSize: 11),
-            ),
-            const SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: () {},
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E6AFB),
-                minimumSize: const Size(100, 32),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
                 ),
               ),
-              child: const Text(
-                "Pelajari lebih lanjut",
-                style: TextStyle(color: Colors.white, fontSize: 10),
+              Text(
+                loc,
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              ElevatedButton(
+                onPressed: () {
+                  // ✅ Tombol juga navigasi ke detail
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => DetailTokoPage(
+                        cabangId: cabangId,
+                        cabangNama: title,
+                      ),
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E6AFB),
+                  minimumSize: const Size(100, 32),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  "Pelajari lebih lanjut",
+                  style: TextStyle(color: Colors.white, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

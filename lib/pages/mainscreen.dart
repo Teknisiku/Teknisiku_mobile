@@ -24,7 +24,7 @@ class _MainScreenState extends State<MainScreen> {
         // 1. State Menunggu: Tampilkan loading screen dengan tema Deep Blue
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            backgroundColor: const Color(0xFF020C1B),
+            backgroundColor: Color(0xFF020C1B),
             body: Center(
               child: CircularProgressIndicator(color: Color(0xFFFF8C00)),
             ),
@@ -120,7 +120,7 @@ class _MainScreenState extends State<MainScreen> {
         color: const Color(0xFF0A192F),
         shape: const CircularNotchedRectangle(),
         notchMargin: 6,
-        child: Container(
+        child: SizedBox(
           height: 60,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
