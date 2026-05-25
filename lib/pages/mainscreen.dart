@@ -4,6 +4,7 @@ import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
+import 'package:teknisiku/pages/user/daftar_invoice.dart';
 
 
 class MainScreen extends StatefulWidget {
@@ -57,7 +58,7 @@ class _MainScreenState extends State<MainScreen> {
     final List<Widget> userPages = [
       const DashboardPage(), // Halaman Toko Terdekat yang kamu buat kemarin
       const Center(child: Text("Halaman Toko", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Halaman Pesanan Saya", style: TextStyle(color: Colors.white))),
+      const DaftarInvoicePage(),
       const ChatListPage(),
       const SettingPage(),
     ];
