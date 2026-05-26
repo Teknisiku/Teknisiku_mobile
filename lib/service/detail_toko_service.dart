@@ -8,7 +8,7 @@ class DetailTokoService {
   factory DetailTokoService() => _instance;
   DetailTokoService._internal();
 
-  final String gatewayUrl = "http://10.55.169.223:3000/api";
+  final String gatewayUrl = "http://192.168.1.192:3000/api";
 
   /// Ambil detail satu cabang berdasarkan ID
   Future<Map<String, dynamic>?> getCabangDetail(String cabangId) async {

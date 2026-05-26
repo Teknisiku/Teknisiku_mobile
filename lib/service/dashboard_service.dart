@@ -8,7 +8,7 @@ class DashboardService {
   factory DashboardService() => _instance;
   DashboardService._internal();
 
-  final String gatewayUrl = "http://10.55.169.223:3000/api";
+  final String gatewayUrl = "http://192.168.1.192:3000/api";
   final AuthService _authService = AuthService();
 
   // ─── Helper: Header dengan token ─────────────────────────────────────────────
