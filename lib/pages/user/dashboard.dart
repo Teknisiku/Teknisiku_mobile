@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/cabang_detail.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -230,7 +231,6 @@ class _DashboardPageState extends State<DashboardPage> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: branches.length,
-            // Mengubah childAspectRatio ke 0.73 agar box sedikit lebih panjang ke bawah memberi ruang teks
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
@@ -239,11 +239,25 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             itemBuilder: (context, index) {
               final item = branches[index];
-              return _buildShopCard(
-                item['nama_cabang'] ?? "Unknown",
-                "4.5",
-                item['gambar'],
-                item['alamat_lengkap'] ?? "-",
+
+              return InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => CabangDetailPage(
+                        idCabang: item['id_cabang'].toString(),
+                      ),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: _buildShopCard(
+                  item['nama_cabang'] ?? "Unknown",
+                  "4.5",
+                  item['gambar'],
+                  item['alamat_lengkap'] ?? "-",
+                ),
               );
             },
           );
@@ -267,7 +281,6 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Bagian Gambar dibuat Fleksibel menggunakan Expanded (Mencegah Overflow)
           Expanded(
             child: Container(
               width: double.infinity,
@@ -288,7 +301,6 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ),
 
-          // 2. Bagian Teks dengan Padding yang proporsional
           Padding(
             padding: const EdgeInsets.only(
               left: 10,
