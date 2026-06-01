@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/toko_lengkap.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -355,7 +357,7 @@ class _DashboardPageState extends State<DashboardPage> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => const TokoLengkapPage(),
+                builder: (_) => TokoLengkapPage(),
               ),
             );
           }
