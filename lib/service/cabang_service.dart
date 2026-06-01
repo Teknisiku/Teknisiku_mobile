@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:teknisiku/service/auth_service.dart';
 
 class CabangService {
-  final String gatewayUrl = "http://192.168.1.197:3000/api";
+  final String gatewayUrl = "http://192.168.1.195:3000/api";
 
   /// Mengambil detail cabang berdasarkan ID
   Future<Map<String, dynamic>?> getCabangDetail(String idCabang) async {
@@ -15,9 +15,7 @@ class CabangService {
       final cleanToken = token.replaceAll('"', '').trim();
       final response = await http.get(
         Uri.parse("$gatewayUrl/cabang/$idCabang"),
-        headers: {
-          'Authorization': 'Bearer $cleanToken',
-        },
+        headers: {'Authorization': 'Bearer $cleanToken'},
       );
 
       if (response.statusCode == 200) {
@@ -38,14 +36,14 @@ class CabangService {
       final cleanToken = token.replaceAll('"', '').trim();
       final response = await http.get(
         Uri.parse("$gatewayUrl/katalog-jasa"),
-        headers: {
-          'Authorization': 'Bearer $cleanToken',
-        },
+        headers: {'Authorization': 'Bearer $cleanToken'},
       );
 
       if (response.statusCode == 200) {
         final List<dynamic> allJasa = json.decode(response.body);
-        return allJasa.where((jasa) => jasa['id_cabang'].toString() == idCabang).toList();
+        return allJasa
+            .where((jasa) => jasa['id_cabang'].toString() == idCabang)
+            .toList();
       }
     } catch (e) {
       debugPrint("DEBUG ERROR getKatalogJasa: $e");
@@ -62,18 +60,46 @@ class CabangService {
       final cleanToken = token.replaceAll('"', '').trim();
       final response = await http.get(
         Uri.parse("$gatewayUrl/katalog-produk"),
-        headers: {
-          'Authorization': 'Bearer $cleanToken',
-        },
+        headers: {'Authorization': 'Bearer $cleanToken'},
       );
 
       if (response.statusCode == 200) {
         final List<dynamic> allProduk = json.decode(response.body);
-        return allProduk.where((produk) => produk['id_cabang'].toString() == idCabang).toList();
+        return allProduk
+            .where((produk) => produk['id_cabang'].toString() == idCabang)
+            .toList();
       }
     } catch (e) {
       debugPrint("DEBUG ERROR getKatalogProduk: $e");
     }
     return [];
+  }
+
+  /// Mengambil detail produk berdasarkan ID katalog produk
+  Future<Map<String, dynamic>?> getKatalogProdukDetail(String idProduk) async {
+    final token = AuthService.accessToken;
+    if (token == null) return null;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/katalog-produk"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      if (response.statusCode == 200) {
+        final List<dynamic> allProduk = json.decode(response.body);
+        final produk = allProduk.where((produk) {
+          return produk['id_katalog_produk'].toString() == idProduk;
+        }).toList();
+
+        if (produk.isNotEmpty) {
+          return Map<String, dynamic>.from(produk.first);
+        }
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR getKatalogProdukDetail: $e");
+    }
+    return null;
   }
 }

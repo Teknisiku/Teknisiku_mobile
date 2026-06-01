@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:teknisiku/pages/user/cabang_produk_detail.dart';
 import 'package:teknisiku/service/cabang_service.dart';
 
 class CabangKomponenTab extends StatefulWidget {
@@ -26,11 +27,18 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
       future: _futureProduk,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00)));
+          return const Center(
+            child: CircularProgressIndicator(color: Color(0xFFFF8C00)),
+          );
         }
 
         if (snapshot.hasError) {
-          return Center(child: Text("Error: ${snapshot.error}", style: const TextStyle(color: Colors.white)));
+          return Center(
+            child: Text(
+              "Error: ${snapshot.error}",
+              style: const TextStyle(color: Colors.white),
+            ),
+          );
         }
 
         final List<dynamic> daftarProduk = snapshot.data ?? [];
@@ -39,7 +47,14 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // --- SECTION PEMBERITAHUAN (BANNER) ---
-            const Text("Pemberitahuan", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text(
+              "Pemberitahuan",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const SizedBox(height: 12),
             SizedBox(
               height: 150,
@@ -57,7 +72,10 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
             // --- SEARCH BAR ---
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0A192F),
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: const TextField(
                 style: TextStyle(color: Colors.white),
                 decoration: InputDecoration(
@@ -71,14 +89,26 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
             const SizedBox(height: 24),
 
             // --- KATALOG PRODUK ---
-            const Text("Katalog Produk", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text(
+              "Katalog Produk",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const SizedBox(height: 16),
-            
+
             if (daftarProduk.isEmpty)
-              const Center(child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Text("Tidak ada produk tersedia di cabang ini", style: TextStyle(color: Colors.white54)),
-              ))
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    "Tidak ada produk tersedia di cabang ini",
+                    style: TextStyle(color: Colors.white54),
+                  ),
+                ),
+              )
             else
               GridView.builder(
                 shrinkWrap: true,
@@ -98,6 +128,15 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
                     imageUrl: produk['gambar'],
                     status: produk['status_produk'] ?? 'Tersedia',
                     stok: produk['stok']?.toString() ?? '0',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              CabangProdukDetailPage(produk: produk),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -124,56 +163,112 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
     String? imageUrl,
     required String status,
     required String stok,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Stack(
-            children: [
-              Container(
-                height: 100,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white10,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                  image: imageUrl != null ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover) : null,
-                ),
-                child: imageUrl == null ? const Icon(Icons.memory, color: Colors.white24, size: 40) : null,
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.orange, borderRadius: BorderRadius.circular(20)),
-                  child: Text(status, style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.all(10.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
               children: [
-                Text(nama, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 4),
-                Text("Stok: $stok", style: const TextStyle(color: Colors.white38, fontSize: 10)),
-                const SizedBox(height: 12),
                 Container(
+                  height: 100,
                   width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.orange, borderRadius: BorderRadius.circular(8)),
-                  child: Center(
-                    child: Text("Rp $harga", style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(16),
+                    ),
+                    image: imageUrl != null
+                        ? DecorationImage(
+                            image: NetworkImage(imageUrl),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
+                  ),
+                  child: imageUrl == null
+                      ? const Icon(
+                          Icons.memory,
+                          color: Colors.white24,
+                          size: 40,
+                        )
+                      : null,
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.orange,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      status,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.all(10.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nama,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Stok: $stok",
+                    style: const TextStyle(color: Colors.white38, fontSize: 10),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.orange,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Center(
+                      child: Text(
+                        "Rp $harga",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

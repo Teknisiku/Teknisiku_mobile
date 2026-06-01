@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,7 +12,7 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://192.168.1.197:3000/api";
+  final String gatewayUrl = "http://192.168.1.195:3000/api";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
@@ -28,16 +29,20 @@ class AuthService {
     if (userJson != null && token != null) {
       currentUserProfile = json.decode(userJson);
       _accessToken = token;
-      
+
       // Sinkronisasi Sesi ke Supabase saat muat cache
       try {
-        await supabase.auth.setSession(_accessToken!.replaceAll('"', '').trim());
+        await supabase.auth.setSession(
+          _accessToken!.replaceAll('"', '').trim(),
+        );
         debugPrint("DEBUG: Sesi Supabase dipulihkan dari cache.");
       } catch (e) {
         debugPrint("DEBUG: Gagal pulihkan sesi Supabase: $e");
       }
-      
-      debugPrint("DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}");
+
+      debugPrint(
+        "DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}",
+      );
     }
   }
 
@@ -60,7 +65,9 @@ class AuthService {
         // SINKRONISASI KE SUPABASE
         if (_accessToken != null) {
           try {
-            await supabase.auth.setSession(_accessToken!.replaceAll('"', '').trim());
+            await supabase.auth.setSession(
+              _accessToken!.replaceAll('"', '').trim(),
+            );
             debugPrint("DEBUG: Sesi Supabase berhasil disinkronkan.");
           } catch (supabaseError) {
             debugPrint("DEBUG: Gagal setSession Supabase: $supabaseError");
@@ -86,31 +93,132 @@ class AuthService {
     return currentUserProfile ?? {};
   }
 
+  Future<Map<String, dynamic>?> updateProfile({
+    required String nama,
+    Uint8List? imageBytes,
+    String? ext,
+    bool deleteExistingImage = false,
+  }) async {
+    if (_accessToken == null) {
+      debugPrint("DEBUG: Update profil gagal karena token null.");
+      return null;
+    }
+
+    try {
+      final cleanToken = _accessToken!.replaceAll('"', '').trim();
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse("$gatewayUrl/user/profile"),
+      );
+
+      request.headers['Authorization'] = 'Bearer $cleanToken';
+      request.fields['nama'] = nama;
+
+      if (imageBytes != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'gambar_profile',
+            imageBytes,
+            filename: 'profile_update.${ext ?? 'jpg'}',
+          ),
+        );
+      }
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        final updatedProfile = Map<String, dynamic>.from(decoded['data']);
+
+        currentUserProfile = {...?currentUserProfile, ...updatedProfile};
+
+        if (deleteExistingImage && imageBytes == null) {
+          final imageDeleted = await deleteProfileImage();
+          if (!imageDeleted) return null;
+        } else {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            'user_profile',
+            json.encode(currentUserProfile),
+          );
+        }
+
+        debugPrint("DEBUG: Profil berhasil diperbarui.");
+        return currentUserProfile;
+      }
+
+      debugPrint(
+        "DEBUG: Update profil gagal ${response.statusCode}: ${response.body}",
+      );
+    } catch (e) {
+      debugPrint("DEBUG ERROR updateProfile: $e");
+    }
+
+    return null;
+  }
+
+  Future<bool> deleteProfileImage() async {
+    if (_accessToken == null) {
+      debugPrint("DEBUG: Hapus foto profil gagal karena token null.");
+      return false;
+    }
+
+    try {
+      final cleanToken = _accessToken!.replaceAll('"', '').trim();
+      final response = await http.delete(
+        Uri.parse("$gatewayUrl/user/profile"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      if (response.statusCode == 200) {
+        currentUserProfile = {...?currentUserProfile, 'gambar_profile': null};
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('user_profile', json.encode(currentUserProfile));
+        debugPrint("DEBUG: Foto profil berhasil dihapus.");
+        return true;
+      }
+
+      debugPrint(
+        "DEBUG: Hapus foto profil gagal ${response.statusCode}: ${response.body}",
+      );
+    } catch (e) {
+      debugPrint("DEBUG ERROR deleteProfileImage: $e");
+    }
+
+    return false;
+  }
+
   Future<List<dynamic>> getUserDevices() async {
     // Ambil ID dari profile, coba beberapa kemungkinan key
     final userId = currentUserProfile?['id_user'] ?? currentUserProfile?['id'];
-    
+
     if (userId == null) {
       debugPrint("DEBUG: Tidak bisa mengambil perangkat karena userId null.");
       return [];
     }
 
     try {
-      debugPrint("DEBUG: Mengambil perangkat untuk userId: $userId dari Supabase...");
-      
+      debugPrint(
+        "DEBUG: Mengambil perangkat untuk userId: $userId dari Supabase...",
+      );
+
       // Ambil dari tabel 'perangkat' di Supabase dengan filter userId
       final List<dynamic> response = await supabase
           .from('perangkat')
           .select("*")
           .eq('id_user', userId);
 
-      debugPrint("DEBUG: Ditemukan ${response.length} perangkat dari Supabase.");
-      
+      debugPrint(
+        "DEBUG: Ditemukan ${response.length} perangkat dari Supabase.",
+      );
+
       // Jika kosong (mungkin RLS memblokir anon), coba fallback ke Gateway
       if (response.isEmpty) {
         return await _fetchDevicesFromGateway(userId);
       }
-      
+
       return response;
     } catch (e) {
       debugPrint("DEBUG ERROR getUserDevices (Supabase): $e");
@@ -124,7 +232,7 @@ class AuthService {
       debugPrint("DEBUG: Fallback Gateway gagal karena token null.");
       return [];
     }
-    
+
     try {
       debugPrint("DEBUG: Mencoba fetch devices via API Gateway fallback...");
       final cleanToken = _accessToken!.replaceAll('"', '').trim();
@@ -138,7 +246,9 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
-        debugPrint("DEBUG: Berhasil ambil ${data.length} perangkat via Gateway.");
+        debugPrint(
+          "DEBUG: Berhasil ambil ${data.length} perangkat via Gateway.",
+        );
         return data;
       } else {
         debugPrint("DEBUG: Gateway balikkan status ${response.statusCode}");
@@ -158,11 +268,11 @@ class AuthService {
 
       // 2. Sign out dari Supabase
       await Supabase.instance.client.auth.signOut();
-      
+
       // 3. Bersihkan memori
       _accessToken = null;
       currentUserProfile = null;
-      
+
       debugPrint("DEBUG: Logout berhasil, cache dibersihkan.");
     } catch (e) {
       debugPrint("Logout Error: $e");

@@ -7,7 +7,7 @@ import 'package:teknisiku/service/auth_service.dart';
 
 class PerangkatService {
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://192.168.1.197:3000/api";
+  final String gatewayUrl = "http://192.168.1.195:3000/api";
 
   /// Fungsi untuk menambah perangkat via API Gateway (Multipart)
   Future<bool> addDevice({
