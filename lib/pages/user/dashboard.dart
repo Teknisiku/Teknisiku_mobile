@@ -337,26 +337,61 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // --- DUMMY COMPONENTS ---
   Widget _buildSectionTitle(String title) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+  return Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      InkWell(
+        onTap: () {
+          if (title == "Cari Cabang") {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const TokoLengkapPage(),
+              ),
+            );
+          }
+        },
+        child: const Text(
+          "Lihat Semua",
+          style: TextStyle(
+            color: Color(0xFF1E6AFB),
+            fontSize: 11,
           ),
         ),
-        const Text(
-          "Lihat Semua",
-          style: TextStyle(color: Color(0xFF1E6AFB), fontSize: 11),
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
+}
+
+  // // --- DUMMY COMPONENTS ---
+  // Widget _buildSectionTitle(String title) {
+  //   return Row(
+  //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  //     children: [
+  //       Text(
+  //         title,
+  //         style: const TextStyle(
+  //           color: Colors.white,
+  //           fontSize: 16,
+  //           fontWeight: FontWeight.bold,
+  //         ),
+  //       ),
+  //       const Text(
+  //         "Lihat Semua",
+  //         style: TextStyle(color: Color(0xFF1E6AFB), fontSize: 11),
+  //       ),
+  //     ],
+  //   );
+  // }
 
   Widget _buildHorizontalBranches() {
     return SizedBox(
