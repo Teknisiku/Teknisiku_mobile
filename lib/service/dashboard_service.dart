@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'auth_service.dart';
+import 'package:teknisiku/service/auth_service.dart';
 
 class DashboardService {
   // Singleton Pattern agar instance konsisten
@@ -9,7 +9,7 @@ class DashboardService {
   DashboardService._internal();
 
   // Gunakan 10.0.2.2 jika menggunakan emulator Android untuk akses localhost PC
-  final String gatewayUrl = "http://192.168.1.196:3000/api";
+  final String gatewayUrl = "http://192.168.1.197:3000/api";
   final AuthService _authService = AuthService();
 
   /// Fungsi mengambil data Cabang dari API Gateway

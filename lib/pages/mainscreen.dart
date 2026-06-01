@@ -15,11 +15,18 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   final DashboardService _dashboardService = DashboardService();
   int _selectedIndex = 0;
+  late Future<Map<String, dynamic>?> _profileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileFuture = _dashboardService.getUserProfile();
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
-      future: _dashboardService.getUserProfile(),
+      future: _profileFuture,
       builder: (context, snapshot) {
         // 1. State Menunggu: Tampilkan loading screen dengan tema Deep Blue
         if (snapshot.connectionState == ConnectionState.waiting) {

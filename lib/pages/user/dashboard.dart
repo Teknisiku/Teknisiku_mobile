@@ -11,6 +11,15 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   final DashboardService _dashboardService = DashboardService();
   String _selectedFilter = "Terdekat";
+  late Future<Map<String, dynamic>?> _profileFuture;
+  late Future<List<Map<String, dynamic>>> _branchesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileFuture = _dashboardService.getUserProfile();
+    _branchesFuture = _dashboardService.getNearbyBranches();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +72,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: FutureBuilder<Map<String, dynamic>?>(
-        future: _dashboardService.getUserProfile(),
+        future: _profileFuture,
         builder: (context, snapshot) {
           String name = "Memuat...";
           String? avatarUrl;
@@ -200,7 +209,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _dashboardService.getNearbyBranches(),
+        future: _branchesFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());

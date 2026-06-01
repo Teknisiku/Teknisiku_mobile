@@ -11,7 +11,7 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://192.168.1.196:3000/api";
+  final String gatewayUrl = "http://192.168.1.197:3000/api";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
@@ -28,6 +28,15 @@ class AuthService {
     if (userJson != null && token != null) {
       currentUserProfile = json.decode(userJson);
       _accessToken = token;
+      
+      // Sinkronisasi Sesi ke Supabase saat muat cache
+      try {
+        await supabase.auth.setSession(_accessToken!.replaceAll('"', '').trim());
+        debugPrint("DEBUG: Sesi Supabase dipulihkan dari cache.");
+      } catch (e) {
+        debugPrint("DEBUG: Gagal pulihkan sesi Supabase: $e");
+      }
+      
       debugPrint("DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}");
     }
   }
@@ -47,6 +56,16 @@ class AuthService {
         // Simpan ke static memory
         currentUserProfile = data['user'];
         _accessToken = data['token'] ?? data['access_token'];
+
+        // SINKRONISASI KE SUPABASE
+        if (_accessToken != null) {
+          try {
+            await supabase.auth.setSession(_accessToken!.replaceAll('"', '').trim());
+            debugPrint("DEBUG: Sesi Supabase berhasil disinkronkan.");
+          } catch (supabaseError) {
+            debugPrint("DEBUG: Gagal setSession Supabase: $supabaseError");
+          }
+        }
 
         // SIMPAN KE CACHE (SharedPreferences)
         final prefs = await SharedPreferences.getInstance();
@@ -68,13 +87,49 @@ class AuthService {
   }
 
   Future<List<dynamic>> getUserDevices() async {
-    final userId = currentUserProfile?['id_user'];
-    if (_accessToken == null || userId == null) return [];
+    // Ambil ID dari profile, coba beberapa kemungkinan key
+    final userId = currentUserProfile?['id_user'] ?? currentUserProfile?['id'];
+    
+    if (userId == null) {
+      debugPrint("DEBUG: Tidak bisa mengambil perangkat karena userId null.");
+      return [];
+    }
 
     try {
+      debugPrint("DEBUG: Mengambil perangkat untuk userId: $userId dari Supabase...");
+      
+      // Ambil dari tabel 'perangkat' di Supabase dengan filter userId
+      final List<dynamic> response = await supabase
+          .from('perangkat')
+          .select("*")
+          .eq('id_user', userId);
+
+      debugPrint("DEBUG: Ditemukan ${response.length} perangkat dari Supabase.");
+      
+      // Jika kosong (mungkin RLS memblokir anon), coba fallback ke Gateway
+      if (response.isEmpty) {
+        return await _fetchDevicesFromGateway(userId);
+      }
+      
+      return response;
+    } catch (e) {
+      debugPrint("DEBUG ERROR getUserDevices (Supabase): $e");
+      return await _fetchDevicesFromGateway(userId);
+    }
+  }
+
+  /// Helper untuk mengambil data perangkat dari API Gateway Express
+  Future<List<dynamic>> _fetchDevicesFromGateway(dynamic userId) async {
+    if (_accessToken == null) {
+      debugPrint("DEBUG: Fallback Gateway gagal karena token null.");
+      return [];
+    }
+    
+    try {
+      debugPrint("DEBUG: Mencoba fetch devices via API Gateway fallback...");
       final cleanToken = _accessToken!.replaceAll('"', '').trim();
       final response = await http.get(
-        Uri.parse("$gatewayUrl/perangkat/my"),
+        Uri.parse("$gatewayUrl/perangkat/all"),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $cleanToken',
@@ -82,16 +137,16 @@ class AuthService {
       );
 
       if (response.statusCode == 200) {
-        List<dynamic> devices = json.decode(response.body);
-        return devices.map((device) {
-          device['id_owner'] = userId;
-          return device;
-        }).toList();
+        final List<dynamic> data = json.decode(response.body);
+        debugPrint("DEBUG: Berhasil ambil ${data.length} perangkat via Gateway.");
+        return data;
+      } else {
+        debugPrint("DEBUG: Gateway balikkan status ${response.statusCode}");
       }
-      return [];
-    } catch (e) {
-      return [];
+    } catch (err) {
+      debugPrint("DEBUG ERROR _fetchDevicesFromGateway: $err");
     }
+    return [];
   }
 
   static Future<void> logout() async {
