@@ -114,7 +114,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                     _buildFilterButton(
                         "Terdekat"),
                     _buildFilterButton(
-                        "Populer"),
+                        "Disukai"),
                     _buildFilterButton(
                         "Terbaik"),
                     _buildFilterButton(
@@ -137,7 +137,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                   gridDelegate:
                       const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
-                    childAspectRatio: 0.60,
+                    childAspectRatio: 0.55,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
@@ -208,27 +208,32 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                                 Positioned(
                                   top: 10,
                                   right: 10,
-                                  child:
-                                      Container(
-                                    padding:
-                                        const EdgeInsets
-                                            .all(
-                                                6),
-                                    decoration:
-                                        const BoxDecoration(
-                                      color: Colors
-                                          .white,
-                                      shape: BoxShape
-                                          .circle,
-                                    ),
-                                    child:
-                                        const Icon(
-                                      Icons
-                                          .favorite_border,
-                                      color: Colors
-                                          .red,
-                                      size: 18,
-                                    ),
+                                  child: StatefulBuilder(
+                                    builder: (context, setHeartState) {
+                                      bool isFavorite = false;
+
+                                      return GestureDetector(
+                                        onTap: () {
+                                          setHeartState(() {
+                                            isFavorite = !isFavorite;
+                                          });
+                                        },
+                                        child: Container(
+                                          width: 45,
+                                          height: 45,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.white,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            isFavorite
+                                                ? Icons.favorite
+                                                : Icons.favorite_border,
+                                            color: Colors.red,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                               ],
@@ -265,7 +270,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                                     ),
                                     child:
                                         const Text(
-                                      "Populer",
+                                      "Disukai",
                                       style:
                                           TextStyle(
                                         color: Colors
@@ -282,7 +287,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                                   Text(
                                     item['nama_cabang'] ??
                                         '-',
-                                    maxLines: 1,
+                                    maxLines: 2,
                                     overflow:
                                         TextOverflow
                                             .ellipsis,
@@ -304,7 +309,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                                   Text(
                                     item['alamat_lengkap'] ??
                                         '-',
-                                    maxLines: 2,
+                                    maxLines: 1,
                                     overflow:
                                         TextOverflow
                                             .ellipsis,
@@ -319,32 +324,60 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
 
                                   const SizedBox(
                                       height: 10),
-
+                                  
                                   Row(
                                     children: [
                                       const Icon(
                                         Icons.star,
-                                        color: Colors
-                                            .orange,
+                                        color: Color(0xFFFFB800),
                                         size: 16,
                                       ),
-                                      const SizedBox(
-                                          width:
-                                              4),
+
+                                      const SizedBox(width: 4),
+
                                       Text(
-                                        (4 +
-                                                Random()
-                                                    .nextDouble())
-                                            .toStringAsFixed(
-                                                1),
-                                        style:
-                                            const TextStyle(
-                                          color: Colors
-                                              .white,
+                                        (4 + Random().nextDouble())
+                                            .toStringAsFixed(1),
+                                        style: const TextStyle(
+                                          color: Color(0xFFFFB800),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
                                         ),
                                       ),
-                                    ],
-                                  ),
+
+                                      const SizedBox(width: 8),
+
+                                      const Text(
+                                        "|",
+                                        style: TextStyle(
+                                          color: Colors.grey,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+
+                                      const SizedBox(width: 8),
+
+                                      const Icon(
+                                        Icons.location_on,
+                                        color: Colors.grey,
+                                        size: 14,
+                                      ),
+
+                                       const SizedBox(width: 2),
+
+                                      Expanded(
+                                        child: Text(
+                                          "${Random().nextInt(4) + 1}.${Random().nextInt(9)} km",
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.grey,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                      ],
+                                    ),
+
                                 ],
                               ),
                             ),
