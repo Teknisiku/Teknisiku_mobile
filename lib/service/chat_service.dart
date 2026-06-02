@@ -11,7 +11,7 @@ class ChatService {
   ChatService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://172.16.92.36:3000/api";
+  final String gatewayUrl = "http://10.36.147.133:3000/api";
 
   // =========================================================================
   // FUNGSI UTAMA: MENGAMBIL DATA CHAT (SEMENTARA MENGGUNAKAN DATA DUMMY)

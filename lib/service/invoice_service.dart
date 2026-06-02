@@ -9,7 +9,7 @@ class InvoiceService {
   InvoiceService._internal();
 
   // URL Gateway disamakan dengan DashboardService kamu
-  final String gatewayUrl = "http://172.16.92.36:3000/api";
+  final String gatewayUrl = "http://10.36.147.133:3000/api";
 
   /// Fungsi mengambil data Invoice Transaksi dari API Gateway
   Future<List<Map<String, dynamic>>> getInvoices() async {

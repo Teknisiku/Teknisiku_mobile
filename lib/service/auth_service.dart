@@ -11,7 +11,7 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://172.16.92.36:3000/api";
+  final String gatewayUrl = "http://10.36.147.133:3000/api";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
@@ -21,16 +21,20 @@ class AuthService {
 
   // Fungsi untuk memuat data dari cache saat aplikasi pertama kali dibuka
   Future<void> loadSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    final String? userJson = prefs.getString('user_profile');
-    final String? token = prefs.getString('access_token');
+  final prefs = await SharedPreferences.getInstance();
+  final String? token = prefs.getString('access_token');
+  final String? userJson = prefs.getString('user_profile');
 
-    if (userJson != null && token != null) {
-      currentUserProfile = json.decode(userJson);
-      _accessToken = token;
-      debugPrint("DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}");
-    }
+  if (token != null && userJson != null) {
+    // --- TAMBAHKAN BARIS INI ---
+    // Restore session ke Supabase agar RLS aktif kembali
+    await supabase.auth.setSession(token);
+    
+    currentUserProfile = json.decode(userJson);
+    _accessToken = token;
+    debugPrint("DEBUG: Sesi dipulihkan untuk: ${currentUserProfile?['nama']}");
   }
+}
 
   Future<bool> login(String email, String password) async {
     try {
@@ -43,10 +47,20 @@ class AuthService {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         print("DEBUG DATA DARI BACKEND: $data");
+        final token = (data['token'] ?? data['access_token']).toString().replaceAll('"', '').trim();
+
+        try {
+          // Gunakan recoverSession atau setSession dengan object yang benar
+          // Jika token dari backend kamu adalah JWT Supabase, cara ini harusnya berhasil:
+          await supabase.auth.setSession(token);
+          print("DEBUG: Session berhasil di-set ke Supabase");
+        } catch (e) {
+          print("DEBUG: Gagal setSession: $e");
+        }
 
         // Simpan ke static memory
         currentUserProfile = data['user'];
-        _accessToken = data['token'] ?? data['access_token'];
+        _accessToken = token;
 
         // SIMPAN KE CACHE (SharedPreferences)
         final prefs = await SharedPreferences.getInstance();
