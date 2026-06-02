@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/invoice_service.dart';
+import 'package:teknisiku/pages/user/invoice_detail_page.dart';
 
 class DaftarInvoicePage extends StatelessWidget {
   const DaftarInvoicePage({super.key});
@@ -74,6 +75,7 @@ class DaftarInvoicePage extends StatelessWidget {
                     deviceName: deviceType,
                     status: statusServis,
                     avatarUrl: avatarUrl,
+                    idTransaksi: item['id_transaksi'].toString(),
                   ),
                 );
               },
@@ -94,6 +96,7 @@ class DaftarInvoicePage extends StatelessWidget {
     required String deviceName,
     required String status,
     required String avatarUrl,
+    required String idTransaksi,
   }) {
     // Definisi variabel default untuk styling dinamis berdasarkan status_servis
     Color buttonColor = const Color(0xFF1E75E5); // Biru bawaan mockup
@@ -192,25 +195,28 @@ class DaftarInvoicePage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           
-          // 4. Tombol Status Utama di bagian bawah card
-          SizedBox(
-            width: double.infinity,
-            height: 40,
-            child: ElevatedButton(
-              onPressed: () {
-                // Tambahkan navigasi atau aksi penekanan tombol di sini jika diperlukan
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: buttonColor,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
+          // 4. Tombol Status Utama
+          Builder(builder: (context) { // Gunakan Builder agar context dikenal
+            return SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => InvoiceDetailPage(idTransaksi: idTransaksi),
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: buttonColor,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Text(buttonText, style: const TextStyle(color: Colors.white)),
               ),
-              child: Text(
-                buttonText,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-            ),
-          ),
+            );
+          }),
         ],
       ),
     );
