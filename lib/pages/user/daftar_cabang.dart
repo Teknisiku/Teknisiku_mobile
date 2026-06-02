@@ -208,34 +208,47 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                                 Positioned(
                                   top: 10,
                                   right: 10,
-                                  child: StatefulBuilder(
-                                    builder: (context, setHeartState) {
-                                      bool isFavorite = false;
-
-                                      return GestureDetector(
-                                        onTap: () {
-                                          setHeartState(() {
-                                            isFavorite = !isFavorite;
-                                          });
-                                        },
-                                        child: Container(
-                                          width: 45,
-                                          height: 45,
-                                          decoration: const BoxDecoration(
-                                            color: Colors.white,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Icon(
-                                            isFavorite
-                                                ? Icons.favorite
-                                                : Icons.favorite_border,
-                                            color: Colors.red,
-                                          ),
-                                        ),
-                                      );
+                                  child: IconButton(
+                                    onPressed: () {
+                                      print("Love ditekan");
                                     },
+                                    icon: const Icon(
+                                      Icons.favorite_border,
+                                      color: Colors.red,
+                                    ),
                                   ),
                                 ),
+                                // Positioned(
+                                //   top: 10,
+                                //   right: 10,
+                                //   child: StatefulBuilder(
+                                //     builder: (context, setHeartState) {
+                                //       bool isFavorite = false;
+
+                                //       return GestureDetector(
+                                //         onTap: () {
+                                //           setHeartState(() {
+                                //             isFavorite = !isFavorite;
+                                //           });
+                                //         },
+                                //         child: Container(
+                                //           width: 45,
+                                //           height: 45,
+                                //           decoration: const BoxDecoration(
+                                //             color: Colors.white,
+                                //             shape: BoxShape.circle,
+                                //           ),
+                                //           child: Icon(
+                                //             isFavorite
+                                //                 ? Icons.favorite
+                                //                 : Icons.favorite_border,
+                                //             color: Colors.red,
+                                //           ),
+                                //         ),
+                                //       );
+                                //     },
+                                //   ),
+                                // ),
                               ],
                             ),
 
