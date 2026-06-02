@@ -12,7 +12,7 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://192.168.1.195:3000/api";
+  final String gatewayUrl = "http://192.168.1.197:3000/api";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
@@ -87,6 +87,98 @@ class AuthService {
       print("Login Error: $e");
       return false;
     }
+  }
+
+  Future<bool> signUpWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      await supabase.auth.signUp(
+        email: email,
+        password: password,
+        data: {'nama': email.split('@').first, 'role': 'user'},
+      );
+
+      debugPrint("DEBUG: OTP signup dikirim ke $email.");
+      return true;
+    } catch (e) {
+      debugPrint("DEBUG ERROR signUpWithEmail: $e");
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> verifySignUpOtp({
+    required String email,
+    required String otp,
+  }) async {
+    try {
+      final response = await supabase.auth.verifyOTP(
+        type: OtpType.signup,
+        email: email,
+        token: otp,
+      );
+
+      final session = response.session;
+      final user = response.user;
+
+      if (session == null || user == null) {
+        debugPrint("DEBUG: Verifikasi OTP tidak mengembalikan sesi.");
+        return null;
+      }
+
+      _accessToken = session.accessToken;
+
+      final profile = await _fetchProfileFromGateway(_accessToken!);
+      currentUserProfile =
+          profile ??
+          {
+            'id_user': user.id,
+            'email': user.email ?? email,
+            'nama': email.split('@').first,
+            'role': 'user',
+            'gambar_profile': null,
+          };
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_profile', json.encode(currentUserProfile));
+      await prefs.setString('access_token', _accessToken!);
+
+      debugPrint("DEBUG: Signup OTP berhasil dan sesi disimpan.");
+      return currentUserProfile;
+    } catch (e) {
+      debugPrint("DEBUG ERROR verifySignUpOtp: $e");
+      return null;
+    }
+  }
+
+  Future<bool> resendSignUpOtp({
+    required String email,
+    required String password,
+  }) async {
+    return signUpWithEmail(email: email, password: password);
+  }
+
+  Future<Map<String, dynamic>?> _fetchProfileFromGateway(String token) async {
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/user/profile"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(json.decode(response.body));
+      }
+
+      debugPrint(
+        "DEBUG: Ambil profil signup gagal ${response.statusCode}: ${response.body}",
+      );
+    } catch (e) {
+      debugPrint("DEBUG ERROR _fetchProfileFromGateway: $e");
+    }
+
+    return null;
   }
 
   Future<Map<String, dynamic>> getUserProfile() async {
@@ -237,7 +329,7 @@ class AuthService {
       debugPrint("DEBUG: Mencoba fetch devices via API Gateway fallback...");
       final cleanToken = _accessToken!.replaceAll('"', '').trim();
       final response = await http.get(
-        Uri.parse("$gatewayUrl/perangkat/all"),
+        Uri.parse("$gatewayUrl/perangkat/my"),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $cleanToken',

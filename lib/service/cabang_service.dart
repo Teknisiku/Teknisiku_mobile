@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:teknisiku/service/auth_service.dart';
 
 class CabangService {
-  final String gatewayUrl = "http://192.168.1.195:3000/api";
+  final String gatewayUrl = "http://192.168.1.197:3000/api";
 
   /// Mengambil detail cabang berdasarkan ID
   Future<Map<String, dynamic>?> getCabangDetail(String idCabang) async {
