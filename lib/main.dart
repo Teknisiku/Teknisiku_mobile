@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:teknisiku/pages/auth/login.dart';
 import 'package:teknisiku/pages/auth/costumize_profile.dart'; // Import this
 import 'package:teknisiku/pages/mainscreen.dart';
@@ -8,10 +9,13 @@ import 'package:teknisiku/service/auth_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 0. Muat variabel lingkungan
+  await dotenv.load(fileName: ".env");
+
   // 1. Inisialisasi Supabase
   await Supabase.initialize(
-    url: 'https://sscqrvgfszvahkexzfeh.supabase.co',
-    anonKey: 'sb_publishable_GDfV81ebM5MYhwLMEWdYUQ_GjPXj16R',
+    url: dotenv.env['SUPABASE_URL'] ?? '',
+    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
   );
 
   // 2. Muat sesi dari SharedPreferences (Persistent Login)

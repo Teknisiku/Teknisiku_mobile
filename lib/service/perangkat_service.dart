@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class PerangkatService {
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://172.16.172.189:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   /// Fungsi untuk menambah perangkat via API Gateway (Multipart)
   Future<bool> addDevice({

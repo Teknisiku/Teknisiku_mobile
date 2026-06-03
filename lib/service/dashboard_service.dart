@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class DashboardService {
   // Singleton Pattern agar instance konsisten
@@ -9,7 +10,7 @@ class DashboardService {
   DashboardService._internal();
 
   // Gunakan 10.0.2.2 jika menggunakan emulator Android untuk akses localhost PC
-  final String gatewayUrl = "http://172.16.172.189:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
   final AuthService _authService = AuthService();
 
   /// Fungsi mengambil data Cabang dari API Gateway

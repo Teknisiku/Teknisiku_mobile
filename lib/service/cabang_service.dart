@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class CabangService {
-  final String gatewayUrl = "http://172.16.172.189:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   /// Mengambil detail cabang berdasarkan ID
   Future<Map<String, dynamic>?> getCabangDetail(String idCabang) async {

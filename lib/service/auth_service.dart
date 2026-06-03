@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class AuthService {
   // Pattern Singleton supaya instance-nya cuma satu di seluruh aplikasi
@@ -13,7 +14,7 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://172.16.172.189:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
@@ -26,7 +27,7 @@ class AuthService {
       // 1. Inisialisasi Google Sign In
       // serverClientId (Wajib tipe WEB) diperlukan agar Supabase bisa memverifikasi token
       final GoogleSignIn googleSignIn = GoogleSignIn(
-        serverClientId: '764245762013-ej8354e81j9kug3fm6pbdgesrgeugahk.apps.googleusercontent.com',
+        serverClientId: dotenv.env['GOOGLE_SERVER_CLIENT_ID'],
       );
 
       // Force account selection by signing out first
