@@ -3,7 +3,6 @@ import 'package:teknisiku/pages/auth/signup.dart';
 import 'package:teknisiku/pages/auth/costumize_profile.dart';
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
-import 'package:teknisiku/pages/user/dashboard.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
