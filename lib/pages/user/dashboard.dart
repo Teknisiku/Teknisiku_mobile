@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/pages/user/detail_toko_page.dart';
+import 'package:teknisiku/pages/user/toko_lengkap.dart';
+import 'package:teknisiku/service/notification_service.dart';
+import 'package:teknisiku/pages/user/notification_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -34,6 +37,7 @@ class _DashboardPageState extends State<DashboardPage> {
       _initData();
     });
   }
+  final NotificationService _notifService = NotificationService();
 
   @override
   Widget build(BuildContext context) {
@@ -82,46 +86,69 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: FutureBuilder<Map<String, dynamic>?>(
-        future: _profileFuture,
-        builder: (context, snapshot) {
-          String name = "Memuat...";
-          String? avatarUrl;
-          if (snapshot.connectionState == ConnectionState.done && snapshot.hasData && snapshot.data != null) {
-            name = snapshot.data!['nama'] ?? snapshot.data!['nama_lengkap'] ?? "User";
-            avatarUrl = snapshot.data!['gambar_profile'] ?? snapshot.data!['avatar_url'];
-          }
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: const Color(0xFF1E6AFB),
-                    backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty) ? NetworkImage(avatarUrl) : null,
-                    child: (avatarUrl == null || avatarUrl.isEmpty) ? const Icon(Icons.person, color: Colors.white) : null,
+  // --- HEADER (FIXED) ---
+  // Di dalam _DashboardPageState
+Widget _buildHeader() {
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: FutureBuilder<Map<String, dynamic>?>(
+      future: _dashboardService.getUserProfile(),
+      builder: (context, profileSnapshot) {
+        String name = "User";
+        String? avatarUrl;
+        
+        if (profileSnapshot.connectionState == ConnectionState.done && profileSnapshot.hasData) {
+          name = profileSnapshot.data!['nama'] ?? profileSnapshot.data!['nama_lengkap'] ?? "User";
+          avatarUrl = profileSnapshot.data!['gambar_profile'];
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: const Color(0xFF1E6AFB),
+                  backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty) ? NetworkImage(avatarUrl) : null,
+                  child: (avatarUrl == null || avatarUrl.isEmpty) ? const Icon(Icons.person, color: Colors.white) : null,
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text("Selamat Pagi,", style: TextStyle(color: Colors.grey, fontSize: 11)),
+                    Text(name, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ],
+            ),
+            // Realtime Notification Badge
+            StreamBuilder<List<Map<String, dynamic>>>(
+              stream: _notifService.getNotificationStream(),
+              builder: (context, snapshot) {
+                final unreadCount = snapshot.data?.where((n) => n['is_read'] == false).length ?? 0;
+                
+                return IconButton(
+                  onPressed: () => Navigator.push(
+                    context, 
+                    MaterialPageRoute(builder: (context) => const NotificationPage())
                   ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text("Selamat Pagi,", style: TextStyle(color: Colors.grey, fontSize: 11)),
-                      Text(name, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                    ],
+                  icon: Badge(
+                    isLabelVisible: unreadCount > 0,
+                    label: Text('$unreadCount', style: const TextStyle(fontSize: 10)),
+                    backgroundColor: Colors.red,
+                    child: const Icon(Icons.notifications_active_outlined, color: Color(0xFFFF8C00), size: 28),
                   ),
-                ],
-              ),
-              const Icon(Icons.notifications_active_outlined, color: Color(0xFFFF8C00), size: 24),
-            ],
-          );
-        },
-      ),
-    );
-  }
+                );
+              },
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
 
   Widget _buildSearchBar() {
     return Padding(
