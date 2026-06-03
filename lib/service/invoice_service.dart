@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class InvoiceService {
   // Singleton Pattern agar instance konsisten
@@ -9,7 +10,8 @@ class InvoiceService {
   InvoiceService._internal();
 
   // URL Gateway disamakan dengan DashboardService kamu
-  final String gatewayUrl = "http://10.36.147.133:3000/api";
+  // final String gatewayUrl = "http://10.36.147.133:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   /// Fungsi mengambil data Invoice Transaksi dari API Gateway
   Future<List<Map<String, dynamic>>> getInvoices() async {

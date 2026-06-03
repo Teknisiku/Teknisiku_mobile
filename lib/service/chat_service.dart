@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:teknisiku/service/auth_service.dart'; // Import AuthService untuk ambil token dan profile
+import 'package:teknisiku/service/auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ChatService {
   // Pattern Singleton supaya instance-nya cuma satu di seluruh aplikasi
@@ -11,7 +12,7 @@ class ChatService {
   ChatService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://10.36.147.133:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   // =========================================================================
   // FUNGSI UTAMA: MENGAMBIL DATA CHAT (SEMENTARA MENGGUNAKAN DATA DUMMY)
@@ -20,7 +21,7 @@ class ChatService {
     // 1. Mengambil data token dan profil dari AuthService (jika nanti dibutuhkan untuk API)
     final token = AuthService.accessToken;
     final userProfile = await AuthService().getUserProfile();
-    final userId = userProfile['id_user'];
+    final userId = userProfile?['id_user'];
 
     debugPrint("DEBUG CHAT SERVICE: Mengambil chat untuk user ID: $userId");
 
