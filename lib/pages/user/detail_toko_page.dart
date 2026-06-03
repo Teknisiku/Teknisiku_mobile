@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 import '../../../service/detail_toko_service.dart';
 
 class DetailTokoPage extends StatefulWidget {
-  final String cabangId;
-  final String cabangNama;
+  final String idToko;       // ID Toko Utama
+  final String namaToko;     // Nama Toko dari Dashboard
+  final String logoUrl;      // Fallback logo awal
+  final String deskripsi;    // Fallback deskripsi awal
 
   const DetailTokoPage({
     super.key,
-    required this.cabangId,
-    required this.cabangNama,
+    required this.idToko,
+    required this.namaToko,
+    required this.logoUrl,
+    required this.deskripsi,
   });
 
   @override
@@ -18,97 +22,85 @@ class DetailTokoPage extends StatefulWidget {
 class _DetailTokoPageState extends State<DetailTokoPage> {
   final DetailTokoService _service = DetailTokoService();
 
-  Map<String, dynamic>? _cabangDetail;
+  Map<String, dynamic>? _tokoDetail; // Data dari tabel 'toko'
+  List<Map<String, dynamic>> _cabangList = []; // Daftar dari tabel 'cabang'
+  List<Map<String, dynamic>> _filteredList = [];
+  Set<String> _favoritIds = {};
+
   bool _isLoading = true;
+  String? _errorMessage; 
   String _selectedFilter = 'Terdekat';
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
   final List<String> _filterOptions = ['Terdekat', 'Populer', 'Terbaik', 'Termurah'];
 
-  final List<Map<String, dynamic>> _dummyTokoList = [
-    {
-      'nama': 'Golden Service',
-      'kategori': 'Hardware & Upgrade',
-      'rating': 4.8,
-      'ulasan': 120,
-      'is_favorit': true,
-      'foto_url': 'https://images.unsplash.com/photo-1597872200969-2b65d56bd16b?w=400',
-    },
-    {
-      'nama': 'Beitoolin Banyumanik',
-      'kategori': 'Software & OS',
-      'rating': 4.5,
-      'ulasan': 98,
-      'is_favorit': true,
-      'foto_url': 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400',
-    },
-    {
-      'nama': 'TechFix Semarang',
-      'kategori': 'Screen Replacement',
-      'rating': 4.3,
-      'ulasan': 74,
-      'is_favorit': false,
-      'foto_url': 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=400',
-    },
-    {
-      'nama': 'iRepair Center',
-      'kategori': 'Apple Specialist',
-      'rating': 4.9,
-      'ulasan': 210,
-      'is_favorit': false,
-      'foto_url': 'https://images.unsplash.com/photo-1491933382434-500287f9b54b?w=400',
-    },
-    {
-      'nama': 'Gadget Studio',
-      'kategori': 'Universal Repair',
-      'rating': 4.2,
-      'ulasan': 55,
-      'is_favorit': false,
-      'foto_url': 'https://images.unsplash.com/photo-1555774698-0b77e0d5fac6?w=400',
-    },
-    {
-      'nama': 'ProTech Service',
-      'kategori': 'Hardware & Upgrade',
-      'rating': 4.6,
-      'ulasan': 88,
-      'is_favorit': false,
-      'foto_url': 'https://images.unsplash.com/photo-1563770660941-20978e870e26?w=400',
-    },
-  ];
-
-  List<Map<String, dynamic>> _filteredList = [];
-
   @override
   void initState() {
     super.initState();
-    _filteredList = List.from(_dummyTokoList);
-    _loadCabangDetail();
+    _loadAllData();
   }
 
-  Future<void> _loadCabangDetail() async {
-    setState(() => _isLoading = true);
-    final detail = await _service.getCabangDetail(widget.cabangId);
+  Future<void> _loadAllData() async {
+    if (!mounted) return;
     setState(() {
-      _cabangDetail = detail;
-      _isLoading = false;
+      _isLoading = true;
+      _errorMessage = null;
     });
+
+    try {
+      // Ambil detail profil Toko dan daftar Cabang secara paralel
+      final results = await Future.wait([
+        _service.getTokoDetail(widget.idToko),
+        _service.getCabangListByToko(widget.idToko),
+        _service.getFavoritIds(),
+      ]);
+
+      if (!mounted) return;
+
+      final tokoRes = results[0] as Map<String, dynamic>?;
+      final cabangRes = results[1] as List<Map<String, dynamic>>;
+      final favoritRes = results[2] as Set<String>;
+
+      setState(() {
+        _tokoDetail = tokoRes;
+        _cabangList = cabangRes;
+        _filteredList = List.from(cabangRes);
+        _favoritIds = favoritRes;
+
+        if (_cabangList.isEmpty) {
+          _errorMessage = "Toko ini belum mendaftarkan cabang aktif.";
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = "Gagal memuat data dari server.";
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   void _applyFilter(String filter) {
     setState(() {
       _selectedFilter = filter;
-      List<Map<String, dynamic>> temp = List.from(_dummyTokoList);
+      List<Map<String, dynamic>> temp = List.from(_cabangList);
 
       switch (filter) {
         case 'Terbaik':
-          temp.sort((a, b) => (b['rating'] as double).compareTo(a['rating'] as double));
+          temp.sort((a, b) => ((b['rating'] ?? 0) as num).compareTo((a['rating'] ?? 0) as num));
           break;
         case 'Populer':
-          temp.sort((a, b) => (b['ulasan'] as int).compareTo(a['ulasan'] as int));
+          temp.sort((a, b) => ((b['ulasan_count'] ?? 0) as num).compareTo((a['ulasan_count'] ?? 0) as num));
           break;
         case 'Termurah':
-          temp = temp.reversed.toList();
+          temp.sort((a, b) => ((a['harga_mulai'] ?? 0) as num).compareTo((b['harga_mulai'] ?? 0) as num));
           break;
         default:
           break;
@@ -116,7 +108,8 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
 
       if (_searchQuery.isNotEmpty) {
         temp = temp
-            .where((t) => (t['nama'] as String)
+            .where((t) => (t['nama_cabang'] ?? '')
+                .toString()
                 .toLowerCase()
                 .contains(_searchQuery.toLowerCase()))
             .toList();
@@ -130,6 +123,17 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
     setState(() {
       _searchQuery = value;
       _applyFilter(_selectedFilter);
+    });
+  }
+
+  Future<void> _onToggleFavorit(String idCabang) async {
+    final jadiFavorit = await _service.toggleFavorit(idCabang);
+    setState(() {
+      if (jadiFavorit) {
+        _favoritIds.add(idCabang);
+      } else {
+        _favoritIds.remove(idCabang);
+      }
     });
   }
 
@@ -149,25 +153,24 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
             _buildAppBar(),
             Expanded(
               child: _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Color(0xFF1E6AFB)),
-                    )
+                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF1E6AFB)))
                   : RefreshIndicator(
-                      onRefresh: _loadCabangDetail,
+                      onRefresh: _loadAllData,
                       color: const Color(0xFF1E6AFB),
                       child: SingleChildScrollView(
                         physics: const BouncingScrollPhysics(),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildCabangInfo(),
+                            _buildProfilTokoHeader(), 
+                            if (_errorMessage != null) _buildWarningBanner(),
                             _buildSearchBar(),
                             const SizedBox(height: 14),
                             _buildFilterChips(),
                             const SizedBox(height: 20),
-                            _buildUntukAndaLabel(),
+                            _buildLabelDaftarCabang(),
                             const SizedBox(height: 12),
-                            _buildTokoGrid(),
+                            _buildCabangGrid(),
                             const SizedBox(height: 40),
                           ],
                         ),
@@ -180,7 +183,7 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
     );
   }
 
-  // ─── APP BAR ─────────────────────────────────────────────────────────────────
+  /// REVISI 1: Judul AppBar diganti menjadi "Detail Toko" sesuai mockup mockup_3d583c.jpg
   Widget _buildAppBar() {
     return Container(
       color: const Color(0xFF020C1B),
@@ -196,122 +199,121 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
                 color: Color(0xFF0A192F),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.arrow_back_ios_new,
-                  color: Colors.white, size: 15),
+              child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 15),
             ),
           ),
           const SizedBox(width: 12),
           const Text(
             'Detail Toko',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
           ),
         ],
       ),
     );
   }
 
-  // ─── INFO CABANG ─────────────────────────────────────────────────────────────
-  Widget _buildCabangInfo() {
-    final rating = _cabangDetail?['rating']?.toString() ?? '4.5';
-    final ulasan = _cabangDetail?['ulasan_count']?.toString() ?? '153';
-    final stok = _cabangDetail?['stok_tersedia']?.toString() ?? '15';
-    final logoUrl = _cabangDetail?['logo_url'];
-    final deskripsi = _cabangDetail?['deskripsi'] ??
-        'Norem ipsum dolor sit amet, consectetur adipiscing elit. Nunc vulputate libero et velit interdum, ac aliquet odio mattis.';
+  /// HEADER PROFIL TOKO (LOGO, NAMA, METADATA RATING & DESKRIPSI)
+  Widget _buildProfilTokoHeader() {
+    final String namaToko = _tokoDetail?['nama_toko']?.toString() ?? widget.namaToko;
+    final String logoUrl = (_tokoDetail?['logo_toko'] ?? _tokoDetail?['logo_url'] ?? widget.logoUrl).toString();
+    final String deskripsi = (_tokoDetail?['deskripsi'] ?? widget.deskripsi).toString();
+    
+    final int totalCabangTersedia = _cabangList.length;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      padding: const EdgeInsets.all(20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start, 
         children: [
-          // ── Logo ──
+          // TAMPILAN LOGO TOKO (MUTLAK DARI TABEL TOKO)
           Container(
-            width: 56,
-            height: 56,
+            width: 70,
+            height: 70,
             decoration: BoxDecoration(
-              color: const Color(0xFF1E6AFB),
-              borderRadius: BorderRadius.circular(14),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
             ),
             clipBehavior: Clip.antiAlias,
-            child: logoUrl != null && logoUrl.toString().isNotEmpty
+            child: (logoUrl.isNotEmpty && (logoUrl.startsWith('http') || logoUrl.contains('supabase')))
                 ? Image.network(
-                    logoUrl,
-                    fit: BoxFit.cover,
+                    logoUrl, 
+                    fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => _defaultLogo(),
                   )
                 : _defaultLogo(),
           ),
-
-          const SizedBox(height: 14),
-
-          // ── NAMA DINAMIS dari widget.cabangNama ──
+          const SizedBox(height: 16),
+          
+          // NAMA TOKO
           Text(
-            widget.cabangNama,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+            namaToko,
+            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
           ),
-
-          const SizedBox(height: 10),
-
-          // ── Rating & Toko ──
+          const SizedBox(height: 8),
+          
+          /// REVISI 2: Menambahkan Metadata Rating, Review, dan total Cabang yang sejajar sesuai Mockup
           Row(
             children: [
-              const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 17),
+              const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 18),
               const SizedBox(width: 4),
-              Text(
-                '$rating ($ulasan Review)',
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              const Text(
+                '4.5 (153 Review)',
+                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
               ),
-              const SizedBox(width: 16),
-              const Icon(Icons.store_outlined, color: Color(0xFF1E6AFB), size: 17),
-              const SizedBox(width: 4),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Text('|', style: TextStyle(color: Colors.white30, fontSize: 13)),
+              ),
+              const Icon(Icons.storefront_rounded, color: Color(0xFF1E6AFB), size: 16),
+              const SizedBox(width: 6),
               Text(
-                '$stok Toko Tersedia',
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                '$totalCabangTersedia Cabang Tersedia',
+                style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
               ),
             ],
           ),
-
-          const SizedBox(height: 12),
-
-          // ── Deskripsi ──
+          const SizedBox(height: 14),
+          
+          // DESKRIPSI TOKO
           Text(
-            deskripsi,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF8B9BB4),
-              fontSize: 13,
-              height: 1.5,
-            ),
+            deskripsi.isNotEmpty ? deskripsi : "Layanan penyedia jasa service profesional terpercaya.",
+            style: const TextStyle(color: Color(0xFF8B9BB4), fontSize: 13, height: 1.5),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildWarningBanner() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.amber.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.amber.withOpacity(0.3)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.info_outline, color: Colors.amber, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_errorMessage!, style: const TextStyle(color: Colors.amber, fontSize: 12)),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _defaultLogo() {
     return const Center(
-      child: Text(
-        'hp',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-          fontSize: 22,
-          fontStyle: FontStyle.italic,
-        ),
-      ),
+      child: Icon(Icons.storefront_rounded, color: Color(0xFF1E6AFB), size: 32),
     );
   }
 
-  // ─── SEARCH BAR ──────────────────────────────────────────────────────────────
   Widget _buildSearchBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -320,13 +322,14 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
         decoration: BoxDecoration(
           color: const Color(0xFF0A192F),
           borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
         ),
         child: TextField(
           controller: _searchController,
           onChanged: _onSearch,
           style: const TextStyle(color: Colors.white, fontSize: 14),
           decoration: const InputDecoration(
-            hintText: 'Cari toko disini atau toko disini',
+            hintText: 'Cari lokasi cabang terdekat...',
             hintStyle: TextStyle(color: Color(0xFF4A5568), fontSize: 13),
             prefixIcon: Icon(Icons.search, color: Color(0xFF4A5568), size: 20),
             border: InputBorder.none,
@@ -337,7 +340,6 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
     );
   }
 
-  // ─── FILTER CHIPS ─────────────────────────────────────────────────────────────
   Widget _buildFilterChips() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -356,27 +358,18 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.only(right: 8),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? const Color(0xFF1E6AFB)
-                            : const Color(0xFF0A192F),
+                        color: isSelected ? const Color(0xFF1E6AFB) : const Color(0xFF0A192F),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: isSelected ? Colors.transparent : Colors.white12,
-                        ),
+                        border: Border.all(color: isSelected ? Colors.transparent : Colors.white12),
                       ),
-                      child: Text(
-                        filter,
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.white60,
-                          fontSize: 13,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                        ),
-                      ),
+                      child: Text(filter,
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.white60,
+                            fontSize: 13,
+                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                          )),
                     ),
                   );
                 }).toList(),
@@ -388,31 +381,21 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
     );
   }
 
-  // ─── UNTUK ANDA LABEL ────────────────────────────────────────────────────────
-  Widget _buildUntukAndaLabel() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20),
-      child: Text(
-        'Untuk Anda',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+  Widget _buildWidgetLabel(String title) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
     );
   }
 
-  // ─── TOKO GRID ────────────────────────────────────────────────────────────────
-  Widget _buildTokoGrid() {
+  Widget _buildLabelDaftarCabang() => _buildWidgetLabel('Pilih Cabang Terdekat');
+
+  Widget _buildCabangGrid() {
     if (_filteredList.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(40),
         child: Center(
-          child: Text(
-            'Tidak ada toko ditemukan',
-            style: TextStyle(color: Colors.white38, fontSize: 14),
-          ),
+          child: Text('Cabang tidak ditemukan', style: TextStyle(color: Colors.white38, fontSize: 14)),
         ),
       );
     }
@@ -430,43 +413,45 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
           childAspectRatio: 0.82,
         ),
         itemBuilder: (context, index) {
-          final toko = _filteredList[index];
-          return _TokoCard(toko: toko);
+          final cabang = _filteredList[index];
+          final idCabang = cabang['id_cabang']?.toString() ?? '';
+          final isFav = _favoritIds.contains(idCabang);
+
+          return _CabangCard(
+            cabang: cabang,
+            isFavorit: isFav,
+            onFavoritTap: () => _onToggleFavorit(idCabang),
+          );
         },
       ),
     );
   }
 }
 
-// ─── TOKO CARD ────────────────────────────────────────────────────────────────
-class _TokoCard extends StatefulWidget {
-  final Map<String, dynamic> toko;
-  const _TokoCard({required this.toko});
+class _CabangCard extends StatelessWidget {
+  final Map<String, dynamic> cabang;
+  final bool isFavorit;
+  final VoidCallback onFavoritTap;
 
-  @override
-  State<_TokoCard> createState() => _TokoCardState();
-}
-
-class _TokoCardState extends State<_TokoCard> {
-  late bool _isFav;
-
-  @override
-  void initState() {
-    super.initState();
-    _isFav = widget.toko['is_favorit'] == true;
-  }
+  const _CabangCard({
+    required this.cabang,
+    required this.isFavorit,
+    required this.onFavoritTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final nama = widget.toko['nama'] ?? 'Toko';
-    final kategori = widget.toko['kategori'] ?? '';
-    final rating = widget.toko['rating']?.toString() ?? '0';
-    final imageUrl = widget.toko['foto_url']?.toString() ?? '';
+    final nama = cabang['nama_cabang'] ?? 'Cabang Utama';
+    final imageUrl = (cabang['gambar'] ?? '').toString();
+    final alamat = cabang['alamat_lengkap'] ?? 'Lokasi tidak ditentukan';
+    final cardRating = (cabang['rating'] ?? '4.5').toString();
+    final cardJarak = (cabang['jarak'] ?? '1.2 km').toString();
 
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -474,9 +459,8 @@ class _TokoCardState extends State<_TokoCard> {
           Stack(
             children: [
               ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(14)),
-                child: imageUrl.isNotEmpty
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                child: (imageUrl.isNotEmpty && imageUrl.startsWith('http'))
                     ? Image.network(
                         imageUrl,
                         height: 110,
@@ -490,7 +474,7 @@ class _TokoCardState extends State<_TokoCard> {
                 top: 8,
                 right: 8,
                 child: GestureDetector(
-                  onTap: () => setState(() => _isFav = !_isFav),
+                  onTap: onFavoritTap,
                   child: Container(
                     width: 30,
                     height: 30,
@@ -499,8 +483,8 @@ class _TokoCardState extends State<_TokoCard> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      _isFav ? Icons.favorite : Icons.favorite_border,
-                      color: _isFav ? Colors.red : Colors.white70,
+                      isFavorit ? Icons.favorite : Icons.favorite_border,
+                      color: isFavorit ? Colors.red : Colors.white70,
                       size: 16,
                     ),
                   ),
@@ -513,37 +497,26 @@ class _TokoCardState extends State<_TokoCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  nama,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text(nama,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 3),
                 Text(
-                  kategori,
+                  alamat,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.grey, fontSize: 10),
                 ),
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(Icons.star_rounded,
-                        color: Color(0xFFFF8C00), size: 13),
+                    const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 13),
                     const SizedBox(width: 3),
-                    Text(
-                      rating,
-                      style: const TextStyle(color: Colors.white60, fontSize: 11),
-                    ),
+                    Text(cardRating, style: const TextStyle(color: Colors.white60, fontSize: 11)),
                     const Spacer(),
                     const Icon(Icons.location_on, color: Colors.grey, size: 12),
-                    const Text(
-                      '1 km',
-                      style: TextStyle(color: Colors.grey, fontSize: 11),
-                    ),
+                    Text(' $cardJarak', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                   ],
                 ),
               ],
