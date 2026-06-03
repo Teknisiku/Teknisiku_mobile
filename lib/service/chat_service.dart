@@ -18,8 +18,7 @@ class ChatService {
   // FUNGSI UTAMA: MENGAMBIL DATA CHAT (SEMENTARA MENGGUNAKAN DATA DUMMY)
   // =========================================================================
   Future<List<Map<String, dynamic>>> getDummyChats() async {
-    // 1. Mengambil data token dan profil dari AuthService (jika nanti dibutuhkan untuk API)
-    final token = AuthService.accessToken;
+    // 1. Mengambil data profil dari AuthService (jika nanti dibutuhkan untuk API)
     final userProfile = await AuthService().getUserProfile();
     final userId = userProfile?['id_user'];
 

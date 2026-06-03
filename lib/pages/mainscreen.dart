@@ -88,7 +88,7 @@ class _MainScreenState extends State<MainScreen> {
         unselectedFontSize: 11,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: "Beranda"),
-          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Toko"),
+          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
           BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Pengguna"),

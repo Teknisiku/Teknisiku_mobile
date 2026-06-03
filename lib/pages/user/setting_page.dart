@@ -52,17 +52,13 @@ class _SettingPageState extends State<SettingPage> {
             );
           }
 
-          if (profileSnapshot.connectionState == ConnectionState.done &&
-              profileSnapshot.hasData) {
-            name = profileSnapshot.data!['nama'] ?? "Nama Pengguna";
-            username = "${profileSnapshot.data!['email'] ?? 'username'}";
-            avatarUrl = profileSnapshot.data!['gambar_profile'];
-            role = (profileSnapshot.data!['role'] ?? "user")
-                .toString()
-                .toLowerCase();
+          if (profileSnapshot.hasError || !profileSnapshot.hasData) {
+            return const Center(
+              child: Text("Gagal memuat profil", style: TextStyle(color: Colors.white)),
+            );
           }
 
-          // 3. Ekstrak data profil dengan aman jika statusnya sukses
+          // 3. Ekstrak data profil dengan aman
           final profileData = profileSnapshot.data!;
           final String name = profileData['nama'] ?? "Nama Pengguna";
           final String username = profileData['email'] ?? "username";

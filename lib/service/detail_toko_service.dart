@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class DetailTokoService {
   static final DetailTokoService _instance = DetailTokoService._internal();
@@ -10,7 +11,9 @@ class DetailTokoService {
   DetailTokoService._internal();
 
   // Konfigurasi API Gateway & Supabase Client
-  final String gatewayUrl = "http://192.168.1.6:3000/api";
+  // final String gatewayUrl = "http://192.168.1.6:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
+
   final _supabase = Supabase.instance.client;
 
   /// Helper untuk menyusun HTTP Headers Authentication Bearer Token

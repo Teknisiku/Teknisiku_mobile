@@ -274,8 +274,8 @@ class AuthService {
     return null;
   }
 
-  Future<Map<String, dynamic>> getUserProfile() async {
-    return currentUserProfile ?? {};
+  Future<Map<String, dynamic>?> getUserProfile() async {
+    return currentUserProfile;
   }
 
   Future<Map<String, dynamic>?> updateProfile({
