@@ -320,19 +320,19 @@ class _UbahProfilPageState extends State<UbahProfilPage> {
               ),
             ),
             const SizedBox(height: 72),
-            TextButton(
-              onPressed: _isLoggingOut ? null : _logout,
-              child: const Text(
-                "Log Out",
-                style: TextStyle(
-                  color: Colors.red,
-                  fontWeight: FontWeight.bold,
-                  decoration: TextDecoration.underline,
-                  decorationColor: Colors.red,
-                  fontSize: 12,
-                ),
-              ),
-            ),
+            // TextButton(
+            //   onPressed: _isLoggingOut ? null : _logout,
+            //   child: const Text(
+            //     "Log Out",
+            //     style: TextStyle(
+            //       color: Colors.red,
+            //       fontWeight: FontWeight.bold,
+            //       decoration: TextDecoration.underline,
+            //       decorationColor: Colors.red,
+            //       fontSize: 12,
+            //     ),
+            //   ),
+            // ),
           ],
         ),
       ),
