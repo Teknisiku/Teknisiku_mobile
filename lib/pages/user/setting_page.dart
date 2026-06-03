@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/perangkat_saya.dart';
+import 'package:teknisiku/pages/user/ubah_profil.dart';
 import 'package:teknisiku/pages/user/favorit_page.dart';
 
 class SettingPage extends StatefulWidget {
@@ -51,17 +52,13 @@ class _SettingPageState extends State<SettingPage> {
             );
           }
 
-          // 2. Tangani jika terjadi error atau data kosong
           if (profileSnapshot.hasError || !profileSnapshot.hasData) {
-            return Center(
-              child: Text(
-                "Gagal memuat profil",
-                style: TextStyle(color: Colors.white.withOpacity(0.6)),
-              ),
+            return const Center(
+              child: Text("Gagal memuat profil", style: TextStyle(color: Colors.white)),
             );
           }
 
-          // 3. Ekstrak data profil dengan aman jika statusnya sukses
+          // 3. Ekstrak data profil dengan aman
           final profileData = profileSnapshot.data!;
           final String name = profileData['nama'] ?? "Nama Pengguna";
           final String username = profileData['email'] ?? "username";
@@ -82,9 +79,15 @@ class _SettingPageState extends State<SettingPage> {
                     CircleAvatar(
                       radius: 50,
                       backgroundColor: const Color(0xFF1E6AFB),
-                      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+                      backgroundImage: avatarUrl != null
+                          ? NetworkImage(avatarUrl)
+                          : null,
                       child: avatarUrl == null
-                          ? const Icon(Icons.person, size: 50, color: Colors.white)
+                          ? const Icon(
+                              Icons.person,
+                              size: 50,
+                              color: Colors.white,
+                            )
                           : null,
                     ),
                     Container(
@@ -93,7 +96,11 @@ class _SettingPageState extends State<SettingPage> {
                         color: Color(0xFFFF8C00),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.edit, size: 16, color: Colors.white),
+                      child: const Icon(
+                        Icons.edit,
+                        size: 16,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),
@@ -121,10 +128,14 @@ class _SettingPageState extends State<SettingPage> {
                     future: _devicesFuture,
                     builder: (context, deviceSnapshot) {
                       String subtitle = "Memuat...";
-                      if (deviceSnapshot.connectionState == ConnectionState.done) {
-                        subtitle = deviceSnapshot.hasData
-                            ? "${deviceSnapshot.data!.length} Perangkat Terdaftar"
-                            : "Gagal memuat data";
+                      if (deviceSnapshot.connectionState ==
+                          ConnectionState.done) {
+                        if (deviceSnapshot.hasData) {
+                          subtitle =
+                              "${deviceSnapshot.data!.length} Perangkat Terdaftar";
+                        } else {
+                          subtitle = "Gagal memuat data";
+                        }
                       }
                       return _buildSettingCard(
                         icon: Icons.laptop_mac_rounded,
@@ -134,7 +145,7 @@ class _SettingPageState extends State<SettingPage> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const PerangkatSayaPage(),
+                              builder: (context) => const PerangkatSayaPage(),
                             ),
                           );
                         },
@@ -184,7 +195,20 @@ class _SettingPageState extends State<SettingPage> {
                 _buildSettingCard(
                   icon: Icons.person_outline_rounded,
                   title: "Ubah Profil",
-                  onTap: () {},
+                  onTap: () async {
+                    final shouldRefresh = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const UbahProfilPage(),
+                      ),
+                    );
+
+                    if (shouldRefresh == true && mounted) {
+                      setState(() {
+                        _profileFuture = _dashboardService.getUserProfile();
+                      });
+                    }
+                  },
                 ),
                 _buildSettingCard(
                   icon: Icons.settings_suggest_outlined,
@@ -199,7 +223,10 @@ class _SettingPageState extends State<SettingPage> {
                   width: double.infinity,
                   child: TextButton.icon(
                     onPressed: _isLoggingOut ? null : _showLogoutConfirmation,
-                    icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: Colors.redAccent,
+                    ),
                     label: const Text(
                       "Keluar Akun",
                       style: TextStyle(
@@ -245,17 +272,27 @@ class _SettingPageState extends State<SettingPage> {
           ),
           TextButton(
             onPressed: () async {
-              Navigator.pop(dialogContext);
-              setState(() => _isLoggingOut = true);
-              await AuthService.logout();
+              Navigator.pop(dialogContext); // Tutup dialog modal
+              setState(
+                () => _isLoggingOut = true,
+              ); // Aktifkan loading/disabled state
+
+              await AuthService.logout(); // Panggil fungsi logout hapus token jwt/session
+
               if (mounted) {
-                Navigator.of(context, rootNavigator: true)
-                    .pushNamedAndRemoveUntil('/login', (route) => false);
+                // Bersihkan stack page dan tendang kembali ke halaman login utama
+                Navigator.of(
+                  context,
+                  rootNavigator: true,
+                ).pushNamedAndRemoveUntil('/login', (route) => false);
               }
             },
             child: const Text(
               "Keluar",
-              style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -310,7 +347,9 @@ class _SettingPageState extends State<SettingPage> {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E6AFB).withValues(alpha: 0.1),
+            color: const Color(
+              0xFF1E6AFB,
+            ).withValues(alpha: 0.1), // Background ikon biru transparan
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(icon, color: const Color(0xFF1E6AFB), size: 24),

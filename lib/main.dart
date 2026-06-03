@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:teknisiku/pages/auth/login.dart';
+import 'package:teknisiku/pages/auth/costumize_profile.dart'; // Import this
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 0. Muat variabel lingkungan
+  await dotenv.load(fileName: ".env");
+
   // 1. Inisialisasi Supabase
   await Supabase.initialize(
-    url: 'https://sscqrvgfszvahkexzfeh.supabase.co',
-    anonKey: 'sb_publishable_GDfV81ebM5MYhwLMEWdYUQ_GjPXj16R',
+    url: dotenv.env['SUPABASE_URL'] ?? '',
+    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
   );
 
   // 2. Muat sesi dari SharedPreferences (Persistent Login)
@@ -25,8 +30,10 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Cek apakah data user ada di AuthService setelah loadSession
-    final bool isLoggedIn = AuthService.currentUserProfile != null;
+    // Cek status login dan kelengkapan profil
+    final profile = AuthService.currentUserProfile;
+    final bool isLoggedIn = profile != null;
+    final bool isNewUser = profile?['is_new_user'] == true;
 
     return MaterialApp(
       title: 'Teknisiku',
@@ -40,12 +47,16 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      // Gunakan status login untuk menentukan halaman awal
-      home: isLoggedIn ? const MainScreen() : const LoginPage(),
+      // Gunakan status login dan isNewUser untuk menentukan halaman awal
+      home: isLoggedIn
+          ? (isNewUser ? const CustomizeProfilePage() : const MainScreen())
+          : const LoginPage(),
       routes: {
         '/login': (context) => const LoginPage(),
         '/dashboard': (context) => const MainScreen(),
+        '/customize-profile': (context) => const CustomizeProfilePage(),
       },
     );
   }
 }
+

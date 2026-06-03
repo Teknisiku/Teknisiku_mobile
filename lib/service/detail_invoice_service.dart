@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class DetailInvoiceService {
   // Tetap di port 3000 (langsung ke Node.js)
-  final String gatewayUrl = "http://10.36.147.133:3000/api"; 
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   Future<Map<String, dynamic>?> getDetailInvoice(String idTransaksi) async {
     final String? token = AuthService.accessToken;

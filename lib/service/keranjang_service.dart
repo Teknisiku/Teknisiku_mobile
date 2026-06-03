@@ -1,13 +1,16 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class KeranjangService {
   static final KeranjangService _instance = KeranjangService._internal();
   factory KeranjangService() => _instance;
   KeranjangService._internal();
 
-  final String gatewayUrl = "http://192.168.1.6:3000/api";
+  // final String gatewayUrl = "http://192.168.1.6:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
+
 
   Map<String, String>? _authHeaders() {
     final String? token = AuthService.accessToken;

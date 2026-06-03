@@ -18,11 +18,18 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   final DashboardService _dashboardService = DashboardService();
   int _selectedIndex = 0;
+  late Future<Map<String, dynamic>?> _profileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileFuture = _dashboardService.getUserProfile();
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
-      future: _dashboardService.getUserProfile(),
+      future: _profileFuture,
       builder: (context, snapshot) {
         // 1. State Menunggu: Tampilkan loading screen dengan tema Deep Blue
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -81,7 +88,7 @@ class _MainScreenState extends State<MainScreen> {
         unselectedFontSize: 11,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: "Beranda"),
-          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Toko"),
+          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
           BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Pengguna"),

@@ -1,13 +1,15 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'auth_service.dart';
+import 'package:teknisiku/service/auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class DashboardService {
   static final DashboardService _instance = DashboardService._internal();
   factory DashboardService() => _instance;
   DashboardService._internal();
 
-  final String gatewayUrl = "http://192.168.1.6:3000/api";
+  // Gunakan 10.0.2.2 jika menggunakan emulator Android untuk akses localhost PC
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
   final AuthService _authService = AuthService();
 
   Map<String, String>? _authHeaders() {

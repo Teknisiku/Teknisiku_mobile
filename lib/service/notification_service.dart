@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -8,7 +9,9 @@ class NotificationService {
   NotificationService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://10.36.147.133:3000/api/notifikasi";
+  // final String gatewayUrl = "http://10.36.147.133:3000/api/notifikasi";
+  // final String gatewayUrl = dotenv.env['GATEWAY_URL'] + ""/api/notifikasi" ?? "";
+  final String gatewayUrl = "${dotenv.env['GATEWAY_URL']}/api/notifikasi";
 
   Stream<List<Map<String, dynamic>>> getNotificationStream() {
     final userId = AuthService.currentUserProfile?['id_user']?.toString();

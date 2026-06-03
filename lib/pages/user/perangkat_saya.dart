@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/pages/user/perangkat_saya_tambah.dart';
 
 class PerangkatSayaPage extends StatefulWidget {
   const PerangkatSayaPage({super.key});
@@ -127,7 +128,23 @@ class _PerangkatSayaPageState extends State<PerangkatSayaPage> {
 
                         // Jika bukan index terakhir, dapatkan objek perangkat
                         final device = devices[index];
-                        return _buildDeviceCard(device);
+                        return GestureDetector(
+                          onTap: () async {
+                            final result = await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => TambahPerangkatUtuhPage(device: device),
+                              ),
+                            );
+
+                            if (result == true) {
+                              setState(() {
+                                // Refresh list
+                              });
+                            }
+                          },
+                          child: _buildDeviceCard(device),
+                        );
                       },
                     );
                   },
@@ -280,9 +297,20 @@ class _PerangkatSayaPageState extends State<PerangkatSayaPage> {
   // --- TOMBOL TAMBAH PERANGKAT (SLOT TERAKHIR GRID) ---
   Widget _buildAddDeviceCard() {
     return InkWell(
-      onTap: () {
-        // Navigasi ke halaman form input tambah perangkat kamu
-        // Navigator.pushNamed(context, '/tambah-perangkat');
+      onTap: () async {
+        final result = await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const TambahPerangkatUtuhPage(),
+          ),
+        );
+
+        // Jika result true, berarti ada data baru yang ditambah, refresh UI
+        if (result == true) {
+          setState(() {
+            // FutureBuilder akan menembak ulang API karena build() dipanggil kembali
+          });
+        }
       },
       borderRadius: BorderRadius.circular(16),
       child: Container(

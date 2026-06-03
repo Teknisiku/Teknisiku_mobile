@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../service/detail_toko_service.dart';
+import 'package:teknisiku/pages/user/cabang_detail.dart';
+
 
 class DetailTokoPage extends StatefulWidget {
   final String idToko;       // ID Toko Utama
@@ -447,82 +449,95 @@ class _CabangCard extends StatelessWidget {
     final cardRating = (cabang['rating'] ?? '4.5').toString();
     final cardJarak = (cabang['jarak'] ?? '1.2 km').toString();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Stack(
-            children: [
-              ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                child: (imageUrl.isNotEmpty && imageUrl.startsWith('http'))
-                    ? Image.network(
-                        imageUrl,
-                        height: 110,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _placeholder(),
-                      )
-                    : _placeholder(),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: GestureDetector(
-                  onTap: onFavoritTap,
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF020C1B),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      isFavorit ? Icons.favorite : Icons.favorite_border,
-                      color: isFavorit ? Colors.red : Colors.white70,
-                      size: 16,
+    return GestureDetector(
+      onTap: () {
+        final idCabang = (cabang['id_cabang'] ?? cabang['id'] ?? '').toString();
+        if (idCabang.isNotEmpty) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => CabangDetailPage(idCabang: idCabang),
+            ),
+          );
+        }
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                  child: (imageUrl.isNotEmpty && imageUrl.startsWith('http'))
+                      ? Image.network(
+                          imageUrl,
+                          height: 110,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _placeholder(),
+                        )
+                      : _placeholder(),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: GestureDetector(
+                    onTap: onFavoritTap,
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF020C1B),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isFavorit ? Icons.favorite : Icons.favorite_border,
+                        color: isFavorit ? Colors.red : Colors.white70,
+                        size: 16,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(nama,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 3),
-                Text(
-                  alamat,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.grey, fontSize: 10),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 13),
-                    const SizedBox(width: 3),
-                    Text(cardRating, style: const TextStyle(color: Colors.white60, fontSize: 11)),
-                    const Spacer(),
-                    const Icon(Icons.location_on, color: Colors.grey, size: 12),
-                    Text(' $cardJarak', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                  ],
-                ),
               ],
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(nama,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text(
+                    alamat,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.grey, fontSize: 10),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 13),
+                      const SizedBox(width: 3),
+                      Text(cardRating, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      const Spacer(),
+                      const Icon(Icons.location_on, color: Colors.grey, size: 12),
+                      Text(' $cardJarak', style: const TextStyle(color: Colors.grey, fontSize: 11)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

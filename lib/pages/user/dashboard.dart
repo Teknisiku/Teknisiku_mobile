@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/cabang_detail.dart';
 import 'package:teknisiku/pages/user/detail_toko_page.dart';
 import 'package:teknisiku/pages/user/toko_lengkap.dart';
 import 'package:teknisiku/service/notification_service.dart';
@@ -15,7 +16,6 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   final DashboardService _dashboardService = DashboardService();
   String _selectedFilter = "Terdekat";
-
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<Map<String, dynamic>>> _brandsFuture; 
   late Future<List<Map<String, dynamic>>> _branchesFuture; 
@@ -64,7 +64,13 @@ class _DashboardPageState extends State<DashboardPage> {
                     const SizedBox(height: 28),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: _buildSectionTitle("Cari Cabang Brand"),
+                      child: _buildSectionTitle(
+                        "Cari Cabang Brand",
+                        onSeeAllTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const TokoLengkapPage()),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     _buildHorizontalBranches(), 
@@ -92,7 +98,7 @@ Widget _buildHeader() {
   return Padding(
     padding: const EdgeInsets.symmetric(horizontal: 20),
     child: FutureBuilder<Map<String, dynamic>?>(
-      future: _dashboardService.getUserProfile(),
+      future: _profileFuture,
       builder: (context, profileSnapshot) {
         String name = "User";
         String? avatarUrl;
@@ -244,7 +250,7 @@ Widget _buildHeader() {
               String logoUrlResult = (item['logo_toko'] ?? item['logo_url'] ?? '').toString();
 
               return _buildHeroCard(
-                idToko: (item['id_toko'] ?? '').toString(),
+                idToko: (item['id_toko'] ?? item['id'] ?? '').toString(),
                 title: (item['nama_toko_asli'] ?? item['nama_toko'] ?? item['nama_cabang'] ?? 'Jakarta Service Center').toString(),
                 rating: (item['rating'] ?? '4.5').toString(),
                 reviewCount: (item['review_count'] ?? '153').toString(),
@@ -379,6 +385,7 @@ Widget _buildHeader() {
               final item = branches[index];
               
               return _buildShopCard(
+                idCabang: (item['id_cabang'] ?? item['id'] ?? '').toString(),
                 name: item['nama_cabang'] ?? "Jakarta Service Center",
                 rating: (item['rating'] ?? "4.5").toString(),
                 imageUrl: item['gambar'],
@@ -392,15 +399,20 @@ Widget _buildHeader() {
   }
 
   Widget _buildShopCard({
+    required String idCabang,
     required String name,
     required String rating,
     String? imageUrl,
     required String address,
   }) {
     return GestureDetector(
-      // ── FIX REVISI: Dibuat kosong agar ketika grid bawah diklik tidak melompat atau memanggil page mana pun ──
       onTap: () {
-        print("DEBUG LOG: Grid 'Untuk Anda' diklik, aktivitas di-hold sementara.");
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CabangDetailPage(idCabang: idCabang),
+          ),
+        );
       },
       child: Container(
         decoration: BoxDecoration(
@@ -451,12 +463,22 @@ Widget _buildHeader() {
     );
   }
 
-  Widget _buildSectionTitle(String title) {
+  Widget _buildSectionTitle(String title, {VoidCallback? onSeeAllTap}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        const Text("Lihat Semua", style: TextStyle(color: Color(0xFF1E6AFB), fontSize: 11, fontWeight: FontWeight.w500)),
+        GestureDetector(
+          onTap: onSeeAllTap,
+          child: Text(
+            "Lihat Semua",
+            style: TextStyle(
+              color: onSeeAllTap != null ? const Color(0xFF1E6AFB) : Colors.grey.withOpacity(0.5),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
       ],
     );
   }
