@@ -3,6 +3,8 @@ import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/chat_list_page.dart';
+import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
 
 
@@ -57,8 +59,8 @@ class _MainScreenState extends State<MainScreen> {
     final List<Widget> userPages = [
       const DashboardPage(), // Halaman Toko Terdekat yang kamu buat kemarin
       const DaftarCabangPage(),
-      const Center(child: Text("Halaman Pesanan Saya", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Halaman Pesan", style: TextStyle(color: Colors.white))),
+      const DaftarInvoicePage(),
+      const ChatListPage(),
       const SettingPage(),
     ];
 
@@ -95,7 +97,7 @@ class _MainScreenState extends State<MainScreen> {
     // List halaman khusus Teknisi (Sesuai mockup Home teknisi.png kamu)
     final List<Widget> teknisiPages = [
       const NonUserDashboardPage(), // <--- Masukkan widget Ringkasan Pekerjaan di sini
-      const Center(child: Text("Halaman Chat", style: TextStyle(color: Colors.white))),
+      const ChatListPage(),
       const Center(child: Text("Fitur Scan QR Code", style: TextStyle(color: Colors.white))),
       const Center(child: Text("Kelola Toko Cabang", style: TextStyle(color: Colors.white))),
       const SettingPage(),

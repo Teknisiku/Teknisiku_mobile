@@ -9,7 +9,7 @@ class DashboardService {
   DashboardService._internal();
 
   // Gunakan 10.0.2.2 jika menggunakan emulator Android untuk akses localhost PC
-  final String gatewayUrl = "http://192.168.18.175:3000/api";
+  final String gatewayUrl = "http://10.36.147.133:3000/api";
   final AuthService _authService = AuthService();
 
   /// Fungsi mengambil data Cabang dari API Gateway
