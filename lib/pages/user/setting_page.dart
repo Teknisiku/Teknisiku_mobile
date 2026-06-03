@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/perangkat_saya.dart';
+import 'package:teknisiku/pages/user/konfigurasi_pengguna.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -176,7 +177,22 @@ class _SettingPageState extends State<SettingPage> {
                 _buildSettingCard(
                   icon: Icons.settings_suggest_outlined,
                   title: "Ubah Konfigurasi Akun",
-                  onTap: () {},
+                  onTap: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const KonfigurasiPenggunaPage(),
+                      ),
+                    );
+
+                    if (result == true) {
+                      setState(() {
+                        _profileFuture =
+                            _dashboardService.getUserProfile();
+                      });
+                    }
+                  },
                 ),
 
                 const SizedBox(height: 32),
