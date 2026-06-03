@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'auth_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class DaftarCabangService {
-  final String gatewayUrl = "http://192.168.18.175:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   Future<List<Map<String, dynamic>>> getAllCabang() async {
     try {
