@@ -3,6 +3,7 @@ import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/daftar_cabang.dart';
 
 
 class MainScreen extends StatefulWidget {
@@ -55,7 +56,7 @@ class _MainScreenState extends State<MainScreen> {
     // List halaman untuk navigasi user biasa
     final List<Widget> userPages = [
       const DashboardPage(), // Halaman Toko Terdekat yang kamu buat kemarin
-      const Center(child: Text("Halaman Toko", style: TextStyle(color: Colors.white))),
+      const DaftarCabangPage(),
       const Center(child: Text("Halaman Pesanan Saya", style: TextStyle(color: Colors.white))),
       const Center(child: Text("Halaman Pesan", style: TextStyle(color: Colors.white))),
       const SettingPage(),
