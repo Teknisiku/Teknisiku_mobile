@@ -1,109 +1,178 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
 
 class DetailTokoService {
-  // Singleton Pattern
   static final DetailTokoService _instance = DetailTokoService._internal();
   factory DetailTokoService() => _instance;
   DetailTokoService._internal();
 
-  final String gatewayUrl = "http://192.168.1.192:3000/api";
+  // Konfigurasi API Gateway & Supabase Client
+  final String gatewayUrl = "http://192.168.1.6:3000/api";
+  final _supabase = Supabase.instance.client;
 
-  /// Ambil detail satu cabang berdasarkan ID
-  Future<Map<String, dynamic>?> getCabangDetail(String cabangId) async {
+  /// Helper untuk menyusun HTTP Headers Authentication Bearer Token
+  Map<String, String>? _authHeaders() {
+    final String? token = AuthService.accessToken;
+    if (token == null) return null;
+    final cleanToken = token.replaceAll('"', '').trim();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $cleanToken',
+    };
+  }
+
+  /// AMBIL DETAIL DATA TOKO (Logo, Nama, Deskripsi) LANGSUNG DARI SUPABASE
+  Future<Map<String, dynamic>?> getTokoDetail(String idToko) async {
     try {
-      final String? token = AuthService.accessToken;
+      if (idToko.isEmpty) return null;
+      
+      debugPrint("DEBUG SUPABASE [getTokoDetail]: Menarik profil toko untuk ID -> $idToko");
+      final response = await _supabase
+          .from('toko')
+          .select()
+          .eq('id_toko', idToko.trim())
+          .maybeSingle();
 
-      if (token == null) {
-        print("DEBUG ERROR: DetailTokoService tidak menemukan token.");
-        return null;
+      if (response != null) {
+        return Map<String, dynamic>.from(response);
       }
-
-      final cleanToken = token.replaceAll('"', '').trim();
-
-      final response = await http.get(
-        Uri.parse("$gatewayUrl/cabang/$cabangId"),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $cleanToken',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data = json.decode(response.body);
-        print("DEBUG SUCCESS: Detail cabang $cabangId berhasil diambil.");
-        return data;
-      } else {
-        print("DEBUG API ERROR: Status ${response.statusCode} - ${response.body}");
-        return null;
-      }
+      return null;
     } catch (e) {
-      print("DEBUG EXCEPTION: Gagal mengambil detail cabang. Error: $e");
+      debugPrint("DEBUG EXCEPTION getTokoDetail: $e");
       return null;
     }
   }
 
-  /// Ambil daftar toko/teknisi di dalam satu cabang
-  Future<List<Map<String, dynamic>>> getTokoListByCabang(String cabangId) async {
+  /// AMBIL SEMUA DAFTAR CABANG BERDASARKAN id_toko LEWAT API GATEWAY
+  Future<List<Map<String, dynamic>>> getCabangListByToko(String idToko) async {
     try {
-      final String? token = AuthService.accessToken;
-
-      if (token == null) {
-        print("DEBUG ERROR: Token tidak ditemukan.");
+      final headers = _authHeaders();
+      if (headers == null) {
+        debugPrint("DEBUG ERROR [getCabangListByToko]: Token auth bernilai NULL");
         return [];
       }
 
-      final cleanToken = token.replaceAll('"', '').trim();
+      final urlTarget = "$gatewayUrl/cabang?id_toko=${idToko.trim()}";
+      debugPrint("DEBUG URL [getCabangListByToko]: Menembak ke -> $urlTarget");
 
       final response = await http.get(
-        Uri.parse("$gatewayUrl/cabang/$cabangId/toko"),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $cleanToken',
-        },
-      );
+        Uri.parse(urlTarget),
+        headers: headers,
+      ).timeout(const Duration(seconds: 10));
+
+      debugPrint("DEBUG HTTP STATUS [getCabangListByToko]: ${response.statusCode}");
 
       if (response.statusCode == 200) {
-        final List<dynamic> rawData = json.decode(response.body);
-        print("DEBUG SUCCESS: Ditemukan ${rawData.length} toko di cabang $cabangId.");
-        return rawData.map((item) => Map<String, dynamic>.from(item)).toList();
-      } else {
-        print("DEBUG API ERROR: Status ${response.statusCode} - ${response.body}");
-        return [];
+        final rawData = json.decode(response.body);
+        if (rawData is! List) {
+          debugPrint("DEBUG WARNING [getCabangListByToko]: Response body bukan merupakan JSON List.");
+          return [];
+        }
+
+        final List<Map<String, dynamic>> filtered = [];
+        final String targetIdToko = idToko.trim().toLowerCase();
+        
+        for (var item in rawData) {
+          if (item is Map) {
+            final String currentIdToko = (item['id_toko'] ?? '').toString().trim().toLowerCase();
+            final bool isMatch = currentIdToko == targetIdToko;
+            
+            if (isMatch) {
+              filtered.add(Map<String, dynamic>.from(item));
+            }
+          }
+        }
+
+        debugPrint("DEBUG LOG HASIL FILTER: Mengembalikan ${filtered.length} cabang cocok dari total ${rawData.length} data.");
+        return filtered;
       }
+      
+      debugPrint("DEBUG API ERROR getCabangListByToko: ${response.statusCode} - ${response.body}");
+      return [];
     } catch (e) {
-      print("DEBUG EXCEPTION: Gagal mengambil list toko. Error: $e");
+      debugPrint("DEBUG EXCEPTION getCabangListByToko: $e");
       return [];
     }
   }
 
-  /// Tambah toko ke favorit
-  Future<bool> toggleFavoriteToko(String tokoId) async {
+  // ─── INTEGRASI TABEL FAVORIT_CABANG ───────────────────────────────────
+
+  /// Cek status apakah cabang tertentu difavoritkan user
+  Future<bool> isFavorit(String idCabang) async {
     try {
-      final String? token = AuthService.accessToken;
-      if (token == null) return false;
+      final idUser = AuthService.currentUserProfile?['id_user'];
+      if (idUser == null) return false;
 
-      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await _supabase
+          .from('favorit_cabang') 
+          .select('id')
+          .eq('id_user', idUser)
+          .eq('id_cabang', idCabang.trim()) 
+          .maybeSingle();
 
-      final response = await http.post(
-        Uri.parse("$gatewayUrl/toko/$tokoId/favorit"),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $cleanToken',
-        },
-      );
+      return response != null;
+    } catch (e) {
+      debugPrint("DEBUG EXCEPTION isFavorit: $e");
+      return false;
+    }
+  }
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        print("DEBUG SUCCESS: Toggle favorit toko $tokoId berhasil.");
-        return true;
-      } else {
-        print("DEBUG API ERROR: Status ${response.statusCode}");
+  /// Toggle favorit cabang (Insert / Delete)
+  Future<bool> toggleFavorit(String idCabang) async {
+    try {
+      final idUser = AuthService.currentUserProfile?['id_user'];
+      if (idUser == null) return false;
+
+      final existing = await _supabase
+          .from('favorit_cabang')
+          .select('id')
+          .eq('id_user', idUser)
+          .eq('id_cabang', idCabang.trim())
+          .maybeSingle();
+
+      if (existing != null) {
+        await _supabase
+            .from('favorit_cabang')
+            .delete()
+            .eq('id_user', idUser)
+            .eq('id_cabang', idCabang.trim());
         return false;
+      } else {
+        await _supabase.from('favorit_cabang').insert({
+          'id_user': idUser,
+          'id_cabang': idCabang.trim(),
+        });
+        return true;
       }
     } catch (e) {
-      print("DEBUG EXCEPTION: Gagal toggle favorit. Error: $e");
+      debugPrint("DEBUG EXCEPTION toggleFavorit: $e");
       return false;
+    }
+  }
+
+  /// Ambil seluruh id_cabang yang difavoritkan oleh user aktif
+  Future<Set<String>> getFavoritIds() async {
+    try {
+      final idUser = AuthService.currentUserProfile?['id_user'];
+      if (idUser == null) return {};
+
+      final response = await _supabase
+          .from('favorit_cabang')
+          .select('id_cabang')
+          .eq('id_user', idUser);
+
+      if (response is List) {
+        return response
+            .map((item) => item['id_cabang'].toString().trim())
+            .toSet();
+      }
+      return {};
+    } catch (e) {
+      debugPrint("DEBUG EXCEPTION getFavoritIds: $e");
+      return {};
     }
   }
 }
