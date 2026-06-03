@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/perangkat_saya.dart';
+import 'package:teknisiku/pages/user/favorit_page.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -13,7 +14,7 @@ class SettingPage extends StatefulWidget {
 class _SettingPageState extends State<SettingPage> {
   final DashboardService _dashboardService = DashboardService();
   final AuthService _authService = AuthService();
-  
+
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<dynamic>> _devicesFuture;
   bool _isLoggingOut = false;
@@ -21,7 +22,6 @@ class _SettingPageState extends State<SettingPage> {
   @override
   void initState() {
     super.initState();
-    // Inisialisasi future di initState agar tidak menembak API berulang kali saat build/setState
     _profileFuture = _dashboardService.getUserProfile();
     _devicesFuture = _authService.getUserDevices();
   }
@@ -29,7 +29,7 @@ class _SettingPageState extends State<SettingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF020C1B), // Deep Blue Background khas TeknisiKu
+      backgroundColor: const Color(0xFF020C1B),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -42,18 +42,31 @@ class _SettingPageState extends State<SettingPage> {
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _profileFuture,
         builder: (context, profileSnapshot) {
-          // Nilai default / placeholder saat data sedang dimuat atau jika data kosong
-          String name = "Memuat...";
-          String username = "@user";
-          String? avatarUrl;
-          String role = "user"; // Fallback aman jika role tidak ditemukan
-
-          if (profileSnapshot.connectionState == ConnectionState.done && profileSnapshot.hasData) {
-            name = profileSnapshot.data!['nama'] ?? "Nama Pengguna";
-            username = "${profileSnapshot.data!['email'] ?? 'username'}";
-            avatarUrl = profileSnapshot.data!['gambar_profile'];
-            role = (profileSnapshot.data!['role'] ?? "user").toString().toLowerCase();
+          // 1. Tangani kondisi ketika data masih memuat
+          if (profileSnapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8C00)),
+              ),
+            );
           }
+
+          // 2. Tangani jika terjadi error atau data kosong
+          if (profileSnapshot.hasError || !profileSnapshot.hasData) {
+            return Center(
+              child: Text(
+                "Gagal memuat profil",
+                style: TextStyle(color: Colors.white.withOpacity(0.6)),
+              ),
+            );
+          }
+
+          // 3. Ekstrak data profil dengan aman jika statusnya sukses
+          final profileData = profileSnapshot.data!;
+          final String name = profileData['nama'] ?? "Nama Pengguna";
+          final String username = profileData['email'] ?? "username";
+          final String? avatarUrl = profileData['gambar_profile'];
+          final String role = (profileData['role'] ?? "user").toString().toLowerCase();
 
           return SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
@@ -62,9 +75,7 @@ class _SettingPageState extends State<SettingPage> {
               children: [
                 const SizedBox(height: 20),
 
-                // ==========================================
-                // SECTION 1: HEADER PROFIL (FOTO & NAMA)
-                // ==========================================
+                // ── HEADER PROFIL ──────────────────────────────────────────────
                 Stack(
                   alignment: Alignment.bottomRight,
                   children: [
@@ -79,7 +90,7 @@ class _SettingPageState extends State<SettingPage> {
                     Container(
                       padding: const EdgeInsets.all(4),
                       decoration: const BoxDecoration(
-                        color: Color(0xFFFF8C00), // Akses Orange Editor
+                        color: Color(0xFFFF8C00),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.edit, size: 16, color: Colors.white),
@@ -103,10 +114,7 @@ class _SettingPageState extends State<SettingPage> {
 
                 const SizedBox(height: 32),
 
-                // ==========================================
-                // OTRORITAS KONDISI 1: USER & ADMIN
-                // Menampilkan Menu "Perangkat Saya" & "Favorit Saya"
-                // ==========================================
+                // ── PERSONAL SECTION (HANYA UNTUK USER & ADMIN) ─────────────────
                 if (role == "user" || role == "admin") ...[
                   _buildSectionHeader("Personal"),
                   FutureBuilder<List<dynamic>>(
@@ -114,11 +122,9 @@ class _SettingPageState extends State<SettingPage> {
                     builder: (context, deviceSnapshot) {
                       String subtitle = "Memuat...";
                       if (deviceSnapshot.connectionState == ConnectionState.done) {
-                        if (deviceSnapshot.hasData) {
-                          subtitle = "${deviceSnapshot.data!.length} Perangkat Terdaftar";
-                        } else {
-                          subtitle = "Gagal memuat data";
-                        }
+                        subtitle = deviceSnapshot.hasData
+                            ? "${deviceSnapshot.data!.length} Perangkat Terdaftar"
+                            : "Gagal memuat data";
                       }
                       return _buildSettingCard(
                         icon: Icons.laptop_mac_rounded,
@@ -127,7 +133,9 @@ class _SettingPageState extends State<SettingPage> {
                         onTap: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) => const PerangkatSayaPage()),
+                            MaterialPageRoute(
+                              builder: (_) => const PerangkatSayaPage(),
+                            ),
                           );
                         },
                       );
@@ -137,36 +145,41 @@ class _SettingPageState extends State<SettingPage> {
                     icon: Icons.favorite_rounded,
                     title: "Favorit Saya",
                     subtitle: "Toko dan Layanan Tersimpan",
-                    onTap: () {},
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const FavoritPage(),
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 24),
                 ],
 
-                // ==========================================
-                // OTORITAS KONDISI 2: OWNER (PEMILIK TOKO)
-                // Menampilkan Menu "Tambah Cabang" & "Edit Cabang Saya"
-                // ==========================================
+                // ── OWNER SECTION (HANYA UNTUK OWNER TOKO) ──────────────────────
                 if (role == "owner") ...[
                   _buildSectionHeader("Manajemen Toko"),
                   _buildSettingCard(
                     icon: Icons.add_business_rounded,
                     title: "Tambah Cabang",
                     subtitle: "Buka cabang teknisi baru",
-                    onTap: () {},
+                    onTap: () {
+                      // TODO: Navigasi ke Halaman Tambah Cabang
+                    },
                   ),
                   _buildSettingCard(
                     icon: Icons.store_mall_directory_rounded,
                     title: "Edit Cabang Saya",
                     subtitle: "Atur informasi dan operasional toko",
-                    onTap: () {},
+                    onTap: () {
+                      // TODO: Navigasi ke Halaman Edit Cabang
+                    },
                   ),
                   const SizedBox(height: 24),
                 ],
 
-                // ==========================================
-                // ACCOUNT CENTER (GLOBAL - SEMUA ROLE ACCESSIBLE)
-                // Otoritas Teknisi otomatis langsung lompat ke bagian ini
-                // ==========================================
+                // ── ACCOUNT CENTER ─────────────────────────────────────────────
                 _buildSectionHeader("Account Center"),
                 _buildSettingCard(
                   icon: Icons.person_outline_rounded,
@@ -181,9 +194,7 @@ class _SettingPageState extends State<SettingPage> {
 
                 const SizedBox(height: 32),
 
-                // ==========================================
-                // BUTTON LOGOUT (GLOBAL - SEMUA ROLE ACCESSIBLE)
-                // ==========================================
+                // ── LOGOUT BUTTON ──────────────────────────────────────────────
                 SizedBox(
                   width: double.infinity,
                   child: TextButton.icon(
@@ -214,13 +225,15 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  // --- WIDGET DIALOG KONFIRMASI KELUAR ---
   void _showLogoutConfirmation() {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF0A192F),
-        title: const Text("Keluar", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text(
+          "Keluar",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         content: const Text(
           "Apakah Anda yakin ingin keluar dari aplikasi TeknisiKu?",
           style: TextStyle(color: Colors.white70),
@@ -232,13 +245,10 @@ class _SettingPageState extends State<SettingPage> {
           ),
           TextButton(
             onPressed: () async {
-              Navigator.pop(dialogContext); // Tutup dialog modal
-              setState(() => _isLoggingOut = true); // Aktifkan loading/disabled state
-              
-              await AuthService.logout(); // Panggil fungsi logout hapus token jwt/session
-              
+              Navigator.pop(dialogContext);
+              setState(() => _isLoggingOut = true);
+              await AuthService.logout();
               if (mounted) {
-                // Bersihkan stack page dan tendang kembali ke halaman login utama
                 Navigator.of(context, rootNavigator: true)
                     .pushNamedAndRemoveUntil('/login', (route) => false);
               }
@@ -253,7 +263,6 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  // --- REUSABLE COMPONENT: LABEL GRUP HEADER ---
   Widget _buildSectionHeader(String title) {
     return Container(
       width: double.infinity,
@@ -264,7 +273,7 @@ class _SettingPageState extends State<SettingPage> {
             width: 4,
             height: 16,
             decoration: BoxDecoration(
-              color: const Color(0xFFFF8C00), // Aksen balok vertikal orange
+              color: const Color(0xFFFF8C00),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -282,7 +291,6 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  // --- REUSABLE COMPONENT: KARTU ITEM SETTING ---
   Widget _buildSettingCard({
     required IconData icon,
     required String title,
@@ -302,7 +310,7 @@ class _SettingPageState extends State<SettingPage> {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E6AFB).withValues(alpha: 0.1), // Background ikon biru transparan
+            color: const Color(0xFF1E6AFB).withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(icon, color: const Color(0xFF1E6AFB), size: 24),
@@ -316,10 +324,7 @@ class _SettingPageState extends State<SettingPage> {
           ),
         ),
         subtitle: subtitle != null
-            ? Text(
-                subtitle,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
-              )
+            ? Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12))
             : null,
         trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
       ),
