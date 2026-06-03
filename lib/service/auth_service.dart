@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
   // Pattern Singleton supaya instance-nya cuma satu di seluruh aplikasi
@@ -12,13 +13,114 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://192.168.1.197:3000/api";
+  final String gatewayUrl = "http://172.16.172.189:3000/api";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
   static String? _accessToken;
 
   static String? get accessToken => _accessToken;
+
+  Future<String?> signInWithGoogle() async {
+    try {
+      // 1. Inisialisasi Google Sign In
+      // serverClientId (Wajib tipe WEB) diperlukan agar Supabase bisa memverifikasi token
+      final GoogleSignIn googleSignIn = GoogleSignIn(
+        serverClientId: '764245762013-ej8354e81j9kug3fm6pbdgesrgeugahk.apps.googleusercontent.com',
+      );
+
+      // Force account selection by signing out first
+      if (await googleSignIn.isSignedIn()) {
+        await googleSignIn.signOut();
+      }
+
+      // Trigger flow login google
+      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      if (googleUser == null) {
+        debugPrint("DEBUG: User membatalkan login Google (googleUser is null).");
+        return null;
+      }
+
+      debugPrint("DEBUG: Google User ditemukan: ${googleUser.email}");
+
+      // Ambil detail autentikasi dari google
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+      final accessToken = googleAuth.accessToken;
+      final idToken = googleAuth.idToken;
+
+      debugPrint("DEBUG: accessToken: ${accessToken != null ? 'TERSEDIA' : 'NULL'}");
+      debugPrint("DEBUG: idToken: ${idToken != null ? 'TERSEDIA' : 'NULL'}");
+
+      if (accessToken == null || idToken == null) {
+        debugPrint("DEBUG: Gagal mendapatkan token dari Google (Token Null).");
+        return null;
+      }
+
+      debugPrint("DEBUG: Mencoba login ke Supabase...");
+
+      // 2. Login ke Supabase menggunakan ID Token dari Google
+      final AuthResponse response = await supabase.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: accessToken,
+      );
+
+      final session = response.session;
+      final user = response.user;
+
+      if (session == null || user == null) {
+        debugPrint("DEBUG: Sesi Supabase tidak terbentuk (session/user null).");
+        return null;
+      }
+
+      debugPrint("DEBUG: Login Supabase Berhasil. User ID: ${user.id}");
+      _accessToken = session.accessToken;
+
+      debugPrint("DEBUG: Mencoba mengambil profil dari Gateway...");
+
+      // 3. Cek profil di Gateway (Tabel 'pengguna' di Database)
+      final profile = await _fetchProfileFromGateway(_accessToken!);
+
+      // Jika profil belum ada di database 'pengguna', maka user dianggap baru
+      if (profile == null) {
+        debugPrint("DEBUG: User baru terdeteksi (belum ada di tabel pengguna).");
+
+        // Set data minimal ke memori
+        currentUserProfile = {
+          'id_user': user.id,
+          'email': user.email,
+          'nama': googleUser.displayName ?? user.email?.split('@').first,
+          'role': 'user',
+          'gambar_profile': googleUser.photoUrl,
+          'is_new_user': true, // Tandai sebagai user baru
+        };
+
+        // Simpan sesi sementara ke cache
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('user_profile', json.encode(currentUserProfile));
+        await prefs.setString('access_token', _accessToken!);
+
+        // Redirect ke halaman kostumisasi
+        return '/customize-profile';
+      }
+
+      // User lama ditemukan
+      currentUserProfile = {...profile, 'is_new_user': false};
+      _accessToken = session.accessToken;
+
+      // Simpan ke cache
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_profile', json.encode(currentUserProfile));
+      await prefs.setString('access_token', _accessToken!);
+
+      debugPrint("DEBUG: Login Google berhasil untuk user lama: ${profile['nama']}");
+      return '/dashboard';
+    } catch (e) {
+      debugPrint("DEBUG ERROR signInWithGoogle: $e");
+      return null;
+    }
+  }
 
   // Fungsi untuk memuat data dari cache saat aplikasi pertama kali dibuka
   Future<void> loadSession() async {
@@ -29,16 +131,6 @@ class AuthService {
     if (userJson != null && token != null) {
       currentUserProfile = json.decode(userJson);
       _accessToken = token;
-
-      // Sinkronisasi Sesi ke Supabase saat muat cache
-      try {
-        await supabase.auth.setSession(
-          _accessToken!.replaceAll('"', '').trim(),
-        );
-        debugPrint("DEBUG: Sesi Supabase dipulihkan dari cache.");
-      } catch (e) {
-        debugPrint("DEBUG: Gagal pulihkan sesi Supabase: $e");
-      }
 
       debugPrint(
         "DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}",
@@ -59,20 +151,8 @@ class AuthService {
         print("DEBUG DATA DARI BACKEND: $data");
 
         // Simpan ke static memory
-        currentUserProfile = data['user'];
+        currentUserProfile = {...data['user'], 'is_new_user': false};
         _accessToken = data['token'] ?? data['access_token'];
-
-        // SINKRONISASI KE SUPABASE
-        if (_accessToken != null) {
-          try {
-            await supabase.auth.setSession(
-              _accessToken!.replaceAll('"', '').trim(),
-            );
-            debugPrint("DEBUG: Sesi Supabase berhasil disinkronkan.");
-          } catch (supabaseError) {
-            debugPrint("DEBUG: Gagal setSession Supabase: $supabaseError");
-          }
-        }
 
         // SIMPAN KE CACHE (SharedPreferences)
         final prefs = await SharedPreferences.getInstance();
@@ -131,14 +211,16 @@ class AuthService {
 
       final profile = await _fetchProfileFromGateway(_accessToken!);
       currentUserProfile =
-          profile ??
-          {
-            'id_user': user.id,
-            'email': user.email ?? email,
-            'nama': email.split('@').first,
-            'role': 'user',
-            'gambar_profile': null,
-          };
+          profile != null
+              ? {...profile, 'is_new_user': false}
+              : {
+                'id_user': user.id,
+                'email': user.email ?? email,
+                'nama': email.split('@').first,
+                'role': 'user',
+                'gambar_profile': null,
+                'is_new_user': true,
+              };
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_profile', json.encode(currentUserProfile));
@@ -223,7 +305,12 @@ class AuthService {
         final decoded = json.decode(response.body);
         final updatedProfile = Map<String, dynamic>.from(decoded['data']);
 
-        currentUserProfile = {...?currentUserProfile, ...updatedProfile};
+        // Update profile and set is_new_user to false
+        currentUserProfile = {
+          ...?currentUserProfile,
+          ...updatedProfile,
+          'is_new_user': false,
+        };
 
         if (deleteExistingImage && imageBytes == null) {
           final imageDeleted = await deleteProfileImage();

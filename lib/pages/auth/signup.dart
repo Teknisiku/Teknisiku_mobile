@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:teknisiku/pages/auth/costumize_profile.dart';
+import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'otp_verification.dart';
 
@@ -167,16 +169,19 @@ class _SignUpPageState extends State<SignUpPage> {
                 style: TextStyle(color: Colors.white54, fontSize: 12),
               ),
               const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: accentBlue,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.g_mobiledata,
-                  color: Colors.white,
-                  size: 30,
+              GestureDetector(
+                onTap: _isLoading ? null : _handleGoogleLogin,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: accentBlue,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.g_mobiledata,
+                    color: Colors.white,
+                    size: 30,
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -196,6 +201,28 @@ class _SignUpPageState extends State<SignUpPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    setState(() => _isLoading = true);
+    final nextRoute = await _authService.signInWithGoogle();
+
+    if (mounted) {
+      if (nextRoute == '/customize-profile') {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const CustomizeProfilePage()),
+        );
+      } else if (nextRoute == '/dashboard') {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const MainScreen()),
+        );
+      } else {
+        _showMessage("Login Google Gagal!");
+      }
+    }
+    setState(() => _isLoading = false);
   }
 
   Widget _buildTextField({

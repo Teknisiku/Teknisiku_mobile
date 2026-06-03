@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/auth/signup.dart';
+import 'package:teknisiku/pages/auth/costumize_profile.dart';
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
@@ -168,7 +169,7 @@ class _LoginPageState extends State<LoginPage> {
                     size: 40,
                     color: Colors.white,
                   ),
-                  onPressed: () {},
+                  onPressed: _isLoading ? null : _handleGoogleLogin,
                 ),
               ),
               const SizedBox(height: 32),
@@ -217,6 +218,33 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    setState(() => _isLoading = true);
+    final nextRoute = await AuthService().signInWithGoogle();
+
+    if (mounted) {
+      if (nextRoute == '/customize-profile') {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const CustomizeProfilePage()),
+        );
+      } else if (nextRoute == '/dashboard') {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const MainScreen()),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Login Google Gagal!"),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+    setState(() => _isLoading = false);
   }
 
   Future<void> _handleLogin() async {
