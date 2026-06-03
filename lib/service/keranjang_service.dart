@@ -7,7 +7,7 @@ class KeranjangService {
   factory KeranjangService() => _instance;
   KeranjangService._internal();
 
-  final String gatewayUrl = "http://192.168.1.192:3000/api";
+  final String gatewayUrl = "http://192.168.1.6:3000/api";
 
   Map<String, String>? _authHeaders() {
     final String? token = AuthService.accessToken;
