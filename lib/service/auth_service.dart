@@ -11,7 +11,7 @@ class AuthService {
   AuthService._internal();
 
   final supabase = Supabase.instance.client;
-  final String gatewayUrl = "http://10.36.147.133:3000/api";
+  final String gatewayUrl = "http://192.168.18.175:3000/api";
 
   // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
