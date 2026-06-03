@@ -3,6 +3,9 @@ import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/pages/user/chat_list_page.dart';
+import 'package:teknisiku/pages/user/daftar_invoice.dart';
+import 'package:teknisiku/pages/user/daftar_cabang.dart';
 
 
 class MainScreen extends StatefulWidget {
@@ -15,16 +18,23 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   final DashboardService _dashboardService = DashboardService();
   int _selectedIndex = 0;
+  late Future<Map<String, dynamic>?> _profileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileFuture = _dashboardService.getUserProfile();
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
-      future: _dashboardService.getUserProfile(),
+      future: _profileFuture,
       builder: (context, snapshot) {
         // 1. State Menunggu: Tampilkan loading screen dengan tema Deep Blue
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            backgroundColor: const Color(0xFF020C1B),
+            backgroundColor: Color(0xFF020C1B),
             body: Center(
               child: CircularProgressIndicator(color: Color(0xFFFF8C00)),
             ),
@@ -55,9 +65,9 @@ class _MainScreenState extends State<MainScreen> {
     // List halaman untuk navigasi user biasa
     final List<Widget> userPages = [
       const DashboardPage(), // Halaman Toko Terdekat yang kamu buat kemarin
-      const Center(child: Text("Halaman Toko", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Halaman Pesanan Saya", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Halaman Pesan", style: TextStyle(color: Colors.white))),
+      const DaftarCabangPage(),
+      const DaftarInvoicePage(),
+      const ChatListPage(),
       const SettingPage(),
     ];
 
@@ -78,7 +88,7 @@ class _MainScreenState extends State<MainScreen> {
         unselectedFontSize: 11,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: "Beranda"),
-          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Toko"),
+          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
           BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Pengguna"),
@@ -94,7 +104,7 @@ class _MainScreenState extends State<MainScreen> {
     // List halaman khusus Teknisi (Sesuai mockup Home teknisi.png kamu)
     final List<Widget> teknisiPages = [
       const NonUserDashboardPage(), // <--- Masukkan widget Ringkasan Pekerjaan di sini
-      const Center(child: Text("Halaman Chat", style: TextStyle(color: Colors.white))),
+      const ChatListPage(),
       const Center(child: Text("Fitur Scan QR Code", style: TextStyle(color: Colors.white))),
       const Center(child: Text("Kelola Toko Cabang", style: TextStyle(color: Colors.white))),
       const SettingPage(),
@@ -120,7 +130,7 @@ class _MainScreenState extends State<MainScreen> {
         color: const Color(0xFF0A192F),
         shape: const CircularNotchedRectangle(),
         notchMargin: 6,
-        child: Container(
+        child: SizedBox(
           height: 60,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
