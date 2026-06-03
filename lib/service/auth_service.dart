@@ -138,6 +138,7 @@ class AuthService {
       );
     }
   }
+}
 
   Future<bool> login(String email, String password) async {
     try {
@@ -150,6 +151,16 @@ class AuthService {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         print("DEBUG DATA DARI BACKEND: $data");
+        final token = (data['token'] ?? data['access_token']).toString().replaceAll('"', '').trim();
+
+        try {
+          // Gunakan recoverSession atau setSession dengan object yang benar
+          // Jika token dari backend kamu adalah JWT Supabase, cara ini harusnya berhasil:
+          await supabase.auth.setSession(token);
+          print("DEBUG: Session berhasil di-set ke Supabase");
+        } catch (e) {
+          print("DEBUG: Gagal setSession: $e");
+        }
 
         // Simpan ke static memory
         currentUserProfile = {...data['user'], 'is_new_user': false};
