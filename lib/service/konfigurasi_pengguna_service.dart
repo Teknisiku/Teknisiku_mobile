@@ -2,7 +2,7 @@ import 'package:http/http.dart' as http;
 import 'auth_service.dart';
 
 class KonfigurasiPenggunaService {
-  final String gatewayUrl = "http://192.168.18.175:3000/api";
+  final String gatewayUrl = "http://172.16.160.191:3000/api";
 
   Future<bool> updateNama(String nama) async {
     try {
