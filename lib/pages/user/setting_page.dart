@@ -4,6 +4,7 @@ import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/perangkat_saya.dart';
 import 'package:teknisiku/pages/user/ubah_profil.dart';
 import 'package:teknisiku/pages/user/favorit_page.dart';
+import 'package:teknisiku/pages/user/ajuan_owner.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -18,6 +19,7 @@ class _SettingPageState extends State<SettingPage> {
 
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<dynamic>> _devicesFuture;
+  late Future<bool> _hasPendingAjuanFuture;
   bool _isLoggingOut = false;
 
   @override
@@ -25,6 +27,25 @@ class _SettingPageState extends State<SettingPage> {
     super.initState();
     _profileFuture = _dashboardService.getUserProfile();
     _devicesFuture = _authService.getUserDevices();
+    _hasPendingAjuanFuture = _checkPendingAjuan();
+  }
+
+  Future<bool> _checkPendingAjuan() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      final response = await _authService.supabase
+          .from('cabang')
+          .select('id_cabang')
+          .eq('id_owner', userId)
+          .maybeSingle();
+      
+      return response != null;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkPendingAjuan: $e");
+      return false;
+    }
   }
 
   @override
@@ -216,6 +237,41 @@ class _SettingPageState extends State<SettingPage> {
                   onTap: () {},
                 ),
 
+                // ── UPGRADE SECTION ──────────────────────────────────────────
+                if (role == "user") ...[
+                  const SizedBox(height: 8),
+                  FutureBuilder<bool>(
+                    future: _hasPendingAjuanFuture,
+                    builder: (context, snapshot) {
+                      final bool hasAjuan = snapshot.data ?? false;
+                      
+                      return _buildSettingCard(
+                        icon: Icons.rocket_launch_rounded,
+                        title: "menjadi owner dan teknisi sekarang",
+                        subtitle: hasAjuan 
+                          ? "Ajuan Anda sedang ditinjau" 
+                          : "Daftarkan diri Anda sebagai mitra",
+                        color: hasAjuan ? Colors.white24 : null,
+                        onTap: () {
+                          if (hasAjuan) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Anda hanya bisa mengajukan satu ajuan kepada administrator, mohon tunggu konfirmasi email / keputusan administrator"),
+                                backgroundColor: Color(0xFF0A192F),
+                              ),
+                            );
+                            return;
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const AjuanOwnerPage()),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ],
+
                 const SizedBox(height: 32),
 
                 // ── LOGOUT BUTTON ──────────────────────────────────────────────
@@ -332,12 +388,13 @@ class _SettingPageState extends State<SettingPage> {
     required IconData icon,
     required String title,
     String? subtitle,
+    Color? color,
     required VoidCallback onTap,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
+        color: color ?? const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
