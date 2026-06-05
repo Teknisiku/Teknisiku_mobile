@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/dashboard.dart';
+import 'package:teknisiku/pages/nonuser/owner_dashboard.dart'; // Import Baru
+import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
-
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -31,7 +32,6 @@ class _MainScreenState extends State<MainScreen> {
     return FutureBuilder<Map<String, dynamic>?>(
       future: _profileFuture,
       builder: (context, snapshot) {
-        // 1. State Menunggu: Tampilkan loading screen dengan tema Deep Blue
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             backgroundColor: Color(0xFF020C1B),
@@ -41,17 +41,17 @@ class _MainScreenState extends State<MainScreen> {
           );
         }
 
-        // Ambil data role dari snapshot Supabase kamu, default ke 'user' jika gagal
         String role = "user";
         if (snapshot.hasData && snapshot.data != null) {
           role = (snapshot.data!['role'] ?? "user").toString().toLowerCase();
         }
 
-        // 2. KONDISI PERCABANGAN BERDASARKAN ROLE
-        if (role == "teknisi" || role == "owner") {
-          return _buildTeknisiOrOwnerLayout();
+        // PERCABANGAN LAYOUT BERDASARKAN ROLE
+        if (role == "owner") {
+          return _buildOwnerLayout();
+        } else if (role == "teknisi") {
+          return _buildTeknisiLayout();
         } else {
-          // Default untuk 'user' atau 'admin' ke dashboard pencarian toko biasa
           return _buildUserOrAdminLayout();
         }
       },
@@ -59,12 +59,11 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   // ==========================================
-  // LAUOUT 1: USER / ADMIN (Dashboard Pencarian)
+  // LAYOUT 1: USER / ADMIN
   // ==========================================
   Widget _buildUserOrAdminLayout() {
-    // List halaman untuk navigasi user biasa
     final List<Widget> userPages = [
-      const DashboardPage(), // Halaman Toko Terdekat yang kamu buat kemarin
+      const DashboardPage(),
       const DaftarCabangPage(),
       const DaftarInvoicePage(),
       const ChatListPage(),
@@ -73,16 +72,13 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: userPages,
-      ),
+      body: IndexedStack(index: _selectedIndex, children: userPages),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
         type: BottomNavigationBarType.fixed,
         backgroundColor: const Color(0xFF0A192F),
-        selectedItemColor: const Color(0xFFFF8C00), // Aksen Orange aktif
+        selectedItemColor: const Color(0xFFFF8C00),
         unselectedItemColor: Colors.grey,
         selectedFontSize: 11,
         unselectedFontSize: 11,
@@ -91,98 +87,119 @@ class _MainScreenState extends State<MainScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
           BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Pengguna"),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
         ],
       ),
     );
   }
 
   // ==========================================
-  // LAYOUT 2: TEKNISI / OWNER (Ringkasan Pekerjaan)
+  // LAYOUT 2: TEKNISI
   // ==========================================
-  Widget _buildTeknisiOrOwnerLayout() {
-    // List halaman khusus Teknisi (Sesuai mockup Home teknisi.png kamu)
+  Widget _buildTeknisiLayout() {
     final List<Widget> teknisiPages = [
-      const NonUserDashboardPage(), // <--- Masukkan widget Ringkasan Pekerjaan di sini
+      const NonUserDashboardPage(),
       const ChatListPage(),
       const Center(child: Text("Fitur Scan QR Code", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Kelola Toko Cabang", style: TextStyle(color: Colors.white))),
+      const Center(child: Text("Antrian Cabang", style: TextStyle(color: Colors.white))),
       const SettingPage(),
     ];
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: teknisiPages,
-      ),
-      // Gunakan FAB FloatingActionButton di tengah untuk "Scan QR" sesuai gambar kamu
+      body: IndexedStack(index: _selectedIndex, children: teknisiPages),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          setState(() => _selectedIndex = 2); // Langsung lompat ke index 2 (Scan QR)
-        },
-        backgroundColor: const Color(0xFFFF8C00), // Orange terang untuk Scan
+        onPressed: () => setState(() => _selectedIndex = 2),
+        backgroundColor: const Color(0xFFFF8C00),
         shape: const CircleBorder(),
         child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28),
       ),
-      bottomNavigationBar: BottomAppBar(
-        color: const Color(0xFF0A192F),
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 6,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Sisi Kiri FAB (Beranda & Chat)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  MaterialButton(
-                    minWidth: 60,
-                    onPressed: () => setState(() => _selectedIndex = 0),
-                    child: Icon(
-                      Icons.home_filled,
-                      color: _selectedIndex == 0 ? const Color(0xFFFF8C00) : Colors.grey,
-                    ),
-                  ),
-                  MaterialButton(
-                    minWidth: 60,
-                    onPressed: () => setState(() => _selectedIndex = 1),
-                    child: Icon(
-                      Icons.chat_bubble_rounded,
-                      color: _selectedIndex == 1 ? const Color(0xFFFF8C00) : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-              // Sisi Kanan FAB (Toko & Profil)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  MaterialButton(
-                    minWidth: 60,
-                    onPressed: () => setState(() => _selectedIndex = 3),
-                    child: Icon(
-                      Icons.shopping_bag_outlined,
-                      color: _selectedIndex == 3 ? const Color(0xFFFF8C00) : Colors.grey,
-                    ),
-                  ),
-                  MaterialButton(
-                    minWidth: 60,
-                    onPressed: () => setState(() => _selectedIndex = 4),
-                    child: Icon(
-                      Icons.person,
-                      color: _selectedIndex == 4 ? const Color(0xFFFF8C00) : Colors.grey,
-                    ),
-                  ),
-                ],
-              )
-            ],
-          ),
+      bottomNavigationBar: _buildBottomAppBar(
+        items: [
+          _AppBarItem(icon: Icons.home_filled, index: 0),
+          _AppBarItem(icon: Icons.chat_bubble_rounded, index: 1),
+          _AppBarItem(icon: Icons.assignment_turned_in_rounded, index: 3),
+          _AppBarItem(icon: Icons.person, index: 4),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================
+  // LAYOUT 3: OWNER (BARU)
+  // ==========================================
+  Widget _buildOwnerLayout() {
+    final List<Widget> ownerPages = [
+      const OwnerDashboardPage(), // Dashboard dengan statistik dummy
+      const Center(child: Text("Manajemen Cabang", style: TextStyle(color: Colors.white))),
+      const OwnerTeknisiPage(),
+      const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
+      const Center(child: Text("Layanan Jasa", style: TextStyle(color: Colors.white))),
+      const SettingPage(),
+    ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF020C1B),
+      body: IndexedStack(index: _selectedIndex, children: ownerPages),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        onTap: (index) => setState(() => _selectedIndex = index),
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF0A192F),
+        selectedItemColor: const Color(0xFFFF8C00),
+        unselectedItemColor: Colors.grey,
+        selectedFontSize: 10,
+        unselectedFontSize: 10,
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.analytics_outlined), label: "Dashboard"),
+          BottomNavigationBarItem(icon: Icon(Icons.store_rounded), label: "Cabang"),
+          BottomNavigationBarItem(icon: Icon(Icons.engineering_rounded), label: "Teknisi"),
+          BottomNavigationBarItem(icon: Icon(Icons.inventory_2_outlined), label: "Produk"),
+          BottomNavigationBarItem(icon: Icon(Icons.handyman_rounded), label: "Jasa"),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
+        ],
+      ),
+    );
+  }
+
+  // Widget Pembantu untuk BottomAppBar (Layout dengan Notch)
+  Widget _buildBottomAppBar({required List<_AppBarItem> items}) {
+    return BottomAppBar(
+      color: const Color(0xFF0A192F),
+      shape: const CircularNotchedRectangle(),
+      notchMargin: 6,
+      child: SizedBox(
+        height: 60,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: items.sublist(0, 2).map((item) => _buildBarButton(item)).toList(),
+            ),
+            Row(
+              children: items.sublist(2).map((item) => _buildBarButton(item)).toList(),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildBarButton(_AppBarItem item) {
+    return MaterialButton(
+      minWidth: 60,
+      onPressed: () => setState(() => _selectedIndex = item.index),
+      child: Icon(
+        item.icon,
+        color: _selectedIndex == item.index ? const Color(0xFFFF8C00) : Colors.grey,
+      ),
+    );
+  }
+}
+
+class _AppBarItem {
+  final IconData icon;
+  final int index;
+  _AppBarItem({required this.icon, required this.index});
 }
