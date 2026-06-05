@@ -68,7 +68,7 @@ class _AjuanCabangUtamaPageState extends State<AjuanCabangUtamaPage> {
 
   // Fungsi untuk membuka halaman pemilihan lokasi di peta
   Future<void> _pickLocationOnMap() async {
-    final LatLng? result = await Navigator.push(
+    final Map<String, dynamic>? result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => const MapPickerPage(),
@@ -77,8 +77,13 @@ class _AjuanCabangUtamaPageState extends State<AjuanCabangUtamaPage> {
 
     if (result != null) {
       setState(() {
-        _pickedLocation = result;
-        _gpsController.text = "${result.latitude}, ${result.longitude}";
+        _pickedLocation = result['location'] as LatLng;
+        _gpsController.text = "${_pickedLocation!.latitude}, ${_pickedLocation!.longitude}";
+        
+        // Update alamat otomatis jika ada hasil dari pencarian peta
+        if (result['address'] != null && result['address'].toString().isNotEmpty) {
+          _alamatController.text = result['address'].toString();
+        }
       });
     }
   }
@@ -500,7 +505,10 @@ class _MapPickerPageState extends State<MapPickerPage> {
         leading: IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => Navigator.pop(context)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, _currentPosition),
+            onPressed: () => Navigator.pop(context, {
+              'location': _currentPosition,
+              'address': _searchController.text,
+            }),
             child: const Text("PILIH", style: TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold)),
           )
         ],
