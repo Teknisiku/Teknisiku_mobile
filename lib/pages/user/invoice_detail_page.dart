@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:teknisiku/service/detail_invoice_service.dart';
+import 'package:teknisiku/pages/user/teknisi_profile_page.dart';
+import 'package:teknisiku/service/teknisi_service.dart';
 
 class InvoiceDetailPage extends StatelessWidget {
   final String idTransaksi;
@@ -33,6 +35,35 @@ class InvoiceDetailPage extends StatelessWidget {
                 _buildSectionTitle("Teknisi yang mengerjakan"),
                 _buildCard([
                   ListTile(
+                    // --- BAGIAN YANG DIREVISI DENGAN AMAN ---
+                    onTap: () {
+                      // Mencetak log ke console untuk melacak jika ada struktur data yang janggal
+                      debugPrint("🔍 [InvoiceDetail] data['teknisi']: ${data['teknisi']}");
+                      debugPrint("🔍 [InvoiceDetail] data['id_teknisi']: ${data['id_teknisi']}");
+
+                      // Mencari ID Teknisi dari semua kemungkinan key Supabase agar tidak meloloskan null
+                      final idTeknisi = data['teknisi']?['id_teknisi'] ?? 
+                                        data['teknisi']?['id'] ?? 
+                                        data['teknisi']?['id_user'] ?? 
+                                        data['id_teknisi'];
+                      
+                      debugPrint("🔍 [InvoiceDetail] ID Terpilih yang dikirim: $idTeknisi");
+                      
+                      // Validasi ketat untuk memastikan ID tidak null berupa object maupun string "null"
+                      if (idTeknisi != null && idTeknisi.toString().trim().toLowerCase() != 'null' && idTeknisi.toString().trim().isNotEmpty) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => TeknisiProfilePage(idTeknisi: idTeknisi.toString()),
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text("ID Teknisi tidak ditemukan")),
+                        );
+                      }
+                    },
+                    // ----------------------------------------
                     leading: CircleAvatar(backgroundImage: NetworkImage(data['teknisi']['pengguna']['gambar_profile'] ?? '')),
                     title: Text(data['teknisi']['pengguna']['nama'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                     subtitle: Text(data['teknisi']['cabang']['nama_cabang'], style: const TextStyle(color: Colors.grey)),
