@@ -4,7 +4,7 @@ import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/perangkat_saya.dart';
 import 'package:teknisiku/pages/user/ubah_profil.dart';
 import 'package:teknisiku/pages/user/favorit_page.dart';
-import 'package:teknisiku/pages/user/ajuan_owner.dart';
+import 'package:teknisiku/pages/user/ajuan_partnership_page.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -264,7 +264,7 @@ class _SettingPageState extends State<SettingPage> {
                           }
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const AjuanOwnerPage()),
+                            MaterialPageRoute(builder: (_) => const AjuanPartnershipPage()),
                           );
                         },
                       );

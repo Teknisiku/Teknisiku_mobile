@@ -132,4 +132,67 @@ class AjuanService {
     }
     return null;
   }
+
+  Future<List<dynamic>> getAllCabang() async {
+    final token = AuthService.accessToken;
+    if (token == null) return [];
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/cabang"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      if (response.statusCode == 200) {
+        return json.decode(response.body) ?? [];
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR getAllCabang: $e");
+    }
+    return [];
+  }
+
+  Future<bool> applyTeknisi({
+    required String idCabang,
+    required String deskripsi,
+    required Uint8List ijazahBytes,
+    required String ijazahName,
+    required Uint8List ktpBytes,
+    required String ktpName,
+    required Uint8List sertifikatBytes,
+    required String sertifikatName,
+  }) async {
+    final token = AuthService.accessToken;
+    if (token == null) return false;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse("$gatewayUrl/teknisi/apply"),
+      );
+
+      request.headers['Authorization'] = 'Bearer $cleanToken';
+      request.fields['id_cabang'] = idCabang;
+      request.fields['deskripsi'] = deskripsi;
+
+      request.files.add(http.MultipartFile.fromBytes('ijazah', ijazahBytes, filename: ijazahName));
+      request.files.add(http.MultipartFile.fromBytes('ktp', ktpBytes, filename: ktpName));
+      request.files.add(http.MultipartFile.fromBytes('sertifikat', sertifikatBytes, filename: sertifikatName));
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return true;
+      } else {
+        debugPrint("DEBUG: applyTeknisi failed ${response.statusCode}: ${response.body}");
+        return false;
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR applyTeknisi: $e");
+    }
+    return false;
+  }
 }

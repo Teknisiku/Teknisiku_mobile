@@ -69,4 +69,22 @@ class TeknisiService {
     }
     return false;
   }
+
+  Future<bool> deleteTeknisi(String idTeknisi) async {
+    final token = AuthService.accessToken;
+    if (token == null) return false;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await http.delete(
+        Uri.parse("$gatewayUrl/teknisi/$idTeknisi"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint("DEBUG ERROR deleteTeknisi: $e");
+    }
+    return false;
+  }
 }
