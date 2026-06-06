@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/user/cabang_jasa.dart';
 import 'package:teknisiku/pages/user/cabang_produk.dart';
 import 'package:teknisiku/service/cabang_service.dart';
+import 'package:teknisiku/components/device_picker_modal.dart';
+import 'package:teknisiku/pages/user/konsultasi.dart';
 
 class CabangDetailPage extends StatefulWidget {
   final String idCabang;
@@ -16,6 +18,7 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   final CabangService _cabangService = CabangService();
   String _selectedTab = "Deskripsi";
   Map<String, dynamic>? _branchData;
+  Map<String, dynamic>? _selectedDevice;
   bool _isLoading = true;
 
   @override
@@ -32,6 +35,28 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
         _isLoading = false;
       });
     }
+  }
+
+  void _showDevicePicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (context, scrollController) => DevicePickerModal(
+          scrollController: scrollController,
+          onDeviceSelected: (device) {
+            setState(() {
+              _selectedDevice = device;
+            });
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -99,9 +124,17 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   Widget _buildTabContent() {
     switch (_selectedTab) {
       case "jasa":
-        return CabangJasaTab(idCabang: widget.idCabang);
+        return CabangJasaTab(
+          idCabang: widget.idCabang,
+          selectedDevice: _selectedDevice,
+          onSelectDevice: _showDevicePicker,
+        );
       case "Produk":
-        return CabangKomponenTab(idCabang: widget.idCabang);
+        return CabangKomponenTab(
+          idCabang: widget.idCabang,
+          selectedDevice: _selectedDevice,
+          onSelectDevice: _showDevicePicker,
+        );
       default:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,37 +396,54 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
             colors: [Colors.transparent, const Color(0xFF020C1B).withOpacity(0.95)],
           ),
         ),
-        child: _selectedTab == "Produk" ? _buildCheckoutBar() : _buildConsultationBar(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_selectedTab == "Produk") ...[
+              _buildCheckoutBar(),
+              const SizedBox(height: 12),
+            ],
+            _buildConsultationBar(),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildConsultationBar() {
+    final String deviceName = _selectedDevice?['nama'] ?? "Pilih Perangkat";
+    final String deviceSub = _selectedDevice != null 
+        ? "${_selectedDevice!['merk']} - ${_selectedDevice!['model']}"
+        : "Klik untuk memilih";
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0A192F), 
-            borderRadius: BorderRadius.circular(12), 
-            border: Border.all(color: const Color(0xFF1E6AFB))
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.laptop, color: Colors.white, size: 18),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text("Pilih Perangkat", style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                    Text("Klik untuk memilih", style: TextStyle(color: Colors.white54, fontSize: 10)),
-                  ],
+        InkWell(
+          onTap: _showDevicePicker,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A192F), 
+              borderRadius: BorderRadius.circular(12), 
+              border: Border.all(color: const Color(0xFF1E6AFB), width: 1.5)
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.laptop, color: Colors.white, size: 18),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(deviceName, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text(deviceSub, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                    ],
+                  ),
                 ),
-              ),
-              Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-            ],
+                const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -401,7 +451,16 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           width: double.infinity,
           height: 50,
           child: ElevatedButton.icon(
-            onPressed: () {},
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => KonsultasiPage(
+                    idCabang: widget.idCabang,
+                  ),
+                ),
+              );
+            },
             icon: const Icon(Icons.chat_bubble_outline, size: 18),
             label: const Text("Konsultasi dengan teknisi", style: TextStyle(fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(

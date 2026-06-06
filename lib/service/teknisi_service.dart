@@ -2,10 +2,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/service/auth_service.dart';
 
 class TeknisiService {
   final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
+  final _supabase = Supabase.instance.client;
+
+  // ── Gateway API Methods ─────────────────────────────────────────────
 
   Future<List<dynamic>> getCabangByOwner(String ownerId) async {
     final token = AuthService.accessToken;
@@ -87,10 +91,8 @@ class TeknisiService {
     }
     return false;
   }
-}
 
-class TeknisiService {
-  final _supabase = Supabase.instance.client;
+  // ── Supabase Direct Methods ─────────────────────────────────────────
 
   Future<Map<String, dynamic>?> getDetailTeknisi(String idTeknisi) async {
     try {

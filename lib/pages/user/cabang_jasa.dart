@@ -4,8 +4,15 @@ import 'package:teknisiku/service/cabang_service.dart';
 
 class CabangJasaTab extends StatefulWidget {
   final String idCabang;
+  final Map<String, dynamic>? selectedDevice;
+  final VoidCallback onSelectDevice;
 
-  const CabangJasaTab({super.key, required this.idCabang});
+  const CabangJasaTab({
+    super.key,
+    required this.idCabang,
+    this.selectedDevice,
+    required this.onSelectDevice,
+  });
 
   @override
   State<CabangJasaTab> createState() => _CabangJasaTabState();
@@ -23,49 +30,112 @@ class _CabangJasaTabState extends State<CabangJasaTab> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<dynamic>>(
-      future: _futureJasa,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00)));
-        }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildDeviceSelector(),
+        const SizedBox(height: 20),
+        const Text(
+          "Layanan Jasa",
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 16),
+        FutureBuilder<List<dynamic>>(
+          future: _futureJasa,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00)));
+            }
 
-        if (snapshot.hasError) {
-          return Center(child: Text("Error: ${snapshot.error}", style: const TextStyle(color: Colors.white)));
-        }
+            if (snapshot.hasError) {
+              return Center(child: Text("Error: ${snapshot.error}", style: const TextStyle(color: Colors.white)));
+            }
 
-        final List<dynamic> daftarJasa = snapshot.data ?? [];
+            final List<dynamic> daftarJasa = snapshot.data ?? [];
 
-        if (daftarJasa.isEmpty) {
-          return const Center(child: Text("Tidak ada jasa tersedia", style: TextStyle(color: Colors.white54)));
-        }
+            if (daftarJasa.isEmpty) {
+              return const Center(child: Text("Tidak ada jasa tersedia", style: TextStyle(color: Colors.white54)));
+            }
 
-        return ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: daftarJasa.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 16),
-          itemBuilder: (context, index) {
-            final jasa = daftarJasa[index];
-            return _buildJasaCard(
-              title: jasa['nama_layanan'] ?? 'Layanan Tanpa Nama',
-              isRecommended: jasa['status_jasa'] == 'rekomendasi', // Sesuai logika DB Anda
-              rating: 4.8, // Dummy jika belum ada di DB
-              reviews: 0,
-              price: jasa['estimasi_harga']?.toString() ?? '0',
-              deskripsi: jasa['deskripsi'] ?? '',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => CabangJasaDetailPage(jasa: jasa),
-                  ),
+            return ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: daftarJasa.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final jasa = daftarJasa[index];
+                return _buildJasaCard(
+                  title: jasa['nama_layanan'] ?? 'Layanan Tanpa Nama',
+                  isRecommended: jasa['status_jasa'] == 'rekomendasi', 
+                  rating: 4.8, 
+                  reviews: 0,
+                  price: jasa['estimasi_harga']?.toString() ?? '0',
+                  deskripsi: jasa['deskripsi'] ?? '',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => CabangJasaDetailPage(jasa: jasa),
+                      ),
+                    );
+                  },
                 );
               },
             );
           },
-        );
-      },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDeviceSelector() {
+    final bool hasDevice = widget.selectedDevice != null;
+    return InkWell(
+      onTap: widget.onSelectDevice,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              hasDevice ? Icons.laptop_mac : Icons.add_to_queue,
+              color: hasDevice ? const Color(0xFFFF8C00) : Colors.white38,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasDevice ? widget.selectedDevice!['nama'] : "Pilih Perangkat Anda",
+                    style: TextStyle(
+                      color: hasDevice ? Colors.white : Colors.white54,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    hasDevice 
+                      ? "${widget.selectedDevice!['merk']} - ${widget.selectedDevice!['model']}"
+                      : "Beritahu teknisi perangkat apa yang bermasalah",
+                    style: const TextStyle(color: Colors.white38, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 14),
+          ],
+        ),
+      ),
     );
   }
 
