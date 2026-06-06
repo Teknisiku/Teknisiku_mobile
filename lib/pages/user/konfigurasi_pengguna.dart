@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:teknisiku/service/auth_service.dart';
 import '../../service/konfigurasi_pengguna_service.dart';
 
 class KonfigurasiPenggunaPage extends StatefulWidget {
@@ -12,19 +13,15 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
   final KonfigurasiPenggunaService _service = KonfigurasiPenggunaService();
   
   final TextEditingController _namaController = TextEditingController();
-  final TextEditingController _noTelpController = TextEditingController();
-  final TextEditingController _oldPasswordController = TextEditingController();
-  final TextEditingController _newPasswordController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
 
-  bool _obscureOldPassword = true;
-  bool _obscureNewPassword = true;
+  bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   
   bool _isLoading = true; 
   bool _isSaving = false; 
 
-  // Warna sesuai tema Dark Mode
   static const Color _bgColor = Color(0xFF020C1B);
   static const Color _inputBgColor = Color(0xFF0A192F); 
   static const Color _accentBlue = Color(0xFF2D7CFF);
@@ -32,51 +29,55 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
   @override
   void initState() {
     super.initState();
+    // Tarik nama langsung dari memori Auth agar instan
+    _namaController.text = AuthService.currentUserProfile?['nama'] ?? '';
     _fetchDataUser(); 
   }
 
-  // Tarik data nama dan nomor telepon saat halaman dibuka
   Future<void> _fetchDataUser() async {
     final userData = await _service.getProfilAktif();
-    if (userData != null && mounted) {
+    if (mounted) {
       setState(() {
-        _namaController.text = userData['nama']?.toString() ?? '';
-        _noTelpController.text = userData['no_telp']?.toString() ?? '';
+        if (userData != null && userData['nama'] != null && userData['nama'].toString().isNotEmpty) {
+          _namaController.text = userData['nama'].toString();
+        }
         _isLoading = false;
       });
-    } else {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _simpanData() async {
-    // Validasi form password
-    if (_newPasswordController.text.isNotEmpty) {
-      if (_oldPasswordController.text.isEmpty) {
-        _showSnackBar('Masukkan password lama terlebih dahulu!', Colors.redAccent);
-        return;
-      }
-      if (_newPasswordController.text != _confirmPasswordController.text) {
-        _showSnackBar('Password baru dan konfirmasi tidak cocok!', Colors.redAccent);
-        return;
-      }
+  Future<void> _simpanData() async {
+    // Validasi Password Baru
+    if (_passwordController.text.isEmpty) {
+      _showSnackBar('Password tidak boleh kosong!', Colors.redAccent);
+      return;
+    }
+    
+    if (_passwordController.text.length < 6) {
+      _showSnackBar('Password minimal 6 karakter!', Colors.redAccent);
+      return;
+    }
+
+    if (_passwordController.text != _confirmPasswordController.text) {
+      _showSnackBar('Password dan Konfirmasi Password tidak cocok!', Colors.redAccent);
+      return;
     }
 
     setState(() => _isSaving = true);
 
-    bool isSuccess = await _service.updateProfil(
-      noTelp: _noTelpController.text.trim(),
-      oldPassword: _oldPasswordController.text,
-      newPassword: _newPasswordController.text,
-    );
+    // Langsung tembak API Change Password
+    bool isSuccess = await _service.changePassword(_passwordController.text);
 
     if (mounted) {
       setState(() => _isSaving = false);
       if (isSuccess) {
-        _showSnackBar('Konfigurasi akun berhasil disimpan!', Colors.green);
-        Navigator.pop(context);
+        _showSnackBar('Password berhasil diubah!', Colors.green);
+        // Hapus inputan setelah berhasil
+        _passwordController.clear();
+        _confirmPasswordController.clear();
+        Navigator.pop(context, true); 
       } else {
-        _showSnackBar('Gagal menyimpan data ke server. Coba lagi.', Colors.redAccent);
+        _showSnackBar('Gagal mengubah password. Coba lagi.', Colors.redAccent);
       }
     }
   }
@@ -90,9 +91,7 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
   @override
   void dispose() {
     _namaController.dispose();
-    _noTelpController.dispose();
-    _oldPasswordController.dispose();
-    _newPasswordController.dispose();
+    _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
   }
@@ -126,52 +125,84 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
                   controller: _namaController,
                   icon: Icons.person_outline,
                   hintText: 'Memuat nama...',
-                  readOnly: true, // Tidak bisa diedit
-                ),
-                const SizedBox(height: 16),
-
-                _buildLabel('Nomor Telepon'),
-                const SizedBox(height: 8),
-                _buildTextField(
-                  controller: _noTelpController,
-                  icon: Icons.phone_outlined,
-                  hintText: 'Contoh: 081234567890',
-                  keyboardType: TextInputType.phone,
+                  readOnly: true, // 🔒 NAMA DIKUNCI (Hanya get dari database)
                 ),
                 
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Divider(color: Colors.white24, thickness: 1),
-                ),
+                const SizedBox(height: 24),
 
-                _buildLabel('Password Lama (Kosongkan jika tidak diganti)'),
+                _buildLabel('Password'),
                 const SizedBox(height: 8),
-                _buildPasswordField(
-                  controller: _oldPasswordController,
-                  obscureText: _obscureOldPassword,
-                  onToggle: () => setState(() => _obscureOldPassword = !_obscureOldPassword),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildTextField(
+                        controller: _passwordController,
+                        icon: Icons.lock_outline,
+                        hintText: '********',
+                        isPassword: true,
+                        obscureText: _obscurePassword,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Tombol Mata Biru untuk Password
+                    GestureDetector(
+                      onTap: () => setState(() => _obscurePassword = !_obscurePassword),
+                      child: Container(
+                        height: 52, 
+                        width: 52,
+                        decoration: BoxDecoration(
+                          color: _accentBlue,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
+                
+                const SizedBox(height: 24),
 
-                _buildLabel('Password Baru'),
+                _buildLabel('Konfirmasi password'),
                 const SizedBox(height: 8),
-                _buildPasswordField(
-                  controller: _newPasswordController,
-                  obscureText: _obscureNewPassword,
-                  onToggle: () => setState(() => _obscureNewPassword = !_obscureNewPassword),
-                ),
-                const SizedBox(height: 16),
-
-                _buildLabel('Konfirmasi Password Baru'),
-                const SizedBox(height: 8),
-                _buildPasswordField(
-                  controller: _confirmPasswordController,
-                  obscureText: _obscureConfirmPassword,
-                  onToggle: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildTextField(
+                        controller: _confirmPasswordController,
+                        icon: Icons.lock_outline,
+                        hintText: '********',
+                        isPassword: true,
+                        obscureText: _obscureConfirmPassword,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Tombol Mata Biru untuk Konfirmasi Password
+                    GestureDetector(
+                      onTap: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      child: Container(
+                        height: 52, 
+                        width: 52,
+                        decoration: BoxDecoration(
+                          color: _accentBlue,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          _obscureConfirmPassword ? Icons.visibility : Icons.visibility_off,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 
                 const SizedBox(height: 40),
 
+                // TOMBOL SIMPAN
                 SizedBox(
                   width: double.infinity,
                   height: 52,
@@ -195,7 +226,6 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
                         ),
                   ),
                 ),
-                const SizedBox(height: 40),
               ],
             ),
           ),
@@ -213,13 +243,14 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
     required TextEditingController controller,
     required IconData icon,
     required String hintText,
-    TextInputType keyboardType = TextInputType.text,
     bool readOnly = false,
+    bool isPassword = false,
+    bool obscureText = false,
   }) {
     return TextField(
       controller: controller,
       readOnly: readOnly,
-      keyboardType: keyboardType,
+      obscureText: isPassword ? obscureText : false,
       style: TextStyle(color: readOnly ? Colors.white54 : Colors.white, fontSize: 14),
       decoration: InputDecoration(
         hintText: hintText,
@@ -232,52 +263,6 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
           borderSide: BorderSide.none,
         ),
       ),
-    );
-  }
-
-  Widget _buildPasswordField({
-    required TextEditingController controller,
-    required bool obscureText,
-    required VoidCallback onToggle,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: controller,
-            obscureText: obscureText,
-            style: const TextStyle(color: Colors.white, fontSize: 14),
-            decoration: InputDecoration(
-              hintText: '********',
-              hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
-              prefixIcon: const Icon(Icons.lock_outline, color: Colors.grey, size: 20),
-              filled: true,
-              fillColor: _inputBgColor,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        GestureDetector(
-          onTap: onToggle,
-          child: Container(
-            height: 52, 
-            width: 52,
-            decoration: BoxDecoration(
-              color: _accentBlue,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              obscureText ? Icons.visibility : Icons.visibility_off,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
