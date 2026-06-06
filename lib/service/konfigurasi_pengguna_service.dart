@@ -4,9 +4,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'auth_service.dart';
 
 class KonfigurasiPenggunaService {
-  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "http://172.16.160.191:3000/api";
+  final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
-  /// Mengambil data nama untuk ditampilkan
   Future<Map<String, dynamic>?> getProfilAktif() async {
     try {
       final token = AuthService.accessToken;
@@ -31,7 +30,27 @@ class KonfigurasiPenggunaService {
     }
   }
 
-  /// Langsung mengubah password tanpa cek password lama (Sesuai API backend)
+  // Fungsi untuk update No Telp (Multipart)
+  Future<bool> updateProfil({required String noTelp, String? nama}) async {
+    try {
+      final token = AuthService.accessToken;
+      if (token == null) return false;
+
+      var request = http.MultipartRequest('POST', Uri.parse("$gatewayUrl/user/profile"));
+      request.headers['Authorization'] = 'Bearer ${token.replaceAll('"', '').trim()}';
+      
+      request.fields['nama'] = nama ?? AuthService.currentUserProfile?['nama'] ?? 'User';
+      request.fields['no_telp'] = noTelp; 
+
+      var response = await request.send();
+      return response.statusCode == 200;
+    } catch (e) {
+      print("ERROR updateProfil: $e");
+      return false;
+    }
+  }
+
+  // Fungsi untuk update Password
   Future<bool> changePassword(String newPassword) async {
     try {
       final token = AuthService.accessToken;
@@ -43,17 +62,9 @@ class KonfigurasiPenggunaService {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ${token.replaceAll('"', '').trim()}',
         },
-        body: json.encode({
-          'password': newPassword,
-        }),
+        body: json.encode({'password': newPassword}),
       );
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return true;
-      } else {
-        print("DEBUG API ERROR (Change Password): ${response.body}");
-        return false;
-      }
+      return response.statusCode == 200;
     } catch (e) {
       print("ERROR changePassword: $e");
       return false;
