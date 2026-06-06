@@ -24,16 +24,22 @@ class DetailInvoiceService {
         headers: headers
       );
 
-      // PENTING: Sesuaikan dengan route di Node.js kamu
-      // Apakah di Node.js kamu menggunakan /detail-transaksi/filter/$idTransaksi?
+      // Ambil detail item/jasa
       final resDetail = await http.get(
         Uri.parse("$gatewayUrl/detail-transaksi/filter?id_transaksi=$idTransaksi"), 
         headers: headers
       );
 
-      if (resTransaksi.statusCode == 200 && resDetail.statusCode == 200) {
+      // Ambil gambar konsultasi
+      final resGambar = await http.get(
+        Uri.parse("$gatewayUrl/gambar-konsultasi/transaksi/$idTransaksi"),
+        headers: headers
+      );
+
+      if (resTransaksi.statusCode == 200) {
         final transaksiBody = json.decode(resTransaksi.body);
-        final detailsBody = json.decode(resDetail.body);
+        final detailsBody = resDetail.statusCode == 200 ? json.decode(resDetail.body) : [];
+        final gambarBody = resGambar.statusCode == 200 ? json.decode(resGambar.body) : [];
 
         final Map<String, dynamic> dataTransaksi = (transaksiBody is List) 
             ? (transaksiBody.isNotEmpty ? transaksiBody[0] : {}) 
@@ -42,6 +48,7 @@ class DetailInvoiceService {
         return {
           ...dataTransaksi,
           'detail_list': detailsBody, 
+          'gambar_konsultasi': gambarBody,
         };
       }
     } catch (e) {

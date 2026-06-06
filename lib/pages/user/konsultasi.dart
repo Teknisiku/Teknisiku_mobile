@@ -1,29 +1,50 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/service/konsultasi_service.dart';
 
 class KonsultasiPage extends StatefulWidget {
   final String? idCabang;
+  final String? initialDeviceId;
 
-  const KonsultasiPage({super.key, this.idCabang});
+  const KonsultasiPage({super.key, this.idCabang, this.initialDeviceId});
 
   @override
   State<KonsultasiPage> createState() => _KonsultasiPageState();
 }
 
 class _KonsultasiPageState extends State<KonsultasiPage> {
+  final AuthService _authService = AuthService();
+  final KonsultasiService _konsultasiService = KonsultasiService();
+  final ImagePicker _picker = ImagePicker();
+  
   // Controller & State Form
   final TextEditingController _deskripsiController = TextEditingController();
   String? _selectedPerangkat;
-  String _jenisLayanan = 'regular'; // Default value: regular atau express
+  String _jenisLayanan = 'regular'; 
 
-  // State Dummy untuk menampung banyak foto kerusakan yang dipilih
-  final List<String> _listGambarKonsultasi = [];
+  final List<File> _listGambarKonsultasi = [];
+  List<dynamic> _userDevices = [];
+  bool _isLoadingDevices = true;
+  bool _isSubmitting = false;
 
-  // Data Dummy untuk Dropdown Perangkat Saya
-  final List<Map<String, String>> _dummyPerangkat = [
-    {'id': 'p1', 'nama': 'ASUS TUF Gaming A15 (Laptop)'},
-    {'id': 'p2', 'nama': 'iPhone 13 Pro (Smartphone)'},
-    {'id': 'p3', 'nama': 'Epson L3210 (Printer)'},
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _selectedPerangkat = widget.initialDeviceId;
+    _fetchUserDevices();
+  }
+
+  Future<void> _fetchUserDevices() async {
+    final devices = await _authService.getUserDevices();
+    if (mounted) {
+      setState(() {
+        _userDevices = devices;
+        _isLoadingDevices = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -31,25 +52,93 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
     super.dispose();
   }
 
-  // Fungsi simulasi tambah foto ke dalam list gambar_konsultasi
-  void _tambahFotoDummy() {
+  Future<void> _pilihGambar(ImageSource source) async {
     if (_listGambarKonsultasi.length >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Maksimal mengunggah 5 foto kerusakan")),
-      );
+      _showSnackBar("Maksimal mengunggah 5 foto kerusakan", Colors.redAccent);
       return;
     }
-    setState(() {
-      int index = _listGambarKonsultasi.length + 1;
-      _listGambarKonsultasi.add("foto_kerusakan_$index.jpg");
-    });
+
+    final XFile? image = await _picker.pickImage(source: source);
+    if (image != null) {
+      setState(() {
+        _listGambarKonsultasi.add(File(image.path));
+      });
+    }
   }
 
-  // Fungsi simulasi hapus foto dari list
+  void _showImageOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0A192F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Wrap(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library, color: Colors.white),
+                title: const Text("Galeri", style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pilihGambar(ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt, color: Colors.white),
+                title: const Text("Kamera", style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pilihGambar(ImageSource.camera);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   void _hapusFoto(int index) {
     setState(() {
       _listGambarKonsultasi.removeAt(index);
     });
+  }
+
+  Future<void> _submit() async {
+    if (_selectedPerangkat == null) {
+      _showSnackBar("Mohon pilih perangkat terlebih dahulu!", Colors.redAccent);
+      return;
+    }
+    if (widget.idCabang == null) {
+      _showSnackBar("ID Cabang tidak ditemukan!", Colors.redAccent);
+      return;
+    }
+    if (_deskripsiController.text.trim().isEmpty) {
+      _showSnackBar("Deskripsi kerusakan tidak boleh kosong!", Colors.redAccent);
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    final result = await _konsultasiService.submitKonsultasi(
+      idPerangkat: _selectedPerangkat!,
+      idCabang: widget.idCabang!,
+      tipeAntrian: _jenisLayanan,
+      deskripsiKonsultasi: _deskripsiController.text.trim(),
+      gambarList: _listGambarKonsultasi,
+    );
+
+    if (mounted) {
+      setState(() => _isSubmitting = false);
+      if (result != null) {
+        _showSnackBar("Konsultasi berhasil diajukan! Menunggu tanggapan teknisi.", const Color(0xFFFF8C00));
+        Navigator.pop(context);
+      } else {
+        _showSnackBar("Gagal mengajukan konsultasi. Coba lagi nanti.", Colors.redAccent);
+      }
+    }
   }
 
   @override
@@ -74,7 +163,9 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
+      body: _isLoadingDevices 
+          ? const Center(child: CircularProgressIndicator(color: accentOrange))
+          : SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
@@ -108,10 +199,10 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
                   dropdownColor: secondaryBg,
                   isExpanded: true,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
-                  items: _dummyPerangkat.map((device) {
+                  items: _userDevices.map((device) {
                     return DropdownMenuItem<String>(
-                      value: device['id'],
-                      child: Text(device['nama']!, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                      value: device['id_perangkat'],
+                      child: Text(device['nama'] ?? 'Tanpa Nama', style: const TextStyle(color: Colors.white, fontSize: 14)),
                     );
                   }).toList(),
                   onChanged: (value) {
@@ -162,7 +253,7 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
                 children: [
                   // Tombol Utama pemicu tambah foto
                   InkWell(
-                    onTap: _tambahFotoDummy,
+                    onTap: _showImageOptions,
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
                       width: 80,
@@ -193,23 +284,14 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
                         color: secondaryBg,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: accentOrange.withOpacity(0.3)),
+                        image: DecorationImage(
+                          image: FileImage(_listGambarKonsultasi[index]),
+                          fit: BoxFit.cover,
+                        ),
                       ),
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          const Icon(Icons.insert_drive_file_rounded, color: Colors.white24, size: 30),
-                          Positioned(
-                            bottom: 6,
-                            left: 6,
-                            right: 6,
-                            child: Text(
-                              _listGambarKonsultasi[index],
-                              style: const TextStyle(color: Colors.white70, fontSize: 9),
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
                           // Tombol Delete Berkas
                           Positioned(
                             top: 2,
@@ -269,27 +351,15 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: () {
-                  // Validasi Input Sederhana
-                  if (_selectedPerangkat == null) {
-                    _showSnackBar("Mohon pilih perangkat terlebih dahulu!", Colors.redAccent);
-                    return;
-                  }
-                  if (_deskripsiController.text.trim().isEmpty) {
-                    _showSnackBar("Deskripsi kerusakan tidak boleh kosong!", Colors.redAccent);
-                    return;
-                  }
-
-                  // Simulasi Sukses Kirim Transaksi Konsultasi
-                  _showSnackBar("Konsultasi berhasil diajukan! Menunggu tanggapan teknisi.", accentOrange);
-                  Navigator.pop(context);
-                },
+                onPressed: _isSubmitting ? null : _submit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: accentBlue,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),
-                child: const Text(
+                child: _isSubmitting 
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text(
                   "Ajukan Konsultasi Sekarang",
                   style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
                 ),

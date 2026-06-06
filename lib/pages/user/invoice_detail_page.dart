@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:teknisiku/service/detail_invoice_service.dart';
 import 'package:teknisiku/pages/user/teknisi_profile_page.dart';
-import 'package:teknisiku/service/teknisi_service.dart';
+import 'package:teknisiku/pages/user/cabang_detail.dart';
 
 class InvoiceDetailPage extends StatelessWidget {
   final String idTransaksi;
@@ -34,41 +34,43 @@ class InvoiceDetailPage extends StatelessWidget {
                 // 1. Teknisi
                 _buildSectionTitle("Teknisi yang mengerjakan"),
                 _buildCard([
-                  ListTile(
-                    // --- BAGIAN YANG DIREVISI DENGAN AMAN ---
-                    onTap: () {
-                      // Mencetak log ke console untuk melacak jika ada struktur data yang janggal
-                      debugPrint("🔍 [InvoiceDetail] data['teknisi']: ${data['teknisi']}");
-                      debugPrint("🔍 [InvoiceDetail] data['id_teknisi']: ${data['id_teknisi']}");
-
-                      // Mencari ID Teknisi dari semua kemungkinan key Supabase agar tidak meloloskan null
-                      final idTeknisi = data['teknisi']?['id_teknisi'] ?? 
-                                        data['teknisi']?['id'] ?? 
-                                        data['teknisi']?['id_user'] ?? 
-                                        data['id_teknisi'];
-                      
-                      debugPrint("🔍 [InvoiceDetail] ID Terpilih yang dikirim: $idTeknisi");
-                      
-                      // Validasi ketat untuk memastikan ID tidak null berupa object maupun string "null"
-                      if (idTeknisi != null && idTeknisi.toString().trim().toLowerCase() != 'null' && idTeknisi.toString().trim().isNotEmpty) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => TeknisiProfilePage(idTeknisi: idTeknisi.toString()),
-                          ),
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("ID Teknisi tidak ditemukan")),
-                        );
-                      }
-                    },
-                    // ----------------------------------------
-                    leading: CircleAvatar(backgroundImage: NetworkImage(data['teknisi']['pengguna']['gambar_profile'] ?? '')),
-                    title: Text(data['teknisi']['pengguna']['nama'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                    subtitle: Text(data['teknisi']['cabang']['nama_cabang'], style: const TextStyle(color: Colors.grey)),
-                    trailing: const Icon(Icons.chat_bubble, color: Colors.white),
-                  ),
+                  if (data['teknisi'] != null)
+                    ListTile(
+                      onTap: () {
+                        final idTeknisi = data['teknisi']?['id_teknisi'] ?? 
+                                          data['teknisi']?['id'] ?? 
+                                          data['teknisi']?['id_user'] ?? 
+                                          data['id_teknisi'];
+                        
+                        if (idTeknisi != null && idTeknisi.toString().trim().toLowerCase() != 'null' && idTeknisi.toString().trim().isNotEmpty) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => TeknisiProfilePage(idTeknisi: idTeknisi.toString()),
+                            ),
+                          );
+                        }
+                      },
+                      leading: CircleAvatar(
+                        backgroundImage: NetworkImage(data['teknisi']?['pengguna']?['gambar_profile'] ?? '')
+                      ),
+                      title: Text(data['teknisi']?['pengguna']?['nama'] ?? 'Teknisi', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      subtitle: Text(data['teknisi']?['cabang']?['nama_cabang'] ?? '-', style: const TextStyle(color: Colors.grey)),
+                      trailing: const Icon(Icons.chat_bubble, color: Colors.white),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      width: double.infinity,
+                      child: const Column(
+                        children: [
+                          Icon(Icons.hourglass_empty, color: Colors.orange, size: 30),
+                          SizedBox(height: 7),
+                          Text("Menunggu Teknisi", style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                          Text("Pesanan Anda sedang menunggu persetujuan teknisi", style: TextStyle(color: Colors.white38, fontSize: 11)),
+                        ],
+                      ),
+                    ),
                 ]),
 
                 // 2. QR Code & Warning
@@ -132,7 +134,49 @@ class InvoiceDetailPage extends StatelessWidget {
                   _buildRincianRow("Total Biaya", "Rp ${data['total_bayar'] ?? '0'}", isBold: true),
                 ]),
 
-                // 7. Alamat Toko
+                // 7. Cabang Toko
+                _buildSectionTitle("Tujuan Cabang"),
+                GestureDetector(
+                  onTap: () {
+                    final idCabang = data['id_cabang']?.toString();
+                    if (idCabang != null && idCabang.isNotEmpty) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => CabangDetailPage(idCabang: idCabang),
+                        ),
+                      );
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF8C00),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.home_work_outlined, color: Colors.white, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Lokasi Servis', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                              Text(
+                                data['cabang']?['nama_cabang'] ?? 'Nama Cabang',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 14),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // 8. Alamat Toko
                 _buildSectionTitle("Alamat toko"),
                 _buildCard([
                   Container(height: 120, color: Colors.grey, child: const Center(child: Text("Map Preview"))),
@@ -140,16 +184,46 @@ class InvoiceDetailPage extends StatelessWidget {
                   Row(children: [const Icon(Icons.location_on, color: Colors.white), const SizedBox(width: 5), Expanded(child: Text(data['cabang']['alamat_lengkap'], style: const TextStyle(color: Colors.white)))]),
                 ]),
 
-                // 8. Extra
-                _buildSectionTitle("Extra"),
+                // 9. Gambar Konsultasi (Carousel)
+                if (data['gambar_konsultasi'] != null && (data['gambar_konsultasi'] as List).isNotEmpty) ...[
+                  _buildSectionTitle("Foto Kerusakan"),
+                  SizedBox(
+                    height: 150,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: (data['gambar_konsultasi'] as List).length,
+                      separatorBuilder: (context, index) => const SizedBox(width: 12),
+                      itemBuilder: (context, index) {
+                        final img = data['gambar_konsultasi'][index];
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.network(
+                            img['url_gambar'] ?? '',
+                            width: 200,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) => Container(
+                              width: 200,
+                              color: Colors.white10,
+                              child: const Icon(Icons.broken_image, color: Colors.white24),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+
+                // 10. Deskripsi Konsultasi
+                _buildSectionTitle("Deskripsi Konsultasi"),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(color: const Color(0xFF101D35), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white10)),
                   child: Text(
-                    (data['komentar_review'] != null && data['komentar_review'].isNotEmpty) 
-                        ? data['komentar_review'] 
-                        : "Tidak ada keterangan tambahan / ekstra untuk teknisi",
+                    (data['deskripsi_konsultasi'] != null && data['deskripsi_konsultasi'].isNotEmpty) 
+                        ? data['deskripsi_konsultasi'] 
+                        : "Tidak ada deskripsi konsultasi",
                     style: const TextStyle(color: Colors.white70, fontSize: 14),
                   ),
                 ),

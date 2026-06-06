@@ -457,6 +457,7 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
                 MaterialPageRoute(
                   builder: (_) => KonsultasiPage(
                     idCabang: widget.idCabang,
+                    initialDeviceId: _selectedDevice?['id_perangkat'],
                   ),
                 ),
               );
