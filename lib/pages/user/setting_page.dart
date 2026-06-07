@@ -195,6 +195,25 @@ class _SettingPageState extends State<SettingPage> {
                   const SizedBox(height: 24),
                 ],
 
+                // ── PARTNERSHIP SECTION (HANYA UNTUK USER) ──────────────────────
+                if (role == "user") ...[
+                  _buildSectionHeader("Kemitraan"),
+                  _buildSettingCard(
+                    icon: Icons.handshake_rounded,
+                    title: "Ajukan Kemitraan",
+                    subtitle: "Gabung sebagai Owner Toko atau Teknisi",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const AjuanPartnershipPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
                 // ── OWNER SECTION (HANYA UNTUK OWNER TOKO) ──────────────────────
                 if (role == "owner") ...[
                   _buildSectionHeader("Manajemen Toko"),
