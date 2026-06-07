@@ -240,7 +240,20 @@ class _SettingPageState extends State<SettingPage> {
                 _buildSettingCard(
                   icon: Icons.settings_suggest_outlined,
                   title: "Ubah Konfigurasi Akun",
-                  onTap: () {},
+                  onTap: () async {
+                    final shouldRefresh = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const KonfigurasiPenggunaPage(),
+                      ),
+                    );
+
+                    if (shouldRefresh == true && mounted) {
+                      setState(() {
+                        _profileFuture = _dashboardService.getUserProfile();
+                      });
+                    }
+                  },
                 ),
 
                 const SizedBox(height: 32),
