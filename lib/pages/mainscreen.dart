@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/dashboard.dart';
-import 'package:teknisiku/pages/nonuser/owner_dashboard.dart'; // Import Baru
+import 'package:teknisiku/pages/nonuser/owner_dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
+import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -16,7 +18,7 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends State<MainScreen> with RouteAware {
   final DashboardService _dashboardService = DashboardService();
   int _selectedIndex = 0;
   late Future<Map<String, dynamic>?> _profileFuture;
@@ -25,6 +27,34 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _profileFuture = _dashboardService.getUserProfile();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Daftarkan halaman ini ke RouteObserver
+    routeObserver.subscribe(this, ModalRoute.of(context)!);
+  }
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    // OTOMATIS DIPANGGIL saat user kembali ke halaman ini dari halaman lain
+    // Jika profil sudah null (karena logout), jangan lakukan refresh apa pun
+    if (AuthService.currentUserProfile == null) {
+      debugPrint("MainScreen: User sudah logout, mengabaikan refresh.");
+      return;
+    }
+
+    setState(() {
+      _profileFuture = _dashboardService.getUserProfile();
+      debugPrint("MainScreen: Kembali terdeteksi, me-refresh data otomatis...");
+    });
   }
 
   @override
@@ -46,7 +76,6 @@ class _MainScreenState extends State<MainScreen> {
           role = (snapshot.data!['role'] ?? "user").toString().toLowerCase();
         }
 
-        // PERCABANGAN LAYOUT BERDASARKAN ROLE
         if (role == "owner") {
           return _buildOwnerLayout();
         } else if (role == "teknisi") {
@@ -58,9 +87,7 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  // ==========================================
-  // LAYOUT 1: USER / ADMIN
-  // ==========================================
+  // --- LAYOUT USER / ADMIN ---
   Widget _buildUserOrAdminLayout() {
     final List<Widget> userPages = [
       const DashboardPage(),
@@ -72,7 +99,8 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: IndexedStack(index: _selectedIndex, children: userPages),
+      // GANTI: Gunakan akses langsung (bukan IndexedStack) agar tiap pindah tab selalu refresh
+      body: userPages[_selectedIndex], 
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
@@ -93,9 +121,7 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  // ==========================================
-  // LAYOUT 2: TEKNISI
-  // ==========================================
+  // --- LAYOUT TEKNISI ---
   Widget _buildTeknisiLayout() {
     final List<Widget> teknisiPages = [
       const NonUserDashboardPage(),
@@ -107,7 +133,7 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: IndexedStack(index: _selectedIndex, children: teknisiPages),
+      body: teknisiPages[_selectedIndex], // Refresh otomatis saat pindah tab
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => setState(() => _selectedIndex = 2),
@@ -126,12 +152,10 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  // ==========================================
-  // LAYOUT 3: OWNER (BARU)
-  // ==========================================
+  // --- LAYOUT OWNER ---
   Widget _buildOwnerLayout() {
     final List<Widget> ownerPages = [
-      const OwnerDashboardPage(), // Dashboard dengan statistik dummy
+      const OwnerDashboardPage(),
       const Center(child: Text("Manajemen Cabang", style: TextStyle(color: Colors.white))),
       const OwnerTeknisiPage(),
       const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
@@ -141,7 +165,7 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: IndexedStack(index: _selectedIndex, children: ownerPages),
+      body: ownerPages[_selectedIndex], // Refresh otomatis saat pindah tab
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
@@ -163,7 +187,6 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  // Widget Pembantu untuk BottomAppBar (Layout dengan Notch)
   Widget _buildBottomAppBar({required List<_AppBarItem> items}) {
     return BottomAppBar(
       color: const Color(0xFF0A192F),

@@ -162,13 +162,18 @@ class _SettingPageState extends State<SettingPage> {
                         icon: Icons.laptop_mac_rounded,
                         title: "Perangkat Saya",
                         subtitle: subtitle,
-                        onTap: () {
-                          Navigator.push(
+                        onTap: () async {
+                          await Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => const PerangkatSayaPage(),
                             ),
                           );
+                          if (mounted) {
+                            setState(() {
+                              _devicesFuture = _authService.getUserDevices();
+                            });
+                          }
                         },
                       );
                     },
@@ -328,19 +333,33 @@ class _SettingPageState extends State<SettingPage> {
           ),
           TextButton(
             onPressed: () async {
-              Navigator.pop(dialogContext); // Tutup dialog modal
-              setState(
-                () => _isLoggingOut = true,
-              ); // Aktifkan loading/disabled state
+              if (_isLoggingOut) return;
 
-              await AuthService.logout(); // Panggil fungsi logout hapus token jwt/session
+              setState(() {
+                _isLoggingOut = true;
+              });
 
-              if (mounted) {
-                // Bersihkan stack page dan tendang kembali ke halaman login utama
-                Navigator.of(
-                  context,
-                  rootNavigator: true,
-                ).pushNamedAndRemoveUntil('/login', (route) => false);
+              try {
+                // 1. Lakukan proses logout DULU sebelum menutup dialog
+                await AuthService.logout();
+
+                if (!mounted) return;
+
+                // 2. Sekarang baru pindah halaman dan hapus semua stack
+                // rootNavigator: true akan menutup dialog secara otomatis juga
+                Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
+                  '/login',
+                  (route) => false,
+                );
+              } catch (e) {
+                debugPrint("Logout UI Error: $e");
+                if (mounted) {
+                  Navigator.pop(dialogContext); // Tutup dialog jika error
+                  setState(() => _isLoggingOut = false);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Gagal keluar, coba lagi.")),
+                  );
+                }
               }
             },
             child: const Text(

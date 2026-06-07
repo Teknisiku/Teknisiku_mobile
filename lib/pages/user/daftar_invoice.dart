@@ -2,8 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/service/invoice_service.dart';
 import 'package:teknisiku/pages/user/invoice_detail_page.dart';
 
-class DaftarInvoicePage extends StatelessWidget {
+class DaftarInvoicePage extends StatefulWidget {
   const DaftarInvoicePage({super.key});
+
+  @override
+  State<DaftarInvoicePage> createState() => _DaftarInvoicePageState();
+}
+
+class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
+  late Future<List<Map<String, dynamic>>> _invoicesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshInvoices();
+  }
+
+  void _refreshInvoices() {
+    setState(() {
+      _invoicesFuture = InvoiceService().getInvoices();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +43,7 @@ class DaftarInvoicePage extends StatelessWidget {
       ),
       body: SafeArea(
         child: FutureBuilder<List<Map<String, dynamic>>>(
-          future: InvoiceService().getInvoices(),
+          future: _invoicesFuture,
           builder: (context, snapshot) {
             // 1. Kondisi Loading saat menunggu response dari API Gateway
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -196,27 +215,28 @@ class DaftarInvoicePage extends StatelessWidget {
           const SizedBox(height: 16),
           
           // 4. Tombol Status Utama
-          Builder(builder: (context) { // Gunakan Builder agar context dikenal
-            return SizedBox(
-              width: double.infinity,
-              height: 40,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => InvoiceDetailPage(idTransaksi: idTransaksi),
-                    ),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: buttonColor,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: Text(buttonText, style: const TextStyle(color: Colors.white)),
+          SizedBox(
+            width: double.infinity,
+            height: 40,
+            child: ElevatedButton(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => InvoiceDetailPage(idTransaksi: idTransaksi),
+                  ),
+                );
+                if (mounted) {
+                  _refreshInvoices();
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: buttonColor,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-            );
-          }),
+              child: Text(buttonText, style: const TextStyle(color: Colors.white)),
+            ),
+          ),
         ],
       ),
     );

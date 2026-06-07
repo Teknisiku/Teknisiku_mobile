@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/daftar_cabang_service.dart';
+import 'package:teknisiku/pages/user/cabang_detail.dart';
 
 class DaftarCabangPage extends StatefulWidget {
   const DaftarCabangPage({super.key});
@@ -147,8 +148,16 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
                         filteredCabang[index];
 
                     return InkWell(
-                      onTap: () {
-                        // Nanti detail cabang
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => CabangDetailPage(idCabang: item['id_cabang'].toString()),
+                          ),
+                        );
+                        if (mounted) {
+                          setState(() {});
+                        }
                       },
                       child: Container(
                         decoration:
