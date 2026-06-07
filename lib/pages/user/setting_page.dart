@@ -4,6 +4,7 @@ import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/perangkat_saya.dart';
 import 'package:teknisiku/pages/user/ubah_profil.dart';
 import 'package:teknisiku/pages/user/favorit_page.dart';
+import 'package:teknisiku/pages/user/ajuan_partnership_page.dart';
 import 'package:teknisiku/pages/user/konfigurasi_pengguna.dart';
 
 class SettingPage extends StatefulWidget {
@@ -19,6 +20,7 @@ class _SettingPageState extends State<SettingPage> {
 
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<dynamic>> _devicesFuture;
+  late Future<bool> _hasPendingAjuanFuture;
   bool _isLoggingOut = false;
 
   @override
@@ -26,6 +28,25 @@ class _SettingPageState extends State<SettingPage> {
     super.initState();
     _profileFuture = _dashboardService.getUserProfile();
     _devicesFuture = _authService.getUserDevices();
+    _hasPendingAjuanFuture = _checkPendingAjuan();
+  }
+
+  Future<bool> _checkPendingAjuan() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      final response = await _authService.supabase
+          .from('cabang')
+          .select('id_cabang')
+          .eq('id_owner', userId)
+          .maybeSingle();
+      
+      return response != null;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkPendingAjuan: $e");
+      return false;
+    }
   }
 
   @override
@@ -142,13 +163,18 @@ class _SettingPageState extends State<SettingPage> {
                         icon: Icons.laptop_mac_rounded,
                         title: "Perangkat Saya",
                         subtitle: subtitle,
-                        onTap: () {
-                          Navigator.push(
+                        onTap: () async {
+                          await Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => const PerangkatSayaPage(),
                             ),
                           );
+                          if (mounted) {
+                            setState(() {
+                              _devicesFuture = _authService.getUserDevices();
+                            });
+                          }
                         },
                       );
                     },
@@ -212,17 +238,23 @@ class _SettingPageState extends State<SettingPage> {
                   },
                 ),
                 _buildSettingCard(
-                icon: Icons.settings_suggest_outlined,
-                title: "Ubah Konfigurasi Akun",
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const KonfigurasiPenggunaPage(),
-                    ),
-                  );
-                },
-              ),
+                  icon: Icons.settings_suggest_outlined,
+                  title: "Ubah Konfigurasi Akun",
+                  onTap: () async {
+                    final shouldRefresh = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const KonfigurasiPenggunaPage(),
+                      ),
+                    );
+
+                    if (shouldRefresh == true && mounted) {
+                      setState(() {
+                        _profileFuture = _dashboardService.getUserProfile();
+                      });
+                    }
+                  },
+                ),
 
                 const SizedBox(height: 32),
 
@@ -280,19 +312,33 @@ class _SettingPageState extends State<SettingPage> {
           ),
           TextButton(
             onPressed: () async {
-              Navigator.pop(dialogContext); // Tutup dialog modal
-              setState(
-                () => _isLoggingOut = true,
-              ); // Aktifkan loading/disabled state
+              if (_isLoggingOut) return;
 
-              await AuthService.logout(); // Panggil fungsi logout hapus token jwt/session
+              setState(() {
+                _isLoggingOut = true;
+              });
 
-              if (mounted) {
-                // Bersihkan stack page dan tendang kembali ke halaman login utama
-                Navigator.of(
-                  context,
-                  rootNavigator: true,
-                ).pushNamedAndRemoveUntil('/login', (route) => false);
+              try {
+                // 1. Lakukan proses logout DULU sebelum menutup dialog
+                await AuthService.logout();
+
+                if (!mounted) return;
+
+                // 2. Sekarang baru pindah halaman dan hapus semua stack
+                // rootNavigator: true akan menutup dialog secara otomatis juga
+                Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
+                  '/login',
+                  (route) => false,
+                );
+              } catch (e) {
+                debugPrint("Logout UI Error: $e");
+                if (mounted) {
+                  Navigator.pop(dialogContext); // Tutup dialog jika error
+                  setState(() => _isLoggingOut = false);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Gagal keluar, coba lagi.")),
+                  );
+                }
               }
             },
             child: const Text(
@@ -340,12 +386,13 @@ class _SettingPageState extends State<SettingPage> {
     required IconData icon,
     required String title,
     String? subtitle,
+    Color? color,
     required VoidCallback onTap,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
+        color: color ?? const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),

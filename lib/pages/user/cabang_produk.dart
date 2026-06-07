@@ -4,8 +4,15 @@ import 'package:teknisiku/service/cabang_service.dart';
 
 class CabangKomponenTab extends StatefulWidget {
   final String idCabang;
+  final Map<String, dynamic>? selectedDevice;
+  final VoidCallback onSelectDevice;
 
-  const CabangKomponenTab({super.key, required this.idCabang});
+  const CabangKomponenTab({
+    super.key,
+    required this.idCabang,
+    this.selectedDevice,
+    required this.onSelectDevice,
+  });
 
   @override
   State<CabangKomponenTab> createState() => _CabangKomponenTabState();
@@ -46,6 +53,9 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _buildDeviceSelector(),
+            const SizedBox(height: 20),
+            
             // --- SECTION PEMBERITAHUAN (BANNER) ---
             const Text(
               "Pemberitahuan",
@@ -143,6 +153,53 @@ class _CabangKomponenTabState extends State<CabangKomponenTab> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildDeviceSelector() {
+    final bool hasDevice = widget.selectedDevice != null;
+    return InkWell(
+      onTap: widget.onSelectDevice,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              hasDevice ? Icons.laptop_mac : Icons.add_to_queue,
+              color: hasDevice ? const Color(0xFFFF8C00) : Colors.white38,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasDevice ? widget.selectedDevice!['nama'] : "Pilih Perangkat Anda",
+                    style: TextStyle(
+                      color: hasDevice ? Colors.white : Colors.white54,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    hasDevice 
+                      ? "${widget.selectedDevice!['merk']} - ${widget.selectedDevice!['model']}"
+                      : "Sesuaikan komponen dengan perangkat anda",
+                    style: const TextStyle(color: Colors.white38, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 14),
+          ],
+        ),
+      ),
     );
   }
 

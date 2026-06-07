@@ -31,6 +31,7 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
   void initState() {
     super.initState();
     _namaController.text = AuthService.currentUserProfile?['nama'] ?? '';
+    _noTelpController.text = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
     _fetchDataUser(); 
   }
 
@@ -41,6 +42,13 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
         if (userData != null) {
           if (userData['nama'] != null) _namaController.text = userData['nama'].toString();
           _noTelpController.text = userData['no_telp']?.toString() ?? '';
+          
+          // Update global cache and local storage
+          AuthService.currentUserProfile = {
+            ...?AuthService.currentUserProfile,
+            ...userData,
+          };
+          _service.saveProfileToLocal(AuthService.currentUserProfile!);
         }
         _isLoading = false;
       });
@@ -48,17 +56,32 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
   }
 
   Future<void> _simpanData() async {
+    final String newNoTelp = _noTelpController.text.trim();
+    final String oldNoTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
+    
+    bool hasTelpChange = newNoTelp != oldNoTelp;
+    bool hasPasswordChange = _passwordController.text.isNotEmpty;
+
+    if (!hasTelpChange && !hasPasswordChange) {
+      _showSnackBar('Tidak ada perubahan yang dilakukan.', Colors.orange);
+      return;
+    }
+
     setState(() => _isSaving = true);
 
-    // 1. Update Nomor Telepon
-    bool telpSuccess = await _service.updateProfil(
-      noTelp: _noTelpController.text.trim(),
-      nama: _namaController.text,
-    );
-
-    // 2. Update Password (jika diisi)
+    bool telpSuccess = true;
     bool pwSuccess = true;
-    if (_passwordController.text.isNotEmpty) {
+
+    // 1. Update Nomor Telepon jika ada perubahan
+    if (hasTelpChange) {
+      telpSuccess = await _service.updateProfil(
+        noTelp: newNoTelp,
+        nama: _namaController.text,
+      );
+    }
+
+    // 2. Update Password jika diisi
+    if (hasPasswordChange) {
       if (_passwordController.text.length < 6) {
         _showSnackBar('Password minimal 6 karakter!', Colors.redAccent);
         setState(() => _isSaving = false);
@@ -75,10 +98,18 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
     if (mounted) {
       setState(() => _isSaving = false);
       if (telpSuccess && pwSuccess) {
-        _showSnackBar('Konfigurasi akun berhasil disimpan!', Colors.green);
+        _showSnackBar('Perubahan berhasil disimpan!', Colors.green);
         Navigator.pop(context, true); 
       } else {
-        _showSnackBar('Gagal menyimpan data!', Colors.redAccent);
+        String errorMsg = "Gagal menyimpan perubahan";
+        if (!telpSuccess && !pwSuccess) {
+          errorMsg = "Gagal memperbarui profil dan password";
+        } else if (!telpSuccess) {
+          errorMsg = "Gagal memperbarui nomor telepon";
+        } else if (!pwSuccess) {
+          errorMsg = "Gagal memperbarui password";
+        }
+        _showSnackBar(errorMsg, Colors.redAccent);
       }
     }
   }

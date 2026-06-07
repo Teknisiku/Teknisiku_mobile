@@ -6,6 +6,9 @@ import 'package:teknisiku/pages/auth/costumize_profile.dart'; // Import this
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
 
+// Tambahkan observer global di sini
+final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -38,6 +41,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Teknisiku',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [routeObserver], // Tambahkan ini agar sistem bisa memantau perpindahan halaman
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF020C1B),

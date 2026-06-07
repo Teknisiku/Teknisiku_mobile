@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 
 class KonfigurasiPenggunaService {
@@ -43,10 +44,31 @@ class KonfigurasiPenggunaService {
       request.fields['no_telp'] = noTelp; 
 
       var response = await request.send();
-      return response.statusCode == 200;
+      
+      if (response.statusCode == 200) {
+        // Update global cache
+        AuthService.currentUserProfile = {
+          ...?AuthService.currentUserProfile,
+          'nama': nama ?? AuthService.currentUserProfile?['nama'],
+          'no_telp': noTelp,
+        };
+        await saveProfileToLocal(AuthService.currentUserProfile!);
+        return true;
+      }
+      return false;
     } catch (e) {
       print("ERROR updateProfil: $e");
       return false;
+    }
+  }
+
+  // Fungsi untuk simpan ke SharedPreferences
+  Future<void> saveProfileToLocal(Map<String, dynamic> profile) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_profile', json.encode(profile));
+    } catch (e) {
+      print("ERROR saveProfileToLocal: $e");
     }
   }
 
