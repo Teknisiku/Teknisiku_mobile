@@ -9,6 +9,7 @@ import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
+import 'package:teknisiku/pages/user/qr_scan_page.dart';
 import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
 
 class MainScreen extends StatefulWidget {
@@ -126,7 +127,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     final List<Widget> teknisiPages = [
       const NonUserDashboardPage(),
       const ChatListPage(),
-      const Center(child: Text("Fitur Scan QR Code", style: TextStyle(color: Colors.white))),
+      const QRScanPage(),
       const Center(child: Text("Antrian Cabang", style: TextStyle(color: Colors.white))),
       const SettingPage(),
     ];
