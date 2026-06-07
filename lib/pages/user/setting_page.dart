@@ -5,6 +5,7 @@ import 'package:teknisiku/pages/user/perangkat_saya.dart';
 import 'package:teknisiku/pages/user/ubah_profil.dart';
 import 'package:teknisiku/pages/user/favorit_page.dart';
 import 'package:teknisiku/pages/user/ajuan_partnership_page.dart';
+import 'package:teknisiku/pages/user/konfigurasi_pengguna.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -241,41 +242,6 @@ class _SettingPageState extends State<SettingPage> {
                   title: "Ubah Konfigurasi Akun",
                   onTap: () {},
                 ),
-
-                // ── UPGRADE SECTION ──────────────────────────────────────────
-                if (role == "user") ...[
-                  const SizedBox(height: 8),
-                  FutureBuilder<bool>(
-                    future: _hasPendingAjuanFuture,
-                    builder: (context, snapshot) {
-                      final bool hasAjuan = snapshot.data ?? false;
-                      
-                      return _buildSettingCard(
-                        icon: Icons.rocket_launch_rounded,
-                        title: "menjadi owner dan teknisi sekarang",
-                        subtitle: hasAjuan 
-                          ? "Ajuan Anda sedang ditinjau" 
-                          : "Daftarkan diri Anda sebagai mitra",
-                        color: hasAjuan ? Colors.white24 : null,
-                        onTap: () {
-                          if (hasAjuan) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Anda hanya bisa mengajukan satu ajuan kepada administrator, mohon tunggu konfirmasi email / keputusan administrator"),
-                                backgroundColor: Color(0xFF0A192F),
-                              ),
-                            );
-                            return;
-                          }
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const AjuanPartnershipPage()),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ],
 
                 const SizedBox(height: 32),
 
