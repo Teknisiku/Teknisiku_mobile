@@ -10,6 +10,7 @@ import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
 import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
+import 'package:teknisiku/pages/nonuser/cabang_page.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -156,7 +157,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   Widget _buildOwnerLayout() {
     final List<Widget> ownerPages = [
       const OwnerDashboardPage(),
-      const Center(child: Text("Manajemen Cabang", style: TextStyle(color: Colors.white))),
+      const CabangPage(),
       const OwnerTeknisiPage(),
       const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
       const Center(child: Text("Layanan Jasa", style: TextStyle(color: Colors.white))),
