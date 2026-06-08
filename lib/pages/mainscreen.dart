@@ -11,7 +11,7 @@ import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
-import 'package:teknisiku/pages/user/qr_scan_page.dart';
+import 'package:teknisiku/pages/nonuser/qr_scan_page.dart';
 import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
 
 class MainScreen extends StatefulWidget {

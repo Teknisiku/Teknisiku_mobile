@@ -137,7 +137,7 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
           // Add Device Button
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 56,
             child: ElevatedButton.icon(
               onPressed: () async {
                 final result = await Navigator.push(
@@ -148,12 +148,13 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
                   _fetchDevices();
                 }
               },
-              icon: const Icon(Icons.add, size: 20),
-              label: const Text("Tambah Perangkat Baru", style: TextStyle(fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.add_circle_outline, size: 22),
+              label: const Text("TAMBAH PERANGKAT BARU", style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.0)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF1E6AFB),
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                elevation: 4,
               ),
             ),
           ),

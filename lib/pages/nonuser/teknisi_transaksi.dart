@@ -1,0 +1,701 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/service/teknisi_transaksi_service.dart';
+import 'package:teknisiku/service/teknisi_service.dart';
+import 'package:teknisiku/pages/nonuser/teknisi_pilih_item_page.dart';
+
+class TeknisiTransaksiPage extends StatefulWidget {
+  final String idTransaksi;
+  const TeknisiTransaksiPage({super.key, required this.idTransaksi});
+
+  @override
+  State<TeknisiTransaksiPage> createState() => _TeknisiTransaksiPageState();
+}
+
+class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
+  final TeknisiTransaksiService _transaksiService = TeknisiTransaksiService();
+  final TeknisiService _teknisiService = TeknisiService();
+  
+  Map<String, dynamic>? _transaksi;
+  String? _idTeknisi;
+  bool _isLoading = true;
+  bool _isSaving = false;
+
+  List<Map<String, dynamic>> _selectedLayanan = [];
+  List<Map<String, dynamic>> _selectedProduk = [];
+  bool _isModified = false;
+
+  final List<String> _statusSteps = ['menunggu', 'dalam antrian', 'dikerjakan', 'selesai'];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchData();
+  }
+
+  Future<void> _fetchData() async {
+    setState(() => _isLoading = true);
+    try {
+      final data = await _transaksiService.getDetailTransaksi(widget.idTransaksi);
+      final userId = AuthService.currentUserProfile?['id_user'];
+      
+      if (userId == null) throw "User ID tidak ditemukan";
+      final techProfile = await _teknisiService.getDetailTeknisi(userId);
+      
+      setState(() {
+        _transaksi = data;
+        _idTeknisi = techProfile?['id_teknisi'];
+        
+        if (data != null) {
+          _selectedLayanan = List<Map<String, dynamic>>.from(data['layanan_servis'] ?? []);
+          _selectedProduk = List<Map<String, dynamic>>.from(data['detail_transaksi'] ?? []);
+        }
+        _isLoading = false;
+        _isModified = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal memuat data: $e")));
+    }
+  }
+
+  void _navigateToPilihItem() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const TeknisiPilihItemPage()),
+    );
+
+    if (result != null) {
+      setState(() {
+        if (result['type'] == 'jasa') {
+          _selectedLayanan.add({
+            'id_katalog_jasa': result['data']['id_katalog_jasa'],
+            'harga_jasa': result['data']['estimasi_harga'],
+            'katalog_jasa': result['data']
+          });
+        } else {
+          _selectedProduk.add({
+            'id_katalog_produk': result['data']['id_katalog_produk'],
+            'harga_produk': result['data']['estimasi_harga'],
+            'jumlah': 1,
+            'katalog_produk': result['data']
+          });
+        }
+        _isModified = true;
+      });
+    }
+  }
+
+  Future<void> _handleAction(Future<bool> Function() action, String successMsg) async {
+    setState(() => _isSaving = true);
+    final success = await action();
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMsg)));
+      await _fetchData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal melakukan aksi")));
+    }
+    setState(() => _isSaving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF020C1B),
+        body: Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00))),
+      );
+    }
+
+    if (_transaksi == null) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF020C1B),
+        body: Center(child: Text("Transaksi tidak ditemukan", style: TextStyle(color: Colors.white))),
+      );
+    }
+
+    final String status = _transaksi?['status_servis']?.toString() ?? 'menunggu';
+    final String idTrxDisplay = _transaksi?['id_transaksi']?.toString() ?? "00000000";
+    final String idTeknisiTrx = _transaksi?['id_teknisi']?.toString() ?? "";
+    final isAssignedToMe = _idTeknisi != null && idTeknisiTrx == _idTeknisi;
+    final isNotTaken = idTeknisiTrx.isEmpty || idTeknisiTrx == "null";
+    
+    bool canChangeItems = (status == 'menunggu' || status == 'dikerjakan');
+    bool canExitOrCancel = (status == 'menunggu'); 
+    bool isReadOnly = (status == 'selesai' || status == 'dibatalkan');
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF020C1B),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF020C1B),
+        elevation: 0,
+        centerTitle: true,
+        title: Text("Pengerjaan Servis", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+        leading: IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 20), onPressed: () => Navigator.pop(context)),
+      ),
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // TIMELINE PROGRESS
+            _buildTimeline(status),
+            const SizedBox(height: 32),
+            
+            // STATUS HEADER
+            _buildStatusHeader(status, idTrxDisplay),
+            const SizedBox(height: 24),
+            
+            // TAKE/EXIT BUTTONS (Main Body)
+            if (canExitOrCancel && status == 'menunggu') ...[
+              if (isAssignedToMe)
+                _buildBodyButton(
+                  "KELUAR DARI PESANAN INI", 
+                  Colors.redAccent, 
+                  Icons.exit_to_app_rounded, 
+                  () => _handleAction(() => _transaksiService.lepasPesanan(widget.idTransaksi), "Berhasil keluar dari pesanan")
+                )
+              else if (isNotTaken)
+                _buildBodyButton(
+                  "AMBIL & KERJAKAN PESANAN", 
+                  const Color(0xFF1E6AFB), 
+                  Icons.handyman_rounded, 
+                  _idTeknisi == null 
+                    ? () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Profile teknisi tidak ditemukan")))
+                    : () => _handleAction(() => _transaksiService.ambilPesanan(widget.idTransaksi, _idTeknisi!), "Berhasil mengambil pesanan")
+                ),
+              const SizedBox(height: 24),
+            ],
+
+            // CUSTOMER & DEVICE INFO
+            _buildSectionTitle("Informasi Pelanggan"),
+            _buildInfoCard(
+              title: _transaksi?['pengguna']?['nama']?.toString() ?? "-",
+              subtitle: "Pemilik Perangkat",
+              icon: Icons.person_rounded,
+              extra: _transaksi?['pengguna']?['no_telp']?.toString() ?? "-",
+            ),
+            const SizedBox(height: 12),
+            _buildInfoCard(
+              title: "${_transaksi?['perangkat']?['merk'] ?? ''} ${_transaksi?['perangkat']?['model'] ?? ''}",
+              subtitle: "Jenis Perangkat",
+              icon: Icons.laptop_mac_rounded,
+              extra: "S/N: ${_transaksi?['perangkat']?['sn']?.toString() ?? "-"}",
+            ),
+            const SizedBox(height: 24),
+            
+            // ITEMS LIST
+            _buildSectionTitle("Daftar Pekerjaan & Komponen"),
+            _buildItemsContainer(canChangeItems),
+            const SizedBox(height: 24),
+
+            // TOTAL SECTION
+            _buildTotalCard(),
+            const SizedBox(height: 32),
+
+            // FOOTER ACTIONS
+            _buildFooterActions(status, isAssignedToMe, isReadOnly),
+            const SizedBox(height: 40),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTimeline(String currentStatus) {
+    int currentIndex = _statusSteps.indexOf(currentStatus);
+    if (currentStatus == 'dibatalkan') currentIndex = -1;
+
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text("PROGRES PENGERJAAN", style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+            Text(
+              currentStatus == 'dibatalkan' ? "DIBATALKAN" : "TAHAP ${currentIndex + 1} DARI ${_statusSteps.length}",
+              style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 11, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: List.generate(_statusSteps.length, (index) {
+            bool isCompleted = index <= currentIndex;
+            bool isCurrent = index == currentIndex;
+            bool isLast = index == _statusSteps.length - 1;
+            String label = "";
+            switch(_statusSteps[index]) {
+              case 'menunggu': label = "Antrian"; break;
+              case 'dalam antrian': label = "Validasi"; break;
+              case 'dikerjakan': label = "Proses"; break;
+              case 'selesai': label = "Selesai"; break;
+            }
+
+            return Expanded(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 3, 
+                          decoration: BoxDecoration(
+                            color: index == 0 ? Colors.transparent : (index <= currentIndex ? const Color(0xFFFF8C00) : Colors.white10),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: isCompleted ? const Color(0xFFFF8C00) : const Color(0xFF0A192F),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isCompleted ? const Color(0xFFFF8C00) : Colors.white24, 
+                            width: isCurrent ? 3 : 2,
+                          ),
+                          boxShadow: isCurrent ? [
+                            BoxShadow(color: const Color(0xFFFF8C00).withOpacity(0.3), blurRadius: 10, spreadRadius: 2)
+                          ] : null,
+                        ),
+                        child: isCompleted && !isCurrent
+                          ? const Icon(Icons.check, size: 18, color: Colors.white) 
+                          : Center(
+                              child: Text(
+                                "${index + 1}", 
+                                style: TextStyle(
+                                  color: isCompleted ? Colors.white : Colors.white24, 
+                                  fontSize: 12, 
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                      ),
+                      Expanded(
+                        child: Container(
+                          height: 3, 
+                          decoration: BoxDecoration(
+                            color: isLast ? Colors.transparent : (index < currentIndex ? const Color(0xFFFF8C00) : Colors.white10),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    label, 
+                    style: TextStyle(
+                      color: isCompleted ? Colors.white : Colors.grey, 
+                      fontSize: 11, 
+                      fontWeight: isCompleted ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
+
+  double _parsePrice(dynamic val) {
+    if (val == null) return 0.0;
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val) ?? 0.0;
+    return 0.0;
+  }
+
+  Widget _buildStatusHeader(String status, String id) {
+    Color color = const Color(0xFF1E6AFB);
+    if (status == 'selesai') color = Colors.green;
+    if (status == 'dibatalkan') color = Colors.redAccent;
+    if (status == 'menunggu') color = const Color(0xFFFF8C00);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.3)), // Contour Biru
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF1E6AFB).withOpacity(0.05), blurRadius: 10, spreadRadius: 0),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text("Invoice Number", style: TextStyle(color: Colors.grey, fontSize: 10)),
+              Text("#${id.substring(0, id.length > 8 ? 8 : id.length).toUpperCase()}", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(status.toUpperCase(), style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12, left: 4),
+      child: Text(title.toUpperCase(), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
+    );
+  }
+
+  Widget _buildInfoCard({required String title, required String subtitle, required IconData icon, required String extra}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.2)), // Tetap Contour Biru
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFFF8C00).withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: const Color(0xFFFF8C00), size: 22),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 10)),
+                Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                Text(extra, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+              ],
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemsContainer(bool canEdit) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.2)), // Tetap Contour Biru
+      ),
+      child: Column(
+        children: [
+          if (_selectedLayanan.isEmpty && _selectedProduk.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: Text("Belum ada rincian pengerjaan", style: TextStyle(color: Colors.grey, fontSize: 12))),
+            ),
+          
+          ..._selectedLayanan.map((l) {
+            final harga = _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']);
+            final nama = (l['katalog_jasa']?['nama_layanan'] ?? l['katalog_jasa']?['nama_jasa'])?.toString() ?? "Layanan Jasa";
+            return _buildItemRow(nama, harga, canEdit, () {
+              setState(() { _selectedLayanan.remove(l); _isModified = true; });
+            });
+          }),
+
+          ..._selectedProduk.map((p) {
+            final hargaSatuan = _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']);
+            final qty = p['jumlah'] ?? 1;
+            final nama = p['katalog_produk']?['nama_produk']?.toString() ?? "Komponen/Produk";
+            return _buildItemRow("$nama", hargaSatuan * qty, canEdit, () {
+               setState(() { _selectedProduk.remove(p); _isModified = true; });
+            }, onUpdateQty: (val) {
+              setState(() { p['jumlah'] = val; _isModified = true; });
+            }, currentQty: qty);
+          }),
+
+          if (canEdit) 
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _navigateToPilihItem,
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: const Color(0xFF1E6AFB).withOpacity(0.1))),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_circle_outline_rounded, color: Color(0xFFFF8C00), size: 20),
+                      SizedBox(width: 10),
+                      Text("TAMBAH ITEM BARU", style: TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemRow(String name, double price, bool canEdit, VoidCallback onDelete, {Function(int)? onUpdateQty, int? currentQty}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: const Color(0xFF1E6AFB).withOpacity(0.05))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text(
+                  "Rp ${NumberFormat('#,###', 'id').format(price)}", 
+                  style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          if (onUpdateQty != null && canEdit) 
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF8C00).withOpacity(0.08), 
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.remove_circle_outline, color: Colors.white70, size: 24), 
+                    onPressed: currentQty! > 1 ? () => onUpdateQty(currentQty - 1) : null,
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      "$currentQty", 
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFF8C00), size: 24), 
+                    onPressed: () => onUpdateQty(currentQty + 1),
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+            ),
+          if (canEdit) 
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 26), 
+              onPressed: onDelete,
+              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTotalCard() {
+    double total = 0;
+    for (var l in _selectedLayanan) { total += _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']); }
+    for (var p in _selectedProduk) { total += _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']) * (p['jumlah'] ?? 1); }
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [const Color(0xFFFF8C00).withOpacity(0.25), const Color(0xFFFF8C00).withOpacity(0.05)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFF8C00).withOpacity(0.4), width: 1.5),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("Total Estimasi", style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
+              Text("Pembayaran", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          Text(NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 24, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBodyButton(String label, Color color, IconData icon, VoidCallback onPressed) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: color.withOpacity(0.5), width: 1.5),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(width: 12),
+              Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 0.5)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmNextStep(String label, String status) {
+    String description = "";
+    switch(status) {
+      case 'menunggu': description = "Pesanan akan dipindahkan ke daftar antrian pengerjaan."; break;
+      case 'dalam antrian': description = "Anda akan mulai mengerjakan pesanan ini sekarang."; break;
+      case 'dikerjakan': description = "Pastikan semua pekerjaan telah selesai sebelum menutup pesanan."; break;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        content: Text(description, style: const TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("BATAL", style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            onPressed: () {
+              Navigator.pop(context);
+              _handleAction(() => _transaksiService.lanjutkanStep(widget.idTransaksi), "Status berhasil diperbarui");
+            },
+            child: const Text("LANJUTKAN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFooterActions(String status, bool isAssignedToMe, bool isReadOnly) {
+    if (_isSaving) return const Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00)));
+    if (isReadOnly) return const SizedBox();
+
+    if (!isAssignedToMe) {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E6AFB).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.3)),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.info_outline_rounded, color: Color(0xFF1E6AFB), size: 24),
+            const SizedBox(width: 14),
+            Expanded(child: Text("Anda harus mengambil pesanan ini terlebih dahulu sebelum dapat melanjutkan ke tahap berikutnya.", style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4))),
+          ],
+        ),
+      );
+    }
+
+    String nextLabel = "";
+    IconData nextIcon = Icons.arrow_forward_rounded;
+    switch(status) {
+      case 'menunggu': 
+        nextLabel = "MASUKKAN KE ANTRIAN"; 
+        nextIcon = Icons.assignment_turned_in_rounded;
+        break;
+      case 'dalam antrian': 
+        nextLabel = "MULAI KERJAKAN"; 
+        nextIcon = Icons.play_arrow_rounded;
+        break;
+      case 'dikerjakan': 
+        nextLabel = "SELESAIKAN PESANAN"; 
+        nextIcon = Icons.check_circle_rounded;
+        break;
+    }
+    
+    return Column(
+      children: [
+        if (_isModified)
+          _buildPrimaryButton(
+            "SIMPAN PERUBAHAN", 
+            const Color(0xFFFF8C00), 
+            () => _handleAction(() => _transaksiService.simpanPesanan(widget.idTransaksi, _selectedLayanan, _selectedProduk), "Pesanan berhasil diperbarui"),
+            icon: Icons.save_rounded,
+          )
+        else
+          _buildPrimaryButton(
+            nextLabel, 
+            Colors.green, 
+            () => _confirmNextStep(nextLabel, status),
+            icon: nextIcon,
+          ),
+        
+        if (status == 'menunggu' && !_isModified) ...[
+          const SizedBox(height: 16),
+          TextButton(
+            onPressed: () => _handleAction(() => _transaksiService.batalkanPesanan(widget.idTransaksi), "Pesanan telah dibatalkan"),
+            child: const Text("BATALKAN PESANAN INI", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.2)),
+          ),
+        ]
+      ],
+    );
+  }
+
+  Widget _buildPrimaryButton(String label, Color color, VoidCallback onPressed, {IconData? icon}) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 8,
+          shadowColor: color.withOpacity(0.5),
+        ),
+        onPressed: onPressed,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, color: Colors.white, size: 20),
+              const SizedBox(width: 12),
+            ],
+            Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 1.2)),
+          ],
+        ),
+      ),
+    );
+  }
+}

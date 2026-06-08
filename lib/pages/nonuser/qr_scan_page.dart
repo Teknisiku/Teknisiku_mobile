@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:teknisiku/pages/nonuser/teknisi_transaksi.dart';
+import 'package:teknisiku/service/auth_service.dart';
 
 class QRScanPage extends StatefulWidget {
   const QRScanPage({super.key});
@@ -72,22 +74,41 @@ class _QRScanPageState extends State<QRScanPage> {
   }
 
   void _showScanResult(String code) {
+    // Cek apakah user adalah teknisi
+    final bool isTeknisi = AuthService.currentUserProfile?['role'] == 'teknisi';
+
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF0A192F),
-        title: const Text("Hasil Scan", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text("QR Terdeteksi", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text("Konten QR Code:", style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const Text("ID Transaksi / Kode:", style: TextStyle(color: Colors.grey, fontSize: 12)),
             const SizedBox(height: 8),
             Text(code, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
+          if (isTeknisi)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF8C00)),
+              onPressed: () {
+                Navigator.pop(context); // Tutup dialog
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => TeknisiTransaksiPage(idTransaksi: code),
+                  ),
+                ).then((_) {
+                  setState(() { _isScanned = false; });
+                });
+              },
+              child: const Text("Buka Transaksi", style: TextStyle(color: Colors.white)),
+            ),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
@@ -95,14 +116,7 @@ class _QRScanPageState extends State<QRScanPage> {
                 _isScanned = false;
               });
             },
-            child: const Text("Scan Lagi", style: TextStyle(color: Color(0xFFFF8C00))),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              // Back to previous screen
-            },
-            child: const Text("Tutup", style: TextStyle(color: Colors.grey)),
+            child: const Text("Scan Lagi", style: TextStyle(color: Colors.grey)),
           ),
         ],
       ),
