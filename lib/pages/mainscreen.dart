@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
+import 'package:teknisiku/pages/nonuser/teknisi_antrian_page.dart';
+import 'package:teknisiku/pages/nonuser/teknisi_item_page.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
@@ -17,6 +19,17 @@ class MainScreen extends StatefulWidget {
 
   @override
   State<MainScreen> createState() => _MainScreenState();
+}
+
+class _CustomCenterDockedLocation extends FloatingActionButtonLocation {
+  const _CustomCenterDockedLocation();
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
+    final Offset standardOffset = FloatingActionButtonLocation.centerDocked.getOffset(scaffoldGeometry);
+    // Turunkan sedikit lebih banyak agar masuk ke notch dengan pas pada tinggi 50
+    return Offset(standardOffset.dx, standardOffset.dy + 8);
+  }
 }
 
 class _MainScreenState extends State<MainScreen> with RouteAware {
@@ -126,16 +139,16 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   Widget _buildTeknisiLayout() {
     final List<Widget> teknisiPages = [
       const NonUserDashboardPage(),
-      const ChatListPage(),
+      const TeknisiAntrianPage(),
       const QRScanPage(),
-      const Center(child: Text("Antrian Cabang", style: TextStyle(color: Colors.white))),
+      const TeknisiItemPage(),
       const SettingPage(),
     ];
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
       body: teknisiPages[_selectedIndex], // Refresh otomatis saat pindah tab
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButtonLocation: const _CustomCenterDockedLocation(),
       floatingActionButton: FloatingActionButton(
         onPressed: () => setState(() => _selectedIndex = 2),
         backgroundColor: const Color(0xFFFF8C00),
@@ -144,10 +157,10 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       ),
       bottomNavigationBar: _buildBottomAppBar(
         items: [
-          _AppBarItem(icon: Icons.home_filled, index: 0),
-          _AppBarItem(icon: Icons.chat_bubble_rounded, index: 1),
-          _AppBarItem(icon: Icons.assignment_turned_in_rounded, index: 3),
-          _AppBarItem(icon: Icons.person, index: 4),
+          _AppBarItem(icon: Icons.home_filled, index: 0, label: "Dashboard"),
+          _AppBarItem(icon: Icons.assignment_rounded, index: 1, label: "Antrian"),
+          _AppBarItem(icon: Icons.inventory_2_rounded, index: 3, label: "Item"),
+          _AppBarItem(icon: Icons.person, index: 4, label: "Profil"),
         ],
       ),
     );
@@ -192,31 +205,44 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     return BottomAppBar(
       color: const Color(0xFF0A192F),
       shape: const CircularNotchedRectangle(),
-      notchMargin: 6,
-      child: SizedBox(
-        height: 60,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: items.sublist(0, 2).map((item) => _buildBarButton(item)).toList(),
-            ),
-            Row(
-              children: items.sublist(2).map((item) => _buildBarButton(item)).toList(),
-            ),
-          ],
-        ),
+      notchMargin: 5,
+      height: 56, // Tinggi standar BottomNavigationBar
+      padding: EdgeInsets.zero,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _buildBarButton(items[0]),
+          _buildBarButton(items[1]),
+          const SizedBox(width: 40), // Space untuk FAB
+          _buildBarButton(items[2]),
+          _buildBarButton(items[3]),
+        ],
       ),
     );
   }
 
   Widget _buildBarButton(_AppBarItem item) {
-    return MaterialButton(
-      minWidth: 60,
-      onPressed: () => setState(() => _selectedIndex = item.index),
-      child: Icon(
-        item.icon,
-        color: _selectedIndex == item.index ? const Color(0xFFFF8C00) : Colors.grey,
+    bool isSelected = _selectedIndex == item.index;
+    return InkWell(
+      onTap: () => setState(() => _selectedIndex = item.index),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            item.icon,
+            color: isSelected ? const Color(0xFFFF8C00) : Colors.grey,
+            size: 20,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            item.label,
+            style: TextStyle(
+              color: isSelected ? const Color(0xFFFF8C00) : Colors.grey,
+              fontSize: 10,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -225,5 +251,6 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 class _AppBarItem {
   final IconData icon;
   final int index;
-  _AppBarItem({required this.icon, required this.index});
+  final String label;
+  _AppBarItem({required this.icon, required this.index, required this.label});
 }
