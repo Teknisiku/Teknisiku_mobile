@@ -22,11 +22,13 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
   final TextEditingController _garansiController = TextEditingController();
 
   String? _selectedCabangId;
+  String _statusJasa = "aktif"; // Default status
   Uint8List? _imageBytes;
   String? _imageName;
   bool _isSaving = false;
 
   // Fungsi untuk mengambil gambar dari galeri
+// ... (pickImage tetap)
   Future<void> _pickImage() async {
     final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
     if (pickedFile != null) {
@@ -53,30 +55,48 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
     }
 
     setState(() => _isSaving = true);
+    bool anyError = false;
 
-    // Kirim data ke Service
-    final success = await _jasaService.createKatalogJasa(
-      idCabang: _selectedCabangId!,
-      namaLayanan: _namaController.text.trim(),
-      estimasiHarga: _hargaController.text.trim(),
-      deskripsi: _deskripsiController.text.trim(),
-      statusJasa: "aktif", // Default jasa baru langsung aktif
-      garansi: _garansiController.text.isEmpty ? "Tidak ada" : _garansiController.text.trim(),
-      gambarBytes: _imageBytes!,
-      gambarName: _imageName!,
-    );
+    if (_selectedCabangId == "all") {
+      // Jika pilih semua cabang, looping untuk setiap cabang
+      for (var branch in widget.cabangList) {
+        final success = await _jasaService.createKatalogJasa(
+          idCabang: branch['id_cabang'].toString(),
+          namaLayanan: _namaController.text.trim(),
+          estimasiHarga: _hargaController.text.trim(),
+          deskripsi: _deskripsiController.text.trim(),
+          statusJasa: _statusJasa,
+          garansi: _garansiController.text.isEmpty ? "Tidak ada" : _garansiController.text.trim(),
+          gambarBytes: _imageBytes!,
+          gambarName: _imageName!,
+        );
+        if (success == null) anyError = true;
+      }
+    } else {
+      // Simpan hanya ke satu cabang pilihan
+      final success = await _jasaService.createKatalogJasa(
+        idCabang: _selectedCabangId!,
+        namaLayanan: _namaController.text.trim(),
+        estimasiHarga: _hargaController.text.trim(),
+        deskripsi: _deskripsiController.text.trim(),
+        statusJasa: _statusJasa,
+        garansi: _garansiController.text.isEmpty ? "Tidak ada" : _garansiController.text.trim(),
+        gambarBytes: _imageBytes!,
+        gambarName: _imageName!,
+      );
+      if (success == null) anyError = true;
+    }
 
     if (mounted) {
       setState(() => _isSaving = false);
-      if (success != null) {
+      if (!anyError) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Jasa berhasil ditambahkan!"), backgroundColor: Colors.green),
         );
-        // Kembali ke halaman sebelumnya dengan membawa nilai "true" agar list di-refresh
         Navigator.pop(context, true); 
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Gagal menambahkan jasa. Coba lagi."), backgroundColor: Colors.redAccent),
+          const SnackBar(content: Text("Terjadi kesalahan saat menyimpan data. Coba lagi."), backgroundColor: Colors.redAccent),
         );
       }
     }
@@ -142,12 +162,18 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
                     isExpanded: true,
                     hint: const Text("Pilih cabang lokasi jasa...", style: TextStyle(color: Colors.white24, fontSize: 13)),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
-                    items: widget.cabangList.map((branch) {
-                      return DropdownMenuItem(
-                        value: branch['id_cabang'].toString(),
-                        child: Text(branch['nama_cabang'] ?? "Cabang", style: const TextStyle(color: Colors.white, fontSize: 14)),
-                      );
-                    }).toList(),
+                    items: [
+                      const DropdownMenuItem(
+                        value: "all",
+                        child: Text("Semua Cabang", style: TextStyle(color: Colors.orangeAccent, fontSize: 14, fontWeight: FontWeight.bold)),
+                      ),
+                      ...widget.cabangList.map((branch) {
+                        return DropdownMenuItem(
+                          value: branch['id_cabang'].toString(),
+                          child: Text(branch['nama_cabang'] ?? "Cabang", style: const TextStyle(color: Colors.white, fontSize: 14)),
+                        );
+                      }).toList(),
+                    ],
                     onChanged: (val) => setState(() => _selectedCabangId = val),
                   ),
                 ),
@@ -168,6 +194,27 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
               // 6. INPUT GARANSI
               _buildLabel("Garansi Layanan"),
               _buildTextField(_garansiController, "Contoh: 30 Hari (Boleh dikosongkan)"),
+
+              // STATUS JASA
+              _buildLabel("Status Jasa"),
+              Container(
+                margin: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: fieldBg, borderRadius: BorderRadius.circular(12)),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _statusJasa,
+                    dropdownColor: fieldBg,
+                    isExpanded: true,
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
+                    items: const [
+                      DropdownMenuItem(value: "aktif", child: Text("Aktif", style: TextStyle(color: Colors.white, fontSize: 14))),
+                      DropdownMenuItem(value: "nonaktif", child: Text("Nonaktif", style: TextStyle(color: Colors.white, fontSize: 14))),
+                    ],
+                    onChanged: (val) => setState(() => _statusJasa = val!),
+                  ),
+                ),
+              ),
 
               // 7. UPLOAD GAMBAR
               _buildLabel("Gambar Jasa / Ilustrasi"),

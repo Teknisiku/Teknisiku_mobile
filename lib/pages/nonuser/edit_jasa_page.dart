@@ -23,6 +23,7 @@ class _EditJasaPageState extends State<EditJasaPage> {
   late TextEditingController _garansiController;
 
   String? _selectedCabangId;
+  String _statusJasa = "aktif"; // Status Jasa
   String? _existingImageUrl; // Untuk menampilkan gambar yang sudah ada
   Uint8List? _newImageBytes; // Jika user memilih gambar baru
   String? _newImageName;
@@ -37,6 +38,7 @@ class _EditJasaPageState extends State<EditJasaPage> {
     _hargaController = TextEditingController(text: (widget.jasaData['estimasi_harga'] ?? '').toString());
     _garansiController = TextEditingController(text: widget.jasaData['garansi'] ?? '');
     
+    _statusJasa = widget.jasaData['status_jasa'] ?? 'aktif';
     _existingImageUrl = widget.jasaData['gambar'];
     
     // Set default dropdown cabang
@@ -78,10 +80,11 @@ class _EditJasaPageState extends State<EditJasaPage> {
 
     final success = await _jasaService.updateKatalogJasa(
       idKatalogJasa: widget.jasaData['id_katalog_jasa'].toString(),
+      idCabang: _selectedCabangId!,
       namaLayanan: _namaController.text.trim(),
       estimasiHarga: _hargaController.text.trim(),
       deskripsi: _deskripsiController.text.trim(),
-      statusJasa: widget.jasaData['status_jasa'] ?? 'aktif', // Pertahankan status yang ada
+      statusJasa: _statusJasa, // Gunakan status dari dropdown
       garansi: _garansiController.text.isEmpty ? "Tidak ada" : _garansiController.text.trim(),
       // Hanya kirim data gambar jika user memilih gambar baru
       gambarBytes: _newImageBytes,
@@ -152,6 +155,27 @@ class _EditJasaPageState extends State<EditJasaPage> {
               // GARANSI
               _buildLabel("Garansi"),
               _buildTextField(_garansiController, "Contoh: 30 Hari"),
+
+              // STATUS JASA
+              _buildLabel("Status Jasa"),
+              Container(
+                margin: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: fieldBg, borderRadius: BorderRadius.circular(12)),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _statusJasa,
+                    dropdownColor: fieldBg,
+                    isExpanded: true,
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
+                    items: const [
+                      DropdownMenuItem(value: "aktif", child: Text("Aktif", style: TextStyle(color: Colors.white, fontSize: 14))),
+                      DropdownMenuItem(value: "nonaktif", child: Text("Nonaktif", style: TextStyle(color: Colors.white, fontSize: 14))),
+                    ],
+                    onChanged: (val) => setState(() => _statusJasa = val!),
+                  ),
+                ),
+              ),
 
               // PILIH CABANG (Optional, buat jaga-jaga kalau mau pindah cabang)
               _buildLabel("Pindah Cabang (Opsional)"),

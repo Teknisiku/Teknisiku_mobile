@@ -9,11 +9,17 @@ class JasaService {
   final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   // ============================
-  // GET ALL CABANG (Untuk Filter Dropdown)
+  // GET ALL CABANG (Filter by Owner)
   // ============================
   Future<List<dynamic>> getAllCabang() async {
     final token = AuthService.accessToken;
     if (token == null) return [];
+
+    final idOwner = AuthService.currentUserProfile?['id_user']?.toString();
+    if (idOwner == null) {
+      debugPrint("DEBUG ERROR: id_user (idOwner) null");
+      return [];
+    }
 
     try {
       final cleanToken = token.replaceAll('"', '').trim();
@@ -24,11 +30,15 @@ class JasaService {
 
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
-        // Jika response dibungkus dalam "data", ambil "data"-nya
+        List<dynamic> list = [];
         if (decoded is Map && decoded.containsKey('data')) {
-          return decoded['data'] ?? [];
+          list = decoded['data'] ?? [];
+        } else if (decoded is List) {
+          list = decoded;
         }
-        return decoded ?? [];
+        
+        // Filter: Hanya ambil cabang yang id_owner-nya sama dengan user yang login
+        return list.where((c) => c['id_owner']?.toString() == idOwner).toList();
       } else {
         debugPrint("DEBUG: getAllCabang failed ${response.statusCode}");
         return [];
@@ -40,21 +50,38 @@ class JasaService {
   }
 
   // ============================
-  // GET ALL KATALOG JASA
+  // GET ALL KATALOG JASA (Filter by Owner's Branches)
   // ============================
   Future<List<dynamic>> getKatalogJasa() async {
     final token = AuthService.accessToken;
     if (token == null) return [];
 
+    final idOwner = AuthService.currentUserProfile?['id_user']?.toString();
+    if (idOwner == null) return [];
+
     try {
       final cleanToken = token.replaceAll('"', '').trim();
+      
+      // Step 1: Ambil semua cabang milik owner ini
+      final ownerBranches = await getAllCabang();
+      final List<String> ownerBranchIds = ownerBranches
+          .map((c) => c['id_cabang'].toString())
+          .toList();
+
+      if (ownerBranchIds.isEmpty) return [];
+
+      // Step 2: Ambil semua katalog jasa
       final response = await http.get(
         Uri.parse("$gatewayUrl/katalog-jasa"),
         headers: {'Authorization': 'Bearer $cleanToken'},
       );
 
       if (response.statusCode == 200) {
-        return json.decode(response.body) ?? [];
+        final List<dynamic> allJasa = json.decode(response.body) ?? [];
+        // Step 3: Filter jasa yang id_cabang-nya termasuk milik owner
+        return allJasa.where((jasa) {
+          return ownerBranchIds.contains(jasa['id_cabang']?.toString());
+        }).toList();
       } else {
         debugPrint("DEBUG: getKatalogJasa failed ${response.statusCode}: ${response.body}");
         return [];
@@ -129,6 +156,7 @@ class JasaService {
   // ============================
   Future<Map<String, dynamic>?> updateKatalogJasa({
     required String idKatalogJasa,
+    required String idCabang,
     required String namaLayanan,
     required String estimasiHarga,
     required String deskripsi,
@@ -148,6 +176,9 @@ class JasaService {
       );
 
       request.headers['Authorization'] = 'Bearer $cleanToken';
+      request.headers['Accept'] = 'application/json';
+      request.fields['_method'] = 'PATCH';
+      request.fields['id_cabang'] = idCabang;
       request.fields['nama_layanan'] = namaLayanan;
       request.fields['estimasi_harga'] = estimasiHarga;
       request.fields['deskripsi'] = deskripsi;
@@ -166,6 +197,9 @@ class JasaService {
 
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
+
+      debugPrint("DEBUG: updateKatalogJasa status: ${response.statusCode}");
+      debugPrint("DEBUG: updateKatalogJasa body: ${response.body}");
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final decoded = json.decode(response.body);
@@ -195,10 +229,16 @@ class JasaService {
       final cleanToken = token.replaceAll('"', '').trim();
       final response = await http.delete(
         Uri.parse("$gatewayUrl/katalog-jasa/$idKatalogJasa"),
-        headers: {'Authorization': 'Bearer $cleanToken'},
+        headers: {
+          'Authorization': 'Bearer $cleanToken',
+          'Accept': 'application/json',
+        },
       );
 
-      if (response.statusCode == 200) {
+      debugPrint("DEBUG: deleteKatalogJasa status: ${response.statusCode}");
+      debugPrint("DEBUG: deleteKatalogJasa body: ${response.body}");
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
         return true;
       }
     } catch (e) {
