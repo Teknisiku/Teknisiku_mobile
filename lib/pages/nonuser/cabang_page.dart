@@ -29,7 +29,7 @@ class _CabangPageState extends State<CabangPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      appBar: AppBar(title: const Text("Manajemen Cabang", style: TextStyle(color: Colors.white)), backgroundColor: const Color(0xFF020C1B)),
+      appBar: AppBar(title: const Text("Manajemen Cabang", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), backgroundColor: const Color(0xFF020C1B)),
       body: Column(
         children: [
           Padding(
