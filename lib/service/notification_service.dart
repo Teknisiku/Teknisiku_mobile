@@ -11,18 +11,35 @@ class NotificationService {
   final supabase = Supabase.instance.client;
   // final String gatewayUrl = "http://10.36.147.133:3000/api/notifikasi";
   // final String gatewayUrl = dotenv.env['GATEWAY_URL'] + ""/api/notifikasi" ?? "";
-  final String gatewayUrl = "${dotenv.env['GATEWAY_URL']}/api/notifikasi";
+  final String gatewayUrl = "${dotenv.env['GATEWAY_URL']}/notifikasi";
 
   Stream<List<Map<String, dynamic>>> getNotificationStream() {
     final userId = AuthService.currentUserProfile?['id_user']?.toString();
     if (userId == null) return const Stream.empty();
 
-    // Pastikan tabel sudah di-enable realtime di Supabase Dashboard
     return supabase
         .from('notifikasi')
         .stream(primaryKey: ['id'])
+        .eq('id_user', userId)
         .order('created_at', ascending: false);
-        
+  }
+
+  Future<List<Map<String, dynamic>>> fetchNotifications() async {
+    try {
+      final userId = AuthService.currentUserProfile?['id_user']?.toString();
+      if (userId == null) return [];
+
+      final response = await supabase
+          .from('notifikasi')
+          .select()
+          .eq('id_user', userId)
+          .order('created_at', ascending: false);
+      
+      return List<Map<String, dynamic>>.from(response);
+    } catch (e) {
+      print("Error fetching notifications: $e");
+      return [];
+    }
   }
 
   Future<bool> markAsRead(String notifId) async {
@@ -51,8 +68,14 @@ class NotificationService {
           'Authorization': 'Bearer $token',
         },
       );
+      
+      if (response.statusCode != 200) {
+        print("Gagal hapus notif: ${response.statusCode} - ${response.body}");
+      }
+      
       return response.statusCode == 200;
     } catch (e) {
+      print("Error deleteNotification: $e");
       return false;
     }
   }

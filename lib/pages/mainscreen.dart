@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_dashboard.dart';
@@ -13,6 +14,7 @@ import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
 import 'package:teknisiku/pages/nonuser/qr_scan_page.dart';
 import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
+import 'package:teknisiku/service/notification_service.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -34,6 +36,9 @@ class _CustomCenterDockedLocation extends FloatingActionButtonLocation {
 
 class _MainScreenState extends State<MainScreen> with RouteAware {
   final DashboardService _dashboardService = DashboardService();
+  final NotificationService _notifService = NotificationService();
+  StreamSubscription? _notifSubscription;
+  DateTime _lastNotifTime = DateTime.now();
   int _selectedIndex = 0;
   late Future<Map<String, dynamic>?> _profileFuture;
 
@@ -41,6 +46,51 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   void initState() {
     super.initState();
     _profileFuture = _dashboardService.getUserProfile();
+    _initNotificationListener();
+  }
+
+  void _initNotificationListener() {
+    // Tunggu profil user tersedia
+    AuthService().loadSession().then((_) {
+      _notifSubscription = _notifService.getNotificationStream().listen((notifications) {
+        if (notifications.isNotEmpty) {
+          final latest = notifications.first;
+          final createdAt = DateTime.parse(latest['created_at']).toLocal();
+          
+          // Hanya tampilkan jika notifikasi baru (dibuat setelah app dibuka/terakhir dicek)
+          // dan statusnya belum dibaca
+          if (createdAt.isAfter(_lastNotifTime) && latest['is_read'] == false) {
+            _lastNotifTime = createdAt;
+            
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(latest['title'] ?? 'Notifikasi Baru', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text(latest['body'] ?? '', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                    ],
+                  ),
+                  backgroundColor: const Color(0xFF14293D),
+                  duration: const Duration(seconds: 4),
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  action: SnackBarAction(
+                    label: 'LIHAT',
+                    textColor: const Color(0xFFFF8C00),
+                    onPressed: () {
+                      // Bisa ditambahkan navigasi ke halaman notifikasi
+                    },
+                  ),
+                ),
+              );
+            }
+          }
+        }
+      });
+    });
   }
 
   @override
@@ -52,6 +102,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
   @override
   void dispose() {
+    _notifSubscription?.cancel();
     routeObserver.unsubscribe(this);
     super.dispose();
   }
