@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/pages/user/cabang_detail.dart';
 import 'package:teknisiku/pages/user/detail_toko_page.dart';
@@ -19,6 +20,7 @@ class _DashboardPageState extends State<DashboardPage> {
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<Map<String, dynamic>>> _brandsFuture; 
   late Future<List<Map<String, dynamic>>> _branchesFuture; 
+  Position? _currentPosition;
 
   @override
   void initState() {
@@ -29,7 +31,68 @@ class _DashboardPageState extends State<DashboardPage> {
   void _initData() {
     _profileFuture = _dashboardService.getUserProfile();
     _brandsFuture = _dashboardService.getGroupedBrands(); 
-    _branchesFuture = _dashboardService.getNearbyBranches(filter: _selectedFilter);
+    _branchesFuture = _fetchAndProcessBranches();
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAndProcessBranches() async {
+    List<Map<String, dynamic>> branches = await _dashboardService.getNearbyBranches(filter: _selectedFilter);
+    
+    // Selalu coba ambil posisi jika filter Terdekat atau jika ingin menampilkan jarak di card
+    if (_currentPosition == null) {
+      _currentPosition = await _getCurrentPosition();
+    }
+
+    if (_currentPosition != null) {
+      for (var branch in branches) {
+        final String? gpsCoords = branch['koordinat_gps'];
+        if (gpsCoords != null && gpsCoords.contains(',')) {
+          try {
+            final parts = gpsCoords.split(',');
+            double lat = double.parse(parts[0].trim());
+            double lng = double.parse(parts[1].trim());
+            double distance = Geolocator.distanceBetween(
+              _currentPosition!.latitude,
+              _currentPosition!.longitude,
+              lat,
+              lng,
+            );
+            branch['distance'] = distance / 1000; // simpan dalam km
+          } catch (e) {
+            branch['distance'] = double.infinity;
+          }
+        } else {
+          branch['distance'] = double.infinity;
+        }
+      }
+
+      if (_selectedFilter == "Terdekat") {
+        branches.sort((a, b) {
+          double distA = a['distance'] ?? double.infinity;
+          double distB = b['distance'] ?? double.infinity;
+          return distA.compareTo(distB);
+        });
+      }
+    }
+
+    return branches;
+  }
+
+  Future<Position?> _getCurrentPosition() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return null;
+
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) return null;
+    }
+
+    if (permission == LocationPermission.deniedForever) return null;
+
+    return await Geolocator.getCurrentPosition();
   }
 
   void _refreshData() {
@@ -196,7 +259,7 @@ Widget _buildHeader() {
               onTap: () {
                 setState(() {
                   _selectedFilter = filters[index];
-                  _branchesFuture = _dashboardService.getNearbyBranches(filter: _selectedFilter);
+                  _branchesFuture = _fetchAndProcessBranches();
                 });
               },
               borderRadius: BorderRadius.circular(10),
@@ -390,6 +453,7 @@ Widget _buildHeader() {
                 rating: (item['rating'] ?? "4.5").toString(),
                 imageUrl: item['gambar'],
                 address: item['alamat_lengkap'] ?? "-",
+                distance: item['distance'],
               );
             },
           );
@@ -404,7 +468,12 @@ Widget _buildHeader() {
     required String rating,
     String? imageUrl,
     required String address,
+    double? distance,
   }) {
+    String distanceText = distance != null && distance != double.infinity 
+        ? "${distance.toStringAsFixed(1)} km" 
+        : "- km";
+
     return GestureDetector(
       onTap: () {
         Navigator.push(
@@ -451,7 +520,7 @@ Widget _buildHeader() {
                       const Spacer(),
                       const Icon(Icons.location_on, color: Colors.grey, size: 12),
                       const SizedBox(width: 2),
-                      const Text("1 km", style: TextStyle(color: Colors.grey, fontSize: 11)),
+                      Text(distanceText, style: const TextStyle(color: Colors.grey, fontSize: 11)),
                     ],
                   ),
                 ],
