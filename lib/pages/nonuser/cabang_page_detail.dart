@@ -48,7 +48,7 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
       appBar: AppBar(
-        title: Text(_data!['nama_cabang'] ?? "Detail Cabang", style: const TextStyle(color: Colors.white)),
+        title: Text(_data!['nama_cabang'] ?? "Detail Cabang", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         backgroundColor: const Color(0xFF020C1B),
       ),
       body: SingleChildScrollView(
