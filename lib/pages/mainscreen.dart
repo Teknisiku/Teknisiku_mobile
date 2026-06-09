@@ -14,6 +14,7 @@ import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
 import 'package:teknisiku/pages/nonuser/qr_scan_page.dart';
 import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
+import 'package:teknisiku/pages/nonuser/jasa_page.dart';
 import 'package:teknisiku/service/notification_service.dart';
 
 class MainScreen extends StatefulWidget {
@@ -224,7 +225,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       const Center(child: Text("Manajemen Cabang", style: TextStyle(color: Colors.white))),
       const OwnerTeknisiPage(),
       const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Layanan Jasa", style: TextStyle(color: Colors.white))),
+      const JasaPage(),
       const SettingPage(),
     ];
 
