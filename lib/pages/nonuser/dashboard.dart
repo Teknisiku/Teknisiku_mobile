@@ -28,7 +28,7 @@ class _NonUserDashboardPageState extends State<NonUserDashboardPage> {
 
                 // 2. RINGKASAN PEKERJAAN TEXT
                 const Text(
-                  "Ringkasan Pekerjaan",
+                  "Dashboard Teknisi",
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -41,35 +41,32 @@ class _NonUserDashboardPageState extends State<NonUserDashboardPage> {
                 _buildStatsGrid(),
                 const SizedBox(height: 24),
 
-                // 4. SEARCH BAR
-                _buildSearchBar(),
-                const SizedBox(height: 16),
-
-                // 5. FILTER TABS (Semua, Express, Regular)
-                _buildFilterTabs(),
+                // 4. AKTIVITAS TERAKHIR / INFO TAMBAHAN (Opsional)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0A192F),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: const Column(
+                    children: [
+                      Icon(Icons.info_outline, color: Color(0xFFFF8C00), size: 40),
+                      SizedBox(height: 12),
+                      Text(
+                        "Selamat datang kembali!",
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        "Gunakan navigasi di bawah untuk melihat antrian atau memindai QR transaksi.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 20),
-
-                // 6. LIST ANTRIAN PEKERJAAN (Menggunakan ListView agar tidak overflow)
-                _buildJobCard(
-                  name: "Ray Afkar",
-                  date: "20 April 2026  22.30",
-                  device: "Macbook Pro M4",
-                  serviceType: "Express  < 1 Hari",
-                  statusText: "Menunggu Antrian",
-                  statusColor: const Color(0xFFFF8C00), // Orange
-                  orderId: "#A1",
-                ),
-                const SizedBox(height: 12),
-                _buildJobCard(
-                  name: "Cantika",
-                  date: "20 April 2026  22.30",
-                  device: "Lenovo Legion 5",
-                  serviceType: "Regular",
-                  statusText: "Menunggu Dikirim",
-                  statusColor: Colors.yellow.shade700,
-                  orderId: "#A2",
-                ),
-                const SizedBox(height: 20), // Padding bawah space agar tidak tertutup FAB
               ],
             ),
           ),
@@ -175,167 +172,6 @@ class _NonUserDashboardPageState extends State<NonUserDashboardPage> {
               fontWeight: FontWeight.w500,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  // --- WIDGET SEARCH BAR ---
-  Widget _buildSearchBar() {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: const TextField(
-        style: TextStyle(color: Colors.white, fontSize: 14),
-        decoration: InputDecoration(
-          hintText: "Cari toko disini atau toko disini",
-          hintStyle: TextStyle(color: Colors.grey, fontSize: 14),
-          prefixIcon: Icon(Icons.search, color: Colors.grey, size: 20),
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.symmetric(vertical: 14),
-        ),
-      ),
-    );
-  }
-
-  // --- WIDGET FILTER TABS ---
-  Widget _buildFilterTabs() {
-    List<String> tabs = ["Semua", "Express", "Regular"];
-    return Row(
-      children: tabs.map((tab) {
-        bool isSelected = _selectedFilter == tab;
-        return Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedFilter = tab;
-                });
-              },
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                height: 38,
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF1E6AFB) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isSelected ? Colors.transparent : Colors.white10,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    tab,
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.grey,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  // --- WIDGET CARD ANTRIAN TUGAS TEKNISI ---
-  Widget _buildJobCard({
-    required String name,
-    required String date,
-    required String device,
-    required String serviceType,
-    required String statusText,
-    required Color statusColor,
-    required String orderId,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Lingkar Avatar Profil Pelanggan
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: Colors.white24,
-            child: Icon(Icons.person, color: Colors.white.withValues(alpha: 0.6)),
-          ),
-          const SizedBox(width: 14),
-
-          // Konten Informasi Tengah
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                Text(
-                  date,
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  "Jenis Perangkat",
-                  style: TextStyle(color: Colors.grey, fontSize: 11),
-                ),
-                Text(
-                  device,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 14),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  "Jenis Layanan",
-                  style: TextStyle(color: Colors.grey, fontSize: 11),
-                ),
-                Text(
-                  serviceType,
-                  style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-
-          // Sisi Kanan: Nomor ID dan Badge Status Pekerjaan
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                orderId,
-                style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  statusText,
-                  style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                "Detail",
-                style: TextStyle(color: Color(0xFF1E6AFB), fontSize: 12, fontWeight: FontWeight.bold),
-              )
-            ],
-          )
         ],
       ),
     );

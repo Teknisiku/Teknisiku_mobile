@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:teknisiku/pages/user/cabang_jasa.dart';
 import 'package:teknisiku/pages/user/cabang_produk.dart';
 import 'package:teknisiku/service/cabang_service.dart';
@@ -304,14 +310,88 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   }
 
   Widget _buildMapSection() {
+    LatLng? branchLocation;
+    final String? gpsCoords = _branchData!['koordinat_gps'];
+    
+    if (gpsCoords != null && gpsCoords.contains(',')) {
+      try {
+        final parts = gpsCoords.split(',');
+        branchLocation = LatLng(
+          double.parse(parts[0].trim()),
+          double.parse(parts[1].trim()),
+        );
+      } catch (e) {
+        debugPrint("Error parsing GPS coords: $e");
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text("Alamat Toko", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Container(height: 160, width: double.infinity, color: Colors.white10, child: const Icon(Icons.map, color: Colors.white24, size: 40)),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (branchLocation != null) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => BranchMapPage(
+                    location: branchLocation!,
+                    branchName: _branchData!['nama_cabang'] ?? "Cabang",
+                    address: _branchData!['alamat_lengkap'] ?? "",
+                  ),
+                ),
+              );
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("Lokasi GPS tidak tersedia untuk cabang ini")),
+              );
+            }
+          },
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              height: 160,
+              width: double.infinity,
+              color: Colors.white10,
+              child: branchLocation != null 
+                ? IgnorePointer(
+                    child: FlutterMap(
+                      options: MapOptions(
+                        initialCenter: branchLocation,
+                        initialZoom: 15,
+                        interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.example.teknisiku',
+                        ),
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: branchLocation,
+                              width: 40,
+                              height: 40,
+                              child: const Icon(Icons.location_on, color: Colors.red, size: 40),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                : const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.location_off, color: Colors.white24, size: 40),
+                      SizedBox(height: 8),
+                      Text("Koordinat tidak tersedia", style: TextStyle(color: Colors.white24, fontSize: 12)),
+                    ],
+                  ),
+            ),
+          ),
         ),
         const SizedBox(height: 12),
         Row(
@@ -497,6 +577,243 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(color: Colors.orange, borderRadius: BorderRadius.circular(12)),
             child: const Text("0 Item", style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --- FULL SCREEN MAP PAGE ---
+class BranchMapPage extends StatefulWidget {
+  final LatLng location;
+  final String branchName;
+  final String address;
+
+  const BranchMapPage({
+    super.key,
+    required this.location,
+    required this.branchName,
+    required this.address,
+  });
+
+  @override
+  State<BranchMapPage> createState() => _BranchMapPageState();
+}
+
+class _BranchMapPageState extends State<BranchMapPage> {
+  final MapController _mapController = MapController();
+  bool _isLoadingLocation = false;
+  List<LatLng> _routePoints = [];
+  bool _isLoadingRoute = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Opsional: Langsung ambil rute saat halaman terbuka jika lokasi user sudah ada
+    // Untuk saat ini kita buatkan fungsi khusus agar user bisa menekan tombol 'Tampilkan Rute'
+  }
+
+  Future<void> _fetchRoute() async {
+    setState(() => _isLoadingRoute = true);
+    try {
+      // 1. Dapatkan lokasi saat ini
+      Position position = await Geolocator.getCurrentPosition();
+      LatLng userLoc = LatLng(position.latitude, position.longitude);
+
+      // 2. Request ke OSRM
+      final url = 'http://router.project-osrm.org/route/v1/driving/'
+          '${userLoc.longitude},${userLoc.latitude};'
+          '${widget.location.longitude},${widget.location.latitude}'
+          '?overview=full&geometries=geojson';
+
+      final response = await http.get(Uri.parse(url));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final List coords = data['routes'][0]['geometry']['coordinates'];
+
+        setState(() {
+          _routePoints = coords.map((c) => LatLng(c[1].toDouble(), c[0].toDouble())).toList();
+        });
+
+        // Zoom peta agar mencakup seluruh rute
+        if (_routePoints.isNotEmpty) {
+          _fitRoute();
+        }
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Gagal mengambil rute: $e")),
+      );
+    } finally {
+      setState(() => _isLoadingRoute = false);
+    }
+  }
+
+  void _fitRoute() {
+    if (_routePoints.isEmpty) return;
+    
+    var bounds = LatLngBounds.fromPoints(_routePoints);
+    _mapController.fitCamera(
+      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
+    );
+  }
+
+  Future<void> _goToMyLocation() async {
+    setState(() => _isLoadingLocation = true);
+    try {
+      Position position = await Geolocator.getCurrentPosition();
+      LatLng userLoc = LatLng(position.latitude, position.longitude);
+      _mapController.move(userLoc, 15);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Gagal mengambil lokasi: $e")),
+      );
+    } finally {
+      setState(() => _isLoadingLocation = false);
+    }
+  }
+
+  Future<void> _openExternalMap() async {
+    final url = 'https://www.google.com/maps/dir/?api=1&destination=${widget.location.latitude},${widget.location.longitude}';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Gagal membuka Google Maps")),
+      );
+    }
+  }
+
+  Future<void> _openOtherMap() async {
+    final url = 'geo:${widget.location.latitude},${widget.location.longitude}?q=${widget.location.latitude},${widget.location.longitude}(${widget.branchName})';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Tidak ada aplikasi peta yang ditemukan")),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF020C1B),
+        title: Text(widget.branchName, style: const TextStyle(color: Colors.white, fontSize: 16)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          if (_routePoints.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.clear_all, color: Colors.white),
+              onPressed: () => setState(() => _routePoints = []),
+              tooltip: "Hapus Rute",
+            )
+        ],
+      ),
+      body: Stack(
+        children: [
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: widget.location,
+              initialZoom: 15,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.teknisiku',
+              ),
+              // Layer Polyline (Garis Rute)
+              if (_routePoints.isNotEmpty)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: _routePoints,
+                      strokeWidth: 5,
+                      color: const Color(0xFF1E6AFB),
+                    ),
+                  ],
+                ),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: widget.location,
+                    width: 50,
+                    height: 50,
+                    child: const Icon(Icons.location_on, color: Colors.red, size: 50),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          
+          // Tombol Aksi di Kanan Atas (Tampilkan Rute Langsung)
+          Positioned(
+            top: 16,
+            right: 16,
+            child: FloatingActionButton.extended(
+              backgroundColor: const Color(0xFFFF8C00),
+              onPressed: _isLoadingRoute ? null : _fetchRoute,
+              label: _isLoadingRoute 
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text("Tampilkan Rute", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              icon: const Icon(Icons.navigation, color: Colors.white, size: 18),
+            ),
+          ),
+
+          // Current Location Button
+          Positioned(
+            bottom: 110,
+            right: 16,
+            child: FloatingActionButton(
+              backgroundColor: const Color(0xFF1E6AFB),
+              onPressed: _isLoadingLocation ? null : _goToMyLocation,
+              child: _isLoadingLocation 
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Icon(Icons.my_location, color: Colors.white),
+            ),
+          ),
+
+          // Action Buttons
+          Positioned(
+            bottom: 24,
+            left: 16,
+            right: 16,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _openExternalMap,
+                    icon: const Icon(Icons.directions, color: Colors.white, size: 18),
+                    label: const Text("Google Maps", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E6AFB),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _openOtherMap,
+                    icon: const Icon(Icons.map, color: Colors.white, size: 18),
+                    label: const Text("Peta Lainnya", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF8C00),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
