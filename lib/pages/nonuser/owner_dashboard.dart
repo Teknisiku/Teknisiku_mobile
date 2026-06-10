@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -64,6 +65,40 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   _buildStatCard("45", "Total Produk", accentOrange),
                   _buildStatCard("28", "Total Jasa", Colors.purpleAccent),
                 ],
+              ),
+              const SizedBox(height: 24),
+
+              // 2b. PAYMENT SETTINGS QUICK ACCESS
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerPengaturanPembayaranPage())),
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [accentOrange.withOpacity(0.2), accentOrange.withOpacity(0.05)]),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: accentOrange.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: accentOrange, borderRadius: BorderRadius.circular(12)),
+                        child: const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 16),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text("Metode Pembayaran", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                            Text("Atur Cash, QRIS, & VA untuk semua cabang", style: TextStyle(color: Colors.white60, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios_rounded, color: accentOrange, size: 16),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 32),
 

@@ -122,6 +122,93 @@ class TeknisiTransaksiService {
     return false;
   }
 
+  Future<Map<String, dynamic>?> createMidtransTransaction({
+    required String idTransaksi,
+    required double amount,
+    required Map<String, dynamic> customerDetails,
+    required List<Map<String, dynamic>> itemDetails,
+  }) async {
+    final token = await _getToken();
+    if (token == null) return null;
+
+    try {
+      final response = await http.post(
+        Uri.parse("$gatewayUrl/pembayaran/create-transaction"),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({
+          'id_transaksi': idTransaksi,
+          'amount': amount,
+          'customer_details': customerDetails,
+          'item_details': itemDetails,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      }
+    } catch (e) {
+      debugPrint("Error createMidtransTransaction: $e");
+    }
+    return null;
+  }
+
+  Future<List<dynamic>> getPaymentMethods(String idToko) async {
+    final token = await _getToken();
+    if (token == null) return [];
+
+    try {
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/pembayaran/methods?id_toko=$idToko"),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      }
+    } catch (e) {
+      debugPrint("Error getPaymentMethods: $e");
+    }
+    return [];
+  }
+
+  Future<bool> togglePaymentMethod({
+    required String idToko,
+    required String jenisPembayaran,
+    required String namaPenyedia,
+    required bool isAktif,
+    String? nomorRekening,
+    String? qrUrl,
+    String? kodeMerchant,
+  }) async {
+    final token = await _getToken();
+    if (token == null) return false;
+
+    try {
+      final response = await http.post(
+        Uri.parse("$gatewayUrl/pembayaran/toggle"),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({
+          'id_toko': idToko,
+          'jenis_pembayaran': jenisPembayaran,
+          'nama_penyedia': namaPenyedia,
+          'is_aktif': isAktif,
+          'nomor_rekening_va': nomorRekening,
+          'qr_url': qrUrl,
+          'kode_merchant': kodeMerchant,
+        }),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint("Error togglePaymentMethod: $e");
+    }
+    return false;
+  }
+
   Future<List<dynamic>> getKatalogJasa() async {
     final token = await _getToken();
     if (token == null) return [];

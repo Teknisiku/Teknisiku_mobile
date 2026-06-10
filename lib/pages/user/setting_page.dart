@@ -6,6 +6,7 @@ import 'package:teknisiku/pages/user/ubah_profil.dart';
 import 'package:teknisiku/pages/user/favorit_page.dart';
 import 'package:teknisiku/pages/user/ajuan_partnership_page.dart';
 import 'package:teknisiku/pages/user/konfigurasi_pengguna.dart';
+import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -231,6 +232,19 @@ class _SettingPageState extends State<SettingPage> {
                     subtitle: "Atur informasi dan operasional toko",
                     onTap: () {
                       // TODO: Navigasi ke Halaman Edit Cabang
+                    },
+                  ),
+                  _buildSettingCard(
+                    icon: Icons.payments_rounded,
+                    title: "Metode Pembayaran",
+                    subtitle: "Atur Cash, QRIS, & VA untuk semua cabang",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const OwnerPengaturanPembayaranPage(),
+                        ),
+                      );
                     },
                   ),
                   const SizedBox(height: 24),
