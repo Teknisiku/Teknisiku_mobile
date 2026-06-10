@@ -8,6 +8,10 @@ import 'package:teknisiku/pages/user/ajuan_partnership_page.dart';
 import 'package:teknisiku/pages/user/konfigurasi_pengguna.dart';
 import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
 
+import 'package:teknisiku/pages/user/ajuan_cabang_owner.dart';
+import 'package:teknisiku/pages/user/edit_toko_page.dart';
+import 'package:teknisiku/service/ajuan_service.dart';
+
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
 
@@ -18,11 +22,13 @@ class SettingPage extends StatefulWidget {
 class _SettingPageState extends State<SettingPage> {
   final DashboardService _dashboardService = DashboardService();
   final AuthService _authService = AuthService();
+  final AjuanService _ajuanService = AjuanService();
 
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<dynamic>> _devicesFuture;
   late Future<bool> _hasPendingAjuanFuture;
   bool _isLoggingOut = false;
+  Map<String, dynamic>? _ownerToko;
 
   @override
   void initState() {
@@ -30,6 +36,19 @@ class _SettingPageState extends State<SettingPage> {
     _profileFuture = _dashboardService.getUserProfile();
     _devicesFuture = _authService.getUserDevices();
     _hasPendingAjuanFuture = _checkPendingAjuan();
+    _fetchOwnerToko();
+  }
+
+  Future<void> _fetchOwnerToko() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId != null) {
+      final toko = await _ajuanService.getOwnerToko(userId);
+      if (mounted) {
+        setState(() {
+          _ownerToko = toko;
+        });
+      }
+    }
   }
 
   Future<bool> _checkPendingAjuan() async {
@@ -223,15 +242,43 @@ class _SettingPageState extends State<SettingPage> {
                     title: "Tambah Cabang",
                     subtitle: "Buka cabang teknisi baru",
                     onTap: () {
-                      // TODO: Navigasi ke Halaman Tambah Cabang
+                      if (_ownerToko != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => AjuanCabangOwnerPage(
+                              idToko: _ownerToko!['id_toko'].toString(),
+                              namaToko: _ownerToko!['nama_toko'],
+                            ),
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text("Memuat data toko, silakan tunggu...")),
+                        );
+                      }
                     },
                   ),
                   _buildSettingCard(
                     icon: Icons.store_mall_directory_rounded,
-                    title: "Edit Cabang Saya",
+                    title: "Edit Toko Saya",
                     subtitle: "Atur informasi dan operasional toko",
-                    onTap: () {
-                      // TODO: Navigasi ke Halaman Edit Cabang
+                    onTap: () async {
+                      if (_ownerToko != null) {
+                        final updated = await Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => EditTokoPage(toko: _ownerToko!),
+                          ),
+                        );
+                        if (updated == true) {
+                          _fetchOwnerToko();
+                        }
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text("Memuat data toko, silakan tunggu...")),
+                        );
+                      }
                     },
                   ),
                   _buildSettingCard(
