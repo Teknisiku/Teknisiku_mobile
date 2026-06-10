@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
+import 'package:teknisiku/pages/nonuser/owner_produk_page.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
@@ -9,7 +10,7 @@ import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
-import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
+import 'package:teknisiku/main.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -32,7 +33,6 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Daftarkan halaman ini ke RouteObserver
     routeObserver.subscribe(this, ModalRoute.of(context)!);
   }
 
@@ -44,16 +44,19 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
   @override
   void didPopNext() {
-    // OTOMATIS DIPANGGIL saat user kembali ke halaman ini dari halaman lain
-    // Jika profil sudah null (karena logout), jangan lakukan refresh apa pun
     if (AuthService.currentUserProfile == null) {
       debugPrint("MainScreen: User sudah logout, mengabaikan refresh.");
       return;
     }
 
-    setState(() {
-      _profileFuture = _dashboardService.getUserProfile();
-      debugPrint("MainScreen: Kembali terdeteksi, me-refresh data otomatis...");
+    // REVISI: Jalankan refresh data profile di background tanpa membuat FutureBuilder memicu loading ulang
+    debugPrint("MainScreen: Kembali terdeteksi, me-refresh data otomatis di background...");
+    _dashboardService.getUserProfile().then((updatedProfile) {
+      if (!mounted) return;
+      // Jika butuh memicu update UI setelah data di background selesai di-fetch:
+      setState(() {
+        _profileFuture = Future.value(updatedProfile);
+      });
     });
   }
 
@@ -99,8 +102,10 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      // GANTI: Gunakan akses langsung (bukan IndexedStack) agar tiap pindah tab selalu refresh
-      body: userPages[_selectedIndex], 
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: userPages,
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
@@ -111,11 +116,16 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
         selectedFontSize: 11,
         unselectedFontSize: 11,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: "Beranda"),
-          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
-          BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.home_filled), label: "Beranda"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.storefront), label: "Cabang"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.person_outline), label: "Profil"),
         ],
       ),
     );
@@ -126,20 +136,28 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     final List<Widget> teknisiPages = [
       const NonUserDashboardPage(),
       const ChatListPage(),
-      const Center(child: Text("Fitur Scan QR Code", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Antrian Cabang", style: TextStyle(color: Colors.white))),
+      const Center(
+          child: Text("Fitur Scan QR Code",
+              style: TextStyle(color: Colors.white))),
+      const Center(
+          child: Text("Antrian Cabang",
+              style: TextStyle(color: Colors.white))),
       const SettingPage(),
     ];
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: teknisiPages[_selectedIndex], // Refresh otomatis saat pindah tab
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: teknisiPages,
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => setState(() => _selectedIndex = 2),
         backgroundColor: const Color(0xFFFF8C00),
         shape: const CircleBorder(),
-        child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28),
+        child: const Icon(Icons.qr_code_scanner_rounded,
+            color: Colors.white, size: 28),
       ),
       bottomNavigationBar: _buildBottomAppBar(
         items: [
@@ -156,16 +174,23 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   Widget _buildOwnerLayout() {
     final List<Widget> ownerPages = [
       const OwnerDashboardPage(),
-      const Center(child: Text("Manajemen Cabang", style: TextStyle(color: Colors.white))),
+      const Center(
+          child: Text("Manajemen Cabang",
+              style: TextStyle(color: Colors.white))),
       const OwnerTeknisiPage(),
-      const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
-      const Center(child: Text("Layanan Jasa", style: TextStyle(color: Colors.white))),
+      const OwnerProdukPage(),
+      const Center(
+          child: Text("Layanan Jasa",
+              style: TextStyle(color: Colors.white))),
       const SettingPage(),
     ];
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: ownerPages[_selectedIndex], // Refresh otomatis saat pindah tab
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: ownerPages,
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
@@ -176,12 +201,18 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
         selectedFontSize: 10,
         unselectedFontSize: 10,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.analytics_outlined), label: "Dashboard"),
-          BottomNavigationBarItem(icon: Icon(Icons.store_rounded), label: "Cabang"),
-          BottomNavigationBarItem(icon: Icon(Icons.engineering_rounded), label: "Teknisi"),
-          BottomNavigationBarItem(icon: Icon(Icons.inventory_2_outlined), label: "Produk"),
-          BottomNavigationBarItem(icon: Icon(Icons.handyman_rounded), label: "Jasa"),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.analytics_outlined), label: "Dashboard"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.store_rounded), label: "Cabang"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.engineering_rounded), label: "Teknisi"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.inventory_2_outlined), label: "Produk"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.handyman_rounded), label: "Jasa"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.person_outline), label: "Profil"),
         ],
       ),
     );
@@ -198,10 +229,16 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
-              children: items.sublist(0, 2).map((item) => _buildBarButton(item)).toList(),
+              children: items
+                  .sublist(0, 2)
+                  .map((item) => _buildBarButton(item))
+                  .toList(),
             ),
             Row(
-              children: items.sublist(2).map((item) => _buildBarButton(item)).toList(),
+              children: items
+                  .sublist(2)
+                  .map((item) => _buildBarButton(item))
+                  .toList(),
             ),
           ],
         ),
@@ -215,7 +252,9 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       onPressed: () => setState(() => _selectedIndex = item.index),
       child: Icon(
         item.icon,
-        color: _selectedIndex == item.index ? const Color(0xFFFF8C00) : Colors.grey,
+        color: _selectedIndex == item.index
+            ? const Color(0xFFFF8C00)
+            : Colors.grey,
       ),
     );
   }
