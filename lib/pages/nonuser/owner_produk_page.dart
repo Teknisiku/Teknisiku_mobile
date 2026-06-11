@@ -24,6 +24,12 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
   bool _loadingProduk = false;
   final TextEditingController _searchController = TextEditingController();
 
+  // Getter semua ID cabang owner
+  List<String> get _semuaIdCabang => _cabangList
+      .map((c) => c['id_cabang']?.toString().replaceAll('"', '').trim() ?? '')
+      .where((id) => id.isNotEmpty)
+      .toList();
+
   @override
   void initState() {
     super.initState();
@@ -36,7 +42,16 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
     super.dispose();
   }
 
+  // Proteksi berlapis terhadap siklus interupsi refresh MainScreen
   Future<void> _loadInitialCabang() async {
+    // Jika data cabang sudah ada dan user sudah memilih suatu cabang,
+    // TOLAK refresh paksa dari MainScreen yang merusak state dropdown.
+    if (_cabangList.isNotEmpty && _selectedCabangId != null) {
+      print('DEBUG UI: Refresh background diabaikan demi menjaga state pilihan user -> $_selectedCabangId');
+      _loadProduk(_selectedCabangId!);
+      return;
+    }
+
     try {
       final data = await _service.getCabangOwner();
       if (!mounted) return;
@@ -44,27 +59,32 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
       setState(() {
         _cabangList = data;
         _loadingCabang = false;
-
+        
         if (_cabangList.isNotEmpty) {
-          // 1. Cek apakah _selectedCabangId saat ini masih valid di list yang baru dimuat
-          bool idMasihValid = _cabangList.any(
-            (cabang) => cabang['id_cabang']?.toString() == _selectedCabangId,
-          );
+          if (_selectedCabangId == null) {
+            // Ambil ID cabang pertama secara bersih untuk default inisial
+            final String defaultId = _cabangList.first['id_cabang']?.toString().replaceAll('"', '').trim() ?? '';
+            _selectedCabangId = defaultId.isNotEmpty ? defaultId : null;
+          } else {
+            // Normalisasi String ID pembanding untuk menghindari kegagalan komparasi objek memori
+            final String cleanedCurrentId = _selectedCabangId!.replaceAll('"', '').trim();
+            final bool idMasihAda = _cabangList.any((c) {
+              final String idCabangList = c['id_cabang']?.toString().replaceAll('"', '').trim() ?? '';
+              return idCabangList == cleanedCurrentId;
+            });
 
-          // 2. Jika ID sudah tidak valid atau masih null, baru kita arahkan ke cabang pertama
-          if (!idMasihValid) {
-            _selectedCabangId = _cabangList.first['id_cabang']?.toString();
+            if (!idMasihAda) {
+              final String defaultId = _cabangList.first['id_cabang']?.toString().replaceAll('"', '').trim() ?? '';
+              _selectedCabangId = defaultId.isNotEmpty ? defaultId : null;
+            } else {
+              _selectedCabangId = cleanedCurrentId;
+            }
           }
 
-          // 3. Muat ulang data produk berdasarkan ID cabang yang sudah diproteksi aman
           if (_selectedCabangId != null) {
+            print('DEBUG UI: ID Cabang Berhasil Dikunci Tetap -> $_selectedCabangId');
             _loadProduk(_selectedCabangId!);
           }
-        } else {
-          // Jika list cabang kosong dari server, reset selection
-          _selectedCabangId = null;
-          _produkList = [];
-          _filteredProdukList = [];
         }
       });
     } catch (e) {
@@ -77,15 +97,21 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
     if (!mounted) return;
     setState(() {
       _loadingProduk = true;
-      _searchController.clear();
     });
 
     try {
       final data = await _service.getProdukByCabang(idCabang);
       if (!mounted) return;
+      
+      final String cleanedTargetId = idCabang.replaceAll('"', '').trim();
       setState(() {
-        _produkList = data;
-        _filteredProdukList = data;
+        // Melakukan filter lokal secara aman dengan perbandingan String bersih
+        _produkList = data.where((p) {
+          final String pIdCabang = p.idCabang.toString().replaceAll('"', '').trim();
+          return pIdCabang == cleanedTargetId;
+        }).toList();
+        
+        _filteredProdukList = List.from(_produkList);
         _loadingProduk = false;
       });
     } catch (e) {
@@ -107,13 +133,24 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
   }
 
   void _onCabangChanged(String? idCabang) {
-    if (idCabang == null || idCabang == _selectedCabangId) return;
+    if (idCabang == null) return;
+    
+    final String cleanedId = idCabang.replaceAll('"', '').trim();
+    if (cleanedId == _selectedCabangId) return;
+    
+    print('===================================================');
+    print('DEBUG UI: Anda memencet filter dropdown cabang!');
+    print('DEBUG UI: ID Cabang yang didapat/dipilih -> $cleanedId');
+    print('===================================================');
+
     setState(() {
-      _selectedCabangId = idCabang;
+      _selectedCabangId = cleanedId;
+      _loadingProduk = true;
       _produkList = [];
       _filteredProdukList = [];
+      _searchController.clear(); 
     });
-    _loadProduk(idCabang);
+    _loadProduk(cleanedId);
   }
 
   String _formatHarga(double harga) {
@@ -132,6 +169,7 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
         builder: (_) => OwnerProdukEditPage(
           service: _service,
           idCabang: _selectedCabangId!,
+          semuaIdCabang: _semuaIdCabang,
           produk: produk,
         ),
       ),
@@ -149,6 +187,7 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
           produk: produk,
           service: _service,
           idCabang: _selectedCabangId!,
+          semuaIdCabang: _semuaIdCabang,
           onRefresh: () => _loadProduk(_selectedCabangId!),
         ),
       ),
@@ -163,29 +202,28 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF1A2236),
-        title: const Text(
-          'Hapus Produk',
-          style: TextStyle(color: Colors.white),
-        ),
+        title: const Text('Hapus Produk',
+            style: TextStyle(color: Colors.white)),
         content: Text(
-          'Yakin ingin menghapus "${produk.namaProduk}"?',
+          'Hapus "${produk.namaProduk}" dari SEMUA cabang?',
           style: const TextStyle(color: Colors.white70),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: Colors.white54),
-            ),
+            child: const Text('Batal',
+                style: TextStyle(color: Colors.white54)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
               Navigator.pop(dialogContext);
 
-              final ok =
-                  await _service.hapusProduk(produk.idKatalogProduk);
+              final ok = await _service.hapusProdukSemuaCabang(
+                idProdukUtama: produk.idKatalogProduk,
+                idCabangList: _semuaIdCabang,
+                namaProduk: produk.namaProduk,
+              );
 
               if (!mounted) return;
 
@@ -194,7 +232,8 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Produk berhasil dihapus'),
+                    content:
+                        Text('Produk berhasil dihapus dari semua cabang'),
                     backgroundColor: Colors.green,
                   ),
                 );
@@ -207,7 +246,7 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
                 );
               }
             },
-            child: const Text('Hapus'),
+            child: const Text('Hapus Semua'),
           ),
         ],
       ),
@@ -223,7 +262,8 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
         elevation: 0,
         title: const Text(
           'Layanan Produk',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style:
+              TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       ),
       floatingActionButton: _selectedCabangId != null
@@ -262,17 +302,14 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
                         value: _selectedCabangId,
                         dropdownColor: const Color(0xFF1A2236),
                         isExpanded: true,
-                        hint: const Text(
-                          'Pilih Cabang',
-                          style: TextStyle(color: Colors.white54),
-                        ),
-                        icon: const Icon(
-                          Icons.keyboard_arrow_down,
-                          color: Color(0xFFE8A020),
-                        ),
+                        hint: const Text('Pilih Cabang',
+                            style: TextStyle(color: Colors.white54)),
+                        icon: const Icon(Icons.keyboard_arrow_down,
+                            color: Color(0xFFE8A020)),
                         items: _cabangList.map((cabang) {
+                          final String itemValue = cabang['id_cabang']?.toString().replaceAll('"', '').trim() ?? '';
                           return DropdownMenuItem<String>(
-                            value: cabang['id_cabang']?.toString(),
+                            value: itemValue,
                             child: Text(
                               cabang['nama_cabang']?.toString() ??
                                   'Tanpa Nama',
@@ -297,10 +334,8 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
                 decoration: InputDecoration(
                   hintText: 'Cari katalog produk...',
                   hintStyle: const TextStyle(color: Colors.white38),
-                  prefixIcon: const Icon(
-                    Icons.search,
-                    color: Color(0xFFE8A020),
-                  ),
+                  prefixIcon: const Icon(Icons.search,
+                      color: Color(0xFFE8A020)),
                   filled: true,
                   fillColor: const Color(0xFF1A2236),
                   contentPadding:
@@ -375,6 +410,7 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
                                   final p = _filteredProdukList[i];
                                   return _ProdukCard(
                                     produk: p,
+                                    currentCabangId: _selectedCabangId!,
                                     hargaFormatted:
                                         _formatHarga(p.estimasiHarga),
                                     onTap: () => _goToDetailPage(p),
@@ -397,6 +433,7 @@ class _OwnerProdukPageState extends State<OwnerProdukPage> {
 // ── Card Produk ──────────────────────────────────────────────
 class _ProdukCard extends StatelessWidget {
   final KatalogProdukModel produk;
+  final String currentCabangId; 
   final String hargaFormatted;
   final VoidCallback onTap;
   final VoidCallback onEdit;
@@ -404,6 +441,7 @@ class _ProdukCard extends StatelessWidget {
 
   const _ProdukCard({
     required this.produk,
+    required this.currentCabangId,
     required this.hargaFormatted,
     required this.onTap,
     required this.onEdit,
@@ -414,6 +452,14 @@ class _ProdukCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isAktif = produk.statusProduk.toLowerCase() == 'aktif';
 
+    // Normalisasi String ID untuk pencocokan data stok yang presisi
+    final String cleanProdCabangId = produk.idCabang.toString().replaceAll('"', '').trim();
+    final String cleanCurrentCabangId = currentCabangId.replaceAll('"', '').trim();
+
+    final int displayStok = (cleanProdCabangId == cleanCurrentCabangId) 
+        ? produk.stok 
+        : 0;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -421,27 +467,27 @@ class _ProdukCard extends StatelessWidget {
           color: const Color(0xFF1A2236),
           borderRadius: BorderRadius.circular(12),
         ),
-        padding: const EdgeInsets.only(
-            left: 12, top: 12, bottom: 12, right: 4),
+        padding: const EdgeInsets.all(12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Gambar
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: produk.gambar.isNotEmpty
                   ? Image.network(
                       produk.gambar,
-                      width: 75,
-                      height: 75,
+                      width: 80,
+                      height: 80,
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => _imgPlaceholder(),
                     )
                   : _imgPlaceholder(),
             ),
             const SizedBox(width: 12),
+            
             Expanded(
               child: Column(
+                // PERBAIKAN DI SINI: Properti penulisan crossAxisAlignment sudah dibenarkan
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
@@ -453,25 +499,26 @@ class _ProdukCard extends StatelessWidget {
                           children: [
                             Text(
                               produk.namaProduk,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                                fontSize: 16,
                               ),
                             ),
                             const SizedBox(height: 4),
+                            
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: isAktif
-                                    ? Colors.green.withOpacity(0.2)
-                                    : Colors.grey.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(6),
+                                    ? Colors.green.withOpacity(0.15)
+                                    : Colors.grey.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
-                                  color: isAktif
-                                      ? Colors.green
-                                      : Colors.grey,
+                                  color: isAktif ? Colors.green : Colors.grey,
                                   width: 1,
                                 ),
                               ),
@@ -489,75 +536,116 @@ class _ProdukCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      // Kebab menu
-                      PopupMenuButton<String>(
-                        icon: const Icon(Icons.more_vert,
-                            color: Colors.white70),
-                        color: const Color(0xFF1A2236),
-                        elevation: 4,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
-                        onSelected: (value) {
-                          if (value == 'edit') {
-                            onEdit();
-                          } else if (value == 'hapus') {
-                            onHapus();
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'edit',
-                            child: Row(
-                              children: [
+                      
+                      SizedBox(
+                        height: 24,
+                        width: 24,
+                        child: PopupMenuButton<String>(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_vert,
+                              color: Colors.white70, size: 20),
+                          color: const Color(0xFF1A2236),
+                          elevation: 4,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          onSelected: (value) {
+                            if (value == 'edit') onEdit();
+                            if (value == 'hapus') onHapus();
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Row(children: [
                                 Icon(Icons.edit,
                                     color: Color(0xFFE8A020), size: 18),
                                 SizedBox(width: 8),
                                 Text('Edit',
-                                    style: TextStyle(
-                                        color: Colors.white)),
-                              ],
+                                    style: TextStyle(color: Colors.white)),
+                              ]),
                             ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'hapus',
-                            child: Row(
-                              children: [
+                            const PopupMenuItem(
+                              value: 'hapus',
+                              child: Row(children: [
                                 Icon(Icons.delete,
                                     color: Colors.redAccent, size: 18),
                                 SizedBox(width: 8),
                                 Text('Hapus',
-                                    style: TextStyle(
-                                        color: Colors.white)),
-                              ],
+                                    style: TextStyle(color: Colors.white)),
+                              ]),
                             ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+
+                  Text(
+                    produk.deskripsi,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white60, fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        hargaFormatted,
+                        style: const TextStyle(
+                          color: Color(0xFFE8A020),
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: displayStok > 0
+                              ? const Color(0xFF0A3D62)
+                              : Colors.red.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: displayStok > 0
+                                ? const Color(0xFF1A8FE3)
+                                : Colors.redAccent,
+                            width: 1,
                           ),
-                        ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.inventory_2_outlined,
+                              size: 13,
+                              color: displayStok > 0
+                                  ? const Color(0xFF1A8FE3)
+                                  : Colors.redAccent,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Stok: $displayStok',
+                              style: TextStyle(
+                                color: displayStok > 0
+                                    ? const Color(0xFF1A8FE3)
+                                    : Colors.redAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                               ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Text(
-                      produk.deskripsi,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white54, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                  
                   Text(
-                    hargaFormatted,
-                    style: const TextStyle(
-                      color: Color(0xFFE8A020),
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Stok: ${produk.stok}  •  Garansi: ${produk.garansi}',
+                    'Garansi: ${produk.garansi}',
                     style: const TextStyle(
                         color: Colors.white38, fontSize: 11),
                   ),
@@ -571,13 +659,10 @@ class _ProdukCard extends StatelessWidget {
   }
 
   Widget _imgPlaceholder() => Container(
-        width: 75,
-        height: 75,
+        width: 80,
+        height: 80,
         color: const Color(0xFF0A0E1A),
-        child: const Icon(
-          Icons.image_not_supported,
-          color: Colors.white24,
-          size: 28,
-        ),
+        child: const Icon(Icons.image_not_supported,
+            color: Colors.white24, size: 28),
       );
 }
