@@ -32,7 +32,6 @@ class _CustomCenterDockedLocation extends FloatingActionButtonLocation {
   @override
   Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
     final Offset standardOffset = FloatingActionButtonLocation.centerDocked.getOffset(scaffoldGeometry);
-    // Turunkan sedikit lebih banyak agar masuk ke notch dengan pas pada tinggi 50
     return Offset(standardOffset.dx, standardOffset.dy + 8);
   }
 }
@@ -53,15 +52,12 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   }
 
   void _initNotificationListener() {
-    // Tunggu profil user tersedia
     AuthService().loadSession().then((_) {
       _notifSubscription = _notifService.getNotificationStream().listen((notifications) {
         if (notifications.isNotEmpty) {
           final latest = notifications.first;
           final createdAt = DateTime.parse(latest['created_at']).toLocal();
           
-          // Hanya tampilkan jika notifikasi baru (dibuat setelah app dibuka/terakhir dicek)
-          // dan statusnya belum dibaca
           if (createdAt.isAfter(_lastNotifTime) && latest['is_read'] == false) {
             _lastNotifTime = createdAt;
             
@@ -83,9 +79,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
                   action: SnackBarAction(
                     label: 'LIHAT',
                     textColor: const Color(0xFFFF8C00),
-                    onPressed: () {
-                      // Bisa ditambahkan navigasi ke halaman notifikasi
-                    },
+                    onPressed: () {},
                   ),
                 ),
               );
@@ -116,14 +110,24 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       return;
     }
 
-    // REVISI: Jalankan refresh data profile di background tanpa membuat FutureBuilder memicu loading ulang
     debugPrint("MainScreen: Kembali terdeteksi, me-refresh data otomatis di background...");
+    
+    // PERBAIKAN UTAMA: Ambil data profile di background murni untuk memperbarui cache sesi.
+    // DILARANG memanggil setState() di sini karena akan menghancurkan state dropdown di halaman anak yang sedang aktif.
     _dashboardService.getUserProfile().then((updatedProfile) {
-      if (!mounted) return;
-      // Jika butuh memicu update UI setelah data di background selesai di-fetch:
-      setState(() {
-        _profileFuture = Future.value(updatedProfile);
-      });
+      if (!mounted || updatedProfile == null) return;
+      
+      // Ambil data role lama dan baru untuk membandingkan situasi darurat hak akses
+      final String oldRole = (AuthService.currentUserProfile?['role'] ?? "user").toString().toLowerCase();
+      final String newRole = (updatedProfile['role'] ?? "user").toString().toLowerCase();
+      
+      // Hanya picu rebuild jika user mengalami perubahan struktur tingkatan akun/role dari backend.
+      if (oldRole != newRole) {
+        debugPrint("MainScreen: Terdeteksi perubahan struktur hak akses akun, membangun ulang layout...");
+        setState(() {
+          _profileFuture = Future.value(updatedProfile);
+        });
+      }
     });
   }
 
@@ -183,16 +187,11 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
         selectedFontSize: 11,
         unselectedFontSize: 11,
         items: const [
-          BottomNavigationBarItem(
-              icon: Icon(Icons.home_filled), label: "Beranda"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.storefront), label: "Cabang"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline), label: "Profil"),
+          BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: "Beranda"),
+          BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
+          BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
+          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
         ],
       ),
     );
@@ -210,14 +209,13 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: teknisiPages[_selectedIndex], // Refresh otomatis saat pindah tab
+      body: teknisiPages[_selectedIndex], 
       floatingActionButtonLocation: const _CustomCenterDockedLocation(),
       floatingActionButton: FloatingActionButton(
         onPressed: () => setState(() => _selectedIndex = 2),
         backgroundColor: const Color(0xFFFF8C00),
         shape: const CircleBorder(),
-        child: const Icon(Icons.qr_code_scanner_rounded,
-            color: Colors.white, size: 28),
+        child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28),
       ),
       bottomNavigationBar: _buildBottomAppBar(
         items: [
@@ -233,20 +231,12 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   // --- LAYOUT OWNER ---
   Widget _buildOwnerLayout() {
     final List<Widget> ownerPages = [
-      const OwnerDashboardPage(),
-      const Center(
-          child: Text("Manajemen Cabang",
-              style: TextStyle(color: Colors.white))),
-      const OwnerTeknisiPage(),
-      const OwnerProdukPage(),
-      const Center(
-          child: Text("Layanan Jasa",
-              style: TextStyle(color: Colors.white))),
-      const CabangPage(),
-      const OwnerTeknisiPage(),
-      const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
-      const JasaPage(),
-      const SettingPage(),
+      const OwnerDashboardPage(), 
+      const CabangPage(),         
+      const OwnerTeknisiPage(),   
+      const OwnerProdukPage(),    
+      const JasaPage(),           
+      const SettingPage(),        
     ];
 
     return Scaffold(
@@ -265,18 +255,12 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
         selectedFontSize: 10,
         unselectedFontSize: 10,
         items: const [
-          BottomNavigationBarItem(
-              icon: Icon(Icons.analytics_outlined), label: "Dashboard"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.store_rounded), label: "Cabang"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.engineering_rounded), label: "Teknisi"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.inventory_2_outlined), label: "Produk"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.handyman_rounded), label: "Jasa"),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline), label: "Profil"),
+          BottomNavigationBarItem(icon: Icon(Icons.analytics_outlined), label: "Dashboard"),
+          BottomNavigationBarItem(icon: Icon(Icons.store_rounded), label: "Cabang"),
+          BottomNavigationBarItem(icon: Icon(Icons.engineering_rounded), label: "Teknisi"),
+          BottomNavigationBarItem(icon: Icon(Icons.inventory_2_outlined), label: "Produk"),
+          BottomNavigationBarItem(icon: Icon(Icons.handyman_rounded), label: "Jasa"),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
         ],
       ),
     );
@@ -287,14 +271,14 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       color: const Color(0xFF0A192F),
       shape: const CircularNotchedRectangle(),
       notchMargin: 5,
-      height: 56, // Tinggi standar BottomNavigationBar
+      height: 56, 
       padding: EdgeInsets.zero,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _buildBarButton(items[0]),
           _buildBarButton(items[1]),
-          const SizedBox(width: 40), // Space untuk FAB
+          const SizedBox(width: 40), 
           _buildBarButton(items[2]),
           _buildBarButton(items[3]),
         ],
