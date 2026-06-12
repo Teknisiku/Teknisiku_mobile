@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_dashboard.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
+import 'package:teknisiku/pages/nonuser/owner_produk_page.dart';
 import 'package:teknisiku/pages/nonuser/teknisi_antrian_page.dart';
 import 'package:teknisiku/pages/nonuser/teknisi_item_page.dart';
 import 'package:teknisiku/pages/user/dashboard.dart';
@@ -31,7 +32,6 @@ class _CustomCenterDockedLocation extends FloatingActionButtonLocation {
   @override
   Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
     final Offset standardOffset = FloatingActionButtonLocation.centerDocked.getOffset(scaffoldGeometry);
-    // Turunkan sedikit lebih banyak agar masuk ke notch dengan pas pada tinggi 50
     return Offset(standardOffset.dx, standardOffset.dy + 8);
   }
 }
@@ -52,15 +52,12 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   }
 
   void _initNotificationListener() {
-    // Tunggu profil user tersedia
     AuthService().loadSession().then((_) {
       _notifSubscription = _notifService.getNotificationStream().listen((notifications) {
         if (notifications.isNotEmpty) {
           final latest = notifications.first;
           final createdAt = DateTime.parse(latest['created_at']).toLocal();
           
-          // Hanya tampilkan jika notifikasi baru (dibuat setelah app dibuka/terakhir dicek)
-          // dan statusnya belum dibaca
           if (createdAt.isAfter(_lastNotifTime) && latest['is_read'] == false) {
             _lastNotifTime = createdAt;
             
@@ -82,9 +79,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
                   action: SnackBarAction(
                     label: 'LIHAT',
                     textColor: const Color(0xFFFF8C00),
-                    onPressed: () {
-                      // Bisa ditambahkan navigasi ke halaman notifikasi
-                    },
+                    onPressed: () {},
                   ),
                 ),
               );
@@ -98,7 +93,6 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Daftarkan halaman ini ke RouteObserver
     routeObserver.subscribe(this, ModalRoute.of(context)!);
   }
 
@@ -111,16 +105,29 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
   @override
   void didPopNext() {
-    // OTOMATIS DIPANGGIL saat user kembali ke halaman ini dari halaman lain
-    // Jika profil sudah null (karena logout), jangan lakukan refresh apa pun
     if (AuthService.currentUserProfile == null) {
       debugPrint("MainScreen: User sudah logout, mengabaikan refresh.");
       return;
     }
 
-    setState(() {
-      _profileFuture = _dashboardService.getUserProfile();
-      debugPrint("MainScreen: Kembali terdeteksi, me-refresh data otomatis...");
+    debugPrint("MainScreen: Kembali terdeteksi, me-refresh data otomatis di background...");
+    
+    // PERBAIKAN UTAMA: Ambil data profile di background murni untuk memperbarui cache sesi.
+    // DILARANG memanggil setState() di sini karena akan menghancurkan state dropdown di halaman anak yang sedang aktif.
+    _dashboardService.getUserProfile().then((updatedProfile) {
+      if (!mounted || updatedProfile == null) return;
+      
+      // Ambil data role lama dan baru untuk membandingkan situasi darurat hak akses
+      final String oldRole = (AuthService.currentUserProfile?['role'] ?? "user").toString().toLowerCase();
+      final String newRole = (updatedProfile['role'] ?? "user").toString().toLowerCase();
+      
+      // Hanya picu rebuild jika user mengalami perubahan struktur tingkatan akun/role dari backend.
+      if (oldRole != newRole) {
+        debugPrint("MainScreen: Terdeteksi perubahan struktur hak akses akun, membangun ulang layout...");
+        setState(() {
+          _profileFuture = Future.value(updatedProfile);
+        });
+      }
     });
   }
 
@@ -166,8 +173,10 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      // GANTI: Gunakan akses langsung (bukan IndexedStack) agar tiap pindah tab selalu refresh
-      body: userPages[_selectedIndex], 
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: userPages,
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
@@ -200,7 +209,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: teknisiPages[_selectedIndex], // Refresh otomatis saat pindah tab
+      body: teknisiPages[_selectedIndex], 
       floatingActionButtonLocation: const _CustomCenterDockedLocation(),
       floatingActionButton: FloatingActionButton(
         onPressed: () => setState(() => _selectedIndex = 2),
@@ -222,17 +231,20 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   // --- LAYOUT OWNER ---
   Widget _buildOwnerLayout() {
     final List<Widget> ownerPages = [
-      const OwnerDashboardPage(),
-      const CabangPage(),
-      const OwnerTeknisiPage(),
-      const Center(child: Text("Katalog Produk", style: TextStyle(color: Colors.white))),
-      const JasaPage(),
-      const SettingPage(),
+      const OwnerDashboardPage(), 
+      const CabangPage(),         
+      const OwnerTeknisiPage(),   
+      const OwnerProdukPage(),    
+      const JasaPage(),           
+      const SettingPage(),        
     ];
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
-      body: ownerPages[_selectedIndex], // Refresh otomatis saat pindah tab
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: ownerPages,
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
@@ -259,14 +271,14 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       color: const Color(0xFF0A192F),
       shape: const CircularNotchedRectangle(),
       notchMargin: 5,
-      height: 56, // Tinggi standar BottomNavigationBar
+      height: 56, 
       padding: EdgeInsets.zero,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _buildBarButton(items[0]),
           _buildBarButton(items[1]),
-          const SizedBox(width: 40), // Space untuk FAB
+          const SizedBox(width: 40), 
           _buildBarButton(items[2]),
           _buildBarButton(items[3]),
         ],
