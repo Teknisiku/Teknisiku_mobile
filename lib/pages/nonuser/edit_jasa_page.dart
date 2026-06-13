@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/jasa_service.dart';
 
@@ -15,7 +16,7 @@ class EditJasaPage extends StatefulWidget {
 
 class _EditJasaPageState extends State<EditJasaPage> {
   final JasaService _jasaService = JasaService();
-  final ImagePicker _picker = ImagePicker();
+  final _formKey = GlobalKey<FormState>();
 
   late TextEditingController _namaController;
   late TextEditingController _deskripsiController;
@@ -42,19 +43,36 @@ class _EditJasaPageState extends State<EditJasaPage> {
     _selectedStatus = (widget.jasaData['status_jasa'] ?? 'aktif').toString().toLowerCase();
   }
 
+  @override
+  void dispose() {
+    _namaController.dispose();
+    _deskripsiController.dispose();
+    _hargaController.dispose();
+    _garansiController.dispose();
+    super.dispose();
+  }
+
   Future<void> _pickImage() async {
-    final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+    final picker = ImagePicker();
+    final XFile? pickedFile = await picker.pickImage(source: ImageSource.gallery);
     if (pickedFile != null) {
       final bytes = await pickedFile.readAsBytes();
-      setState(() { _newImageBytes = bytes; _newImageName = pickedFile.name; });
+      setState(() { 
+        _newImageBytes = bytes; 
+        _newImageName = pickedFile.name; 
+      });
     }
   }
 
+  void _hapusGambarBaru() {
+    setState(() {
+      _newImageBytes = null;
+      _newImageName = null;
+    });
+  }
+
   Future<void> _handleUpdate() async {
-    if (_namaController.text.isEmpty || _hargaController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Nama dan Harga wajib diisi"), backgroundColor: Colors.orange));
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSaving = true);
 
@@ -84,59 +102,185 @@ class _EditJasaPageState extends State<EditJasaPage> {
     }
   }
 
+  InputDecoration _inputDeco(String label) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
+        filled: true,
+        fillColor: const Color(0xFF1A2236),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE8A020), width: 1.5),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      );
+
   @override
   Widget build(BuildContext context) {
-    const Color fieldBg = Color(0xFF14253A);
-    const Color accentOrange = Color(0xFFF37B1D);
+    const Color mainBg = Color(0xFF0A0E1A);
+    const Color cardBg = Color(0xFF1A2236);
+    const Color accentColor = Color(0xFFE8A020);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF041023),
+      backgroundColor: mainBg,
       appBar: AppBar(
-        // TULISAN PINDAH KE SINI AGAR TETAP DI ATAS SAAT DI-SCROLL
-        title: const Text("Edit Jasa", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF041023), 
-        iconTheme: const IconThemeData(color: Colors.white),
-        elevation: 0, // Opsional: menghilangkan bayangan garis bawah appbar agar menyatu
+        backgroundColor: mainBg,
+        elevation: 0,
+        leading: GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: Container(
+            margin: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+          ),
+        ),
+        title: const Text("Edit Jasa", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Info banner
               Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: accentOrange.withOpacity(0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: accentOrange.withOpacity(0.4))),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accentColor.withOpacity(0.4)),
+                ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, color: accentOrange, size: 18),
+                    const Icon(Icons.info_outline, color: accentColor, size: 18),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('Perubahan akan diterapkan ke SEMUA cabang (${widget.semuaIdCabang.length} cabang).', style: const TextStyle(color: accentOrange, fontSize: 12))),
+                    Expanded(
+                      child: Text(
+                        'Perubahan akan diterapkan ke SEMUA cabang (${widget.semuaIdCabang.length} cabang).',
+                        style: const TextStyle(color: accentColor, fontSize: 12),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
 
-              _buildLabel("Nama Layanan"),
-              _buildTextField(_namaController, "Masukkan nama..."),
+              const Text('Gambar Jasa', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 10),
 
-              _buildLabel("Deskripsi"),
-              _buildTextField(_deskripsiController, "Masukkan deskripsi...", maxLines: 3),
+              // Single Image Picker / Preview
+              Center(
+                child: GestureDetector(
+                  onTap: _pickImage,
+                  child: Container(
+                    height: 160,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: _newImageBytes != null 
+                            ? Image.memory(_newImageBytes!, width: double.infinity, height: 160, fit: BoxFit.cover)
+                            : (_existingImageUrl != null && _existingImageUrl!.isNotEmpty)
+                              ? Image.network(_existingImageUrl!, width: double.infinity, height: 160, fit: BoxFit.cover, 
+                                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.white24, size: 40)))
+                              : const Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.add_photo_alternate, color: Colors.white38, size: 40),
+                                      SizedBox(height: 4),
+                                      Text('Ketuk untuk ganti foto', style: TextStyle(color: Colors.white38, fontSize: 11)),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                        if (_newImageBytes != null)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: GestureDetector(
+                              onTap: _hapusGambarBaru,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                child: const Icon(Icons.close, color: Colors.white, size: 16),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
 
-              _buildLabel("Estimasi Harga"),
-              _buildTextField(_hargaController, "Masukkan nominal harga...", keyboardType: TextInputType.number),
+              const Text('Nama Layanan *', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _namaController,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Nama Layanan'),
+                validator: (v) => v!.isEmpty ? 'Nama layanan wajib diisi' : null,
+              ),
+              const SizedBox(height: 16),
 
-              _buildLabel("Garansi"),
-              _buildTextField(_garansiController, "Contoh: 30 Hari"),
+              const Text('Deskripsi *', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _deskripsiController,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Deskripsi'),
+                maxLines: 4,
+                validator: (v) => v!.isEmpty ? 'Deskripsi wajib diisi' : null,
+              ),
+              const SizedBox(height: 16),
 
-              _buildLabel("Status Jasa"),
+              const Text('Estimasi Harga *', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _hargaController,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Estimasi Harga'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                validator: (v) => v!.isEmpty ? 'Harga wajib diisi' : null,
+              ),
+              const SizedBox(height: 16),
+
+              const Text('Garansi *', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _garansiController,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Garansi (contoh: 30 Hari)'),
+                validator: (v) => v!.isEmpty ? 'Garansi wajib diisi' : null,
+              ),
+              const SizedBox(height: 16),
+
+              const Text('Status Jasa *', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
               Container(
-                margin: const EdgeInsets.only(bottom: 20),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(color: fieldBg, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(12)),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: _selectedStatus, dropdownColor: fieldBg, isExpanded: true,
+                    value: _selectedStatus,
+                    dropdownColor: cardBg,
+                    isExpanded: true,
                     items: const [
                       DropdownMenuItem(value: 'aktif', child: Text('Aktif', style: TextStyle(color: Colors.white))),
                       DropdownMenuItem(value: 'nonaktif', child: Text('Nonaktif', style: TextStyle(color: Colors.white))),
@@ -145,29 +289,20 @@ class _EditJasaPageState extends State<EditJasaPage> {
                   ),
                 ),
               ),
-
-              _buildLabel("Ganti Gambar (Opsional)"),
-              InkWell(
-                onTap: _pickImage,
-                child: Container(
-                  height: 150, width: double.infinity,
-                  decoration: BoxDecoration(color: fieldBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white10)),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: _newImageBytes != null ? Image.memory(_newImageBytes!, fit: BoxFit.cover)
-                        : (_existingImageUrl != null && _existingImageUrl!.isNotEmpty) ? Image.network(_existingImageUrl!, fit: BoxFit.cover)
-                        : const Center(child: Icon(Icons.add_photo_alternate, color: Colors.white24, size: 40)),
-                  ),
-                ),
-              ),
               const SizedBox(height: 40),
 
               SizedBox(
-                width: double.infinity, height: 55,
+                width: double.infinity,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accentColor,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                   onPressed: _isSaving ? null : _handleUpdate,
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E6AFB), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                  child: _isSaving ? const CircularProgressIndicator(color: Colors.white) : const Text("Simpan ke Semua Cabang", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  child: _isSaving 
+                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    : const Text("Simpan ke Semua Cabang", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),
               const SizedBox(height: 30),
@@ -175,15 +310,6 @@ class _EditJasaPageState extends State<EditJasaPage> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildLabel(String text) => Padding(padding: const EdgeInsets.only(bottom: 8, left: 4), child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500)));
-  Widget _buildTextField(TextEditingController controller, String hint, {int maxLines = 1, TextInputType? keyboardType}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      decoration: BoxDecoration(color: const Color(0xFF14253A), borderRadius: BorderRadius.circular(12)),
-      child: TextField(controller: controller, maxLines: maxLines, keyboardType: keyboardType, style: const TextStyle(color: Colors.white, fontSize: 14), decoration: InputDecoration(hintText: hint, hintStyle: const TextStyle(color: Colors.white24, fontSize: 13), border: InputBorder.none, contentPadding: const EdgeInsets.all(16))),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:teknisiku/pages/nonuser/edit_jasa_page.dart';
 import 'package:teknisiku/service/jasa_service.dart';
 import 'tambah_jasa_page.dart';
 import 'jasa_page_detail.dart';
@@ -15,22 +16,23 @@ class _JasaPageState extends State<JasaPage> {
   final JasaService _jasaService = JasaService();
   final TextEditingController _searchController = TextEditingController();
   
-  List<dynamic> _allCabang = [];
-  List<dynamic> _allKatalogJasa = [];
-  List<dynamic> _filteredKatalogJasa = [];
+  List<Map<String, dynamic>> _cabangList = [];
+  List<dynamic> _jasaList = [];
+  List<dynamic> _filteredJasaList = [];
   
-  bool _isLoading = true;
+  bool _loadingCabang = true;
+  bool _loadingJasa = false;
 
   // Getter SEMUA ID CABANG
-  List<String> get _semuaIdCabang => _allCabang
-      .map((c) => (c['id_cabang'] ?? c['id']).toString())
+  List<String> get _semuaIdCabang => _cabangList
+      .map((c) => (c['id_cabang'] ?? c['id']).toString().replaceAll('"', '').trim())
       .where((id) => id.isNotEmpty)
       .toList();
 
   @override
   void initState() {
     super.initState();
-    _fetchData();
+    _loadInitialCabang();
   }
 
   @override
@@ -39,185 +41,361 @@ class _JasaPageState extends State<JasaPage> {
     super.dispose();
   }
 
-  Future<void> _fetchData() async {
-    setState(() => _isLoading = true);
-    final results = await Future.wait([
-      _jasaService.getCabangOwner(),
-      _jasaService.getKatalogJasa(),
-    ]);
-    
-    if (!mounted) return;
-    setState(() {
-      _allCabang = results[0];
-      final List<dynamic> fetchedJasa = results[1];
+  Future<void> _loadInitialCabang() async {
+    try {
+      final data = await _jasaService.getCabangOwner();
+      if (!mounted) return;
       
-      _allKatalogJasa = fetchedJasa.where((jasa) {
-        final String idCabangJasa = (jasa['id_cabang'] ?? jasa['cabang_id'] ?? "").toString();
-        return _allCabang.any((c) => (c['id_cabang'] ?? c['id'] ?? '').toString() == idCabangJasa);
-      }).toList();
-
-      _filterData();
-      _isLoading = false;
-    });
-  }
-
-  void _filterData() {
-    final query = _searchController.text.toLowerCase();
-    setState(() {
-      _filteredKatalogJasa = _allKatalogJasa.where((item) {
-        final String namaLayanan = (item['nama_layanan'] ?? "").toString().toLowerCase();
-        return namaLayanan.contains(query);
-      }).toList();
-
-      // Mencegah duplikasi nama jasa karena view gabungan
-      final seenNames = <String>{};
-      _filteredKatalogJasa.retainWhere((item) {
-        final name = item['nama_layanan']?.toString().toLowerCase() ?? '';
-        return seenNames.add(name); 
+      setState(() {
+        _cabangList = data;
+        _loadingCabang = false;
       });
+      _loadJasa();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingCabang = false);
+    }
+  }
+
+  Future<void> _loadJasa() async {
+    if (!mounted) return;
+    setState(() => _loadingJasa = true);
+
+    try {
+      final data = await _jasaService.getKatalogJasa();
+      if (!mounted) return;
+      
+      final List<String> listCabangOwner = _semuaIdCabang;
+
+      setState(() {
+        // Filter jasa yang termasuk dalam cabang owner
+        final allMyJasa = data.where((jasa) {
+          final String idCabangJasa = (jasa['id_cabang'] ?? jasa['cabang_id'] ?? "").toString().replaceAll('"', '').trim();
+          return listCabangOwner.contains(idCabangJasa);
+        }).toList();
+
+        // Hindari duplikasi nama untuk tampilan gabungan
+        final seenNames = <String>{};
+        _jasaList = allMyJasa.where((item) {
+          final name = (item['nama_layanan'] ?? "").toString().toLowerCase().trim();
+          return seenNames.add(name);
+        }).toList();
+        
+        _filteredJasaList = List.from(_jasaList);
+        _loadingJasa = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingJasa = false);
+    }
+  }
+
+  void _filterJasa(String query) {
+    setState(() {
+      _filteredJasaList = query.isEmpty
+          ? _jasaList
+          : _jasaList.where((j) {
+              final nama = (j['nama_layanan'] ?? '').toString().toLowerCase();
+              final desc = (j['deskripsi'] ?? '').toString().toLowerCase();
+              return nama.contains(query.toLowerCase()) || desc.contains(query.toLowerCase());
+            }).toList();
     });
   }
 
-  String formatRupiah(dynamic number) {
-    if (number == null) return "Rp 0";
-    final formatter = NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0);
-    return formatter.format(number is int ? number : double.parse(number.toString()).toInt());
+  String _formatHarga(dynamic number) {
+    double value = 0;
+    if (number is int) value = number.toDouble();
+    else if (number is double) value = number;
+    else if (number is String) value = double.tryParse(number) ?? 0;
+
+    return NumberFormat.currency(
+      locale: 'id_ID',
+      symbol: 'Rp ',
+      decimalDigits: 0,
+    ).format(value);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    const Color primaryBg = Color(0xFF041023); 
-    const Color cardBg = Color(0xFF14253A); 
-    const Color buttonBlue = Color(0xFF1E6AFB); 
-    const Color secondaryBg = Color(0xFF0A192F);
-
-    return Scaffold(
-      backgroundColor: primaryBg,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final result = await Navigator.push(context, MaterialPageRoute(builder: (context) => TambahJasaPage(semuaIdCabang: _semuaIdCabang)));
-          if (result == true) _fetchData();
-        },
-        backgroundColor: buttonBlue,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text("Tambah Jasa", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _fetchData,
-          color: Colors.orange,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text("Layanan Jasa", style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 16),
-
-                Container(
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: secondaryBg, 
-                    borderRadius: BorderRadius.circular(12), 
-                    border: Border.all(color: Colors.white.withOpacity(0.05)),
-                  ),
-                  child: TextField(
-                    controller: _searchController, 
-                    onChanged: (val) => _filterData(),
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: "Cari nama jasa...", 
-                      hintStyle: const TextStyle(color: Colors.white24, fontSize: 13), 
-                      prefixIcon: const Icon(Icons.search, color: Colors.white24, size: 20), 
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                if (_isLoading)
-                  const Center(child: Padding(padding: EdgeInsets.only(top: 50), child: CircularProgressIndicator(color: buttonBlue)))
-                else if (_filteredKatalogJasa.isEmpty)
-                  const Center(child: Padding(padding: EdgeInsets.only(top: 50), child: Text("Tidak ada jasa ditemukan", style: TextStyle(color: Colors.white54))))
-                else
-                  ListView.builder(
-                    shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _filteredKatalogJasa.length,
-                    itemBuilder: (context, index) {
-                      final item = _filteredKatalogJasa[index] as Map<String, dynamic>;
-                      return _buildKatalogCard(item, cardBg, buttonBlue);
-                    },
-                  ),
-              ],
-            ),
-          ),
+  Future<void> _goToEditPage({dynamic item}) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditJasaPage(
+          jasaData: item,
+          semuaIdCabang: _semuaIdCabang,
         ),
+      ),
+    );
+    if (result == true && mounted) {
+      _loadJasa();
+    }
+  }
+
+  void _goToDetailPage(dynamic item) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JasaPageDetail(
+          jasaData: item,
+          semuaIdCabang: _semuaIdCabang,
+        ),
+      ),
+    );
+    if (result == true && mounted) {
+      _loadJasa();
+    }
+  }
+
+  void _confirmHapus(dynamic item) {
+    final String namaLayanan = item['nama_layanan'] ?? 'Tanpa Nama';
+    final String idJasa = (item['id_katalog_jasa'] ?? item['id_jasa'] ?? item['id'] ?? '').toString();
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1A2236),
+        title: const Text('Hapus Jasa', style: TextStyle(color: Colors.white)),
+        content: Text(
+          'Hapus "$namaLayanan" dari SEMUA cabang?',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              setState(() => _loadingJasa = true);
+
+              final ok = await _jasaService.deleteKatalogJasaSemuaCabang(
+                idKatalogJasaUtama: idJasa,
+                idCabangList: _semuaIdCabang,
+                namaLayanan: namaLayanan,
+              );
+
+              if (!mounted) return;
+
+              if (ok) {
+                await _loadJasa();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Jasa berhasil dihapus dari semua cabang'), backgroundColor: Colors.green),
+                );
+              } else {
+                setState(() => _loadingJasa = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Gagal menghapus jasa'), backgroundColor: Colors.redAccent),
+                );
+              }
+            },
+            child: const Text('Hapus Semua', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildKatalogCard(Map<String, dynamic> item, Color cardBg, Color buttonBlue) {
-    final String namaLayanan = item['nama_layanan'] ?? 'Tanpa Nama';
-    final String deskripsi = item['deskripsi'] ?? 'Tidak ada deskripsi';
-    final String hargaStr = formatRupiah(item['estimasi_harga']);
-    final String? gambarUrl = item['gambar'];
-    final bool isAktif = (item['status_jasa'] ?? '').toString().toLowerCase() == 'aktif';
+  @override
+  Widget build(BuildContext context) {
+    const Color mainBg = Color(0xFF0A0E1A);
+    const Color cardBg = Color(0xFF1A2236);
+    const Color accentColor = Color(0xFFE8A020);
 
-    return InkWell(
-      onTap: () async {
-        final result = await Navigator.push(context, MaterialPageRoute(builder: (context) => JasaPageDetail(jasaData: item, semuaIdCabang: _semuaIdCabang)));
-        if (result == true) _fetchData();
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16)),
+    return Scaffold(
+      backgroundColor: mainBg,
+      appBar: AppBar(
+        backgroundColor: mainBg,
+        elevation: 0,
+        title: const Text('Layanan Jasa', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: accentColor,
+        onPressed: () async {
+          final result = await Navigator.push(context, MaterialPageRoute(builder: (context) => TambahJasaPage(semuaIdCabang: _semuaIdCabang)));
+          if (result == true) _loadJasa();
+        },
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: const Text('Tambah Jasa', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 45, height: 45,
-                      decoration: BoxDecoration(
-                        color: Colors.grey[300], shape: BoxShape.circle,
-                        image: (gambarUrl != null && gambarUrl.isNotEmpty) ? DecorationImage(image: NetworkImage(gambarUrl), fit: BoxFit.cover) : null,
-                      ),
-                      child: (gambarUrl == null || gambarUrl.isEmpty) ? const Icon(Icons.build_rounded, color: Colors.grey) : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: MediaQuery.of(context).size.width * 0.45,
-                          child: Text(namaLayanan, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(isAktif ? "Aktif" : "Nonaktif", style: TextStyle(color: isAktif ? Colors.greenAccent : Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
+            const SizedBox(height: 8),
+
+            // Search bar
+            TextField(
+              controller: _searchController,
+              onChanged: _filterJasa,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Cari katalog jasa...',
+                hintStyle: const TextStyle(color: Colors.white38),
+                prefixIcon: const Icon(Icons.search, color: accentColor),
+                filled: true,
+                fillColor: cardBg,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              ),
             ),
             const SizedBox(height: 16),
-            Text(deskripsi, style: const TextStyle(color: Colors.white54, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity, height: 40,
-              decoration: BoxDecoration(color: buttonBlue, borderRadius: BorderRadius.circular(8)),
-              child: Center(child: Text(hargaStr, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+
+            // Konten
+            const Text('Katalog Layanan Jasa', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _loadingJasa
+                  ? const Center(child: CircularProgressIndicator(color: accentColor))
+                  : RefreshIndicator(
+                      onRefresh: () => _loadJasa(),
+                      color: accentColor,
+                      child: _filteredJasaList.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                                const Center(child: Text('Jasa tidak ditemukan', style: TextStyle(color: Colors.white38))),
+                              ],
+                            )
+                          : ListView.separated(
+                              itemCount: _filteredJasaList.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 12),
+                              itemBuilder: (_, i) => _JasaCard(
+                                item: _filteredJasaList[i],
+                                hargaFormatted: _formatHarga(_filteredJasaList[i]['estimasi_harga']),
+                                onTap: () => _goToDetailPage(_filteredJasaList[i]),
+                                onEdit: () => _goToEditPage(item: _filteredJasaList[i]),
+                                onHapus: () => _confirmHapus(_filteredJasaList[i]),
+                              ),
+                            ),
+                    ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+class _JasaCard extends StatelessWidget {
+  final dynamic item;
+  final String hargaFormatted;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onHapus;
+
+  const _JasaCard({
+    required this.item,
+    required this.hargaFormatted,
+    required this.onTap,
+    required this.onEdit,
+    required this.onHapus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isAktif = (item['status_jasa'] ?? '').toString().toLowerCase() == 'aktif';
+    final String? gambarUrl = item['gambar'];
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(color: const Color(0xFF1A2236), borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: (gambarUrl != null && gambarUrl.isNotEmpty)
+                  ? Image.network(gambarUrl, width: 80, height: 80, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _imgPlaceholder())
+                  : _imgPlaceholder(),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item['nama_layanan'] ?? 'Tanpa Nama',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isAktif ? Colors.green.withOpacity(0.15) : Colors.grey.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: isAktif ? Colors.green : Colors.grey, width: 1),
+                              ),
+                              child: Text(
+                                isAktif ? 'Aktif' : 'Nonaktif',
+                                style: TextStyle(color: isAktif ? Colors.greenAccent : Colors.white70, fontSize: 10, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(
+                        height: 24, width: 24,
+                        child: PopupMenuButton<String>(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_vert, color: Colors.white70, size: 20),
+                          color: const Color(0xFF1A2236),
+                          elevation: 4,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          onSelected: (value) {
+                            if (value == 'edit') onEdit();
+                            if (value == 'hapus') onHapus();
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Row(children: [Icon(Icons.edit, color: Color(0xFFE8A020), size: 18), SizedBox(width: 8), Text('Edit', style: TextStyle(color: Colors.white))]),
+                            ),
+                            const PopupMenuItem(
+                              value: 'hapus',
+                              child: Row(children: [Icon(Icons.delete, color: Colors.redAccent, size: 18), SizedBox(width: 8), Text('Hapus', style: TextStyle(color: Colors.white))]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(item['deskripsi'] ?? 'Tidak ada deskripsi', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(hargaFormatted, style: const TextStyle(color: Color(0xFFE8A020), fontSize: 15, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('Garansi: ${item['garansi'] ?? 'Tidak ada'}', style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _imgPlaceholder() => Container(
+        width: 80, height: 80,
+        color: const Color(0xFF0A0E1A),
+        child: const Icon(Icons.build_rounded, color: Colors.white24, size: 28),
+      );
 }
