@@ -4,9 +4,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/jasa_service.dart';
 
 class TambahJasaPage extends StatefulWidget {
-  final List<dynamic> cabangList; // Menerima daftar cabang dari JasaPage
+  final List<String> semuaIdCabang; 
 
-  const TambahJasaPage({super.key, required this.cabangList});
+  const TambahJasaPage({super.key, required this.semuaIdCabang});
 
   @override
   State<TambahJasaPage> createState() => _TambahJasaPageState();
@@ -21,12 +21,11 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
   final TextEditingController _hargaController = TextEditingController();
   final TextEditingController _garansiController = TextEditingController();
 
-  String? _selectedCabangId;
+  String _selectedStatus = 'aktif';
   Uint8List? _imageBytes;
   String? _imageName;
   bool _isSaving = false;
 
-  // Fungsi untuk mengambil gambar dari galeri
   Future<void> _pickImage() async {
     final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
     if (pickedFile != null) {
@@ -38,29 +37,20 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
     }
   }
 
-  // Fungsi saat tombol "Simpan" ditekan
   Future<void> _handleSimpan() async {
-    // Validasi form kosong
-    if (_namaController.text.isEmpty ||
-        _hargaController.text.isEmpty ||
-        _deskripsiController.text.isEmpty ||
-        _selectedCabangId == null ||
-        _imageBytes == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Mohon lengkapi semua data dan gambar!"), backgroundColor: Colors.orange),
-      );
+    if (_namaController.text.isEmpty || _hargaController.text.isEmpty || _deskripsiController.text.isEmpty || _imageBytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Mohon lengkapi data dan gambar!"), backgroundColor: Colors.orange));
       return;
     }
 
     setState(() => _isSaving = true);
 
-    // Kirim data ke Service
-    final success = await _jasaService.createKatalogJasa(
-      idCabang: _selectedCabangId!,
+    final success = await _jasaService.createKatalogJasaSemuaCabang(
+      idCabangList: widget.semuaIdCabang,
       namaLayanan: _namaController.text.trim(),
       estimasiHarga: _hargaController.text.trim(),
       deskripsi: _deskripsiController.text.trim(),
-      statusJasa: "aktif", // Default jasa baru langsung aktif
+      statusJasa: _selectedStatus, 
       garansi: _garansiController.text.isEmpty ? "Tidak ada" : _garansiController.text.trim(),
       gambarBytes: _imageBytes!,
       gambarName: _imageName!,
@@ -68,153 +58,101 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
 
     if (mounted) {
       setState(() => _isSaving = false);
-      if (success != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Jasa berhasil ditambahkan!"), backgroundColor: Colors.green),
-        );
-        // Kembali ke halaman sebelumnya dengan membawa nilai "true" agar list di-refresh
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Jasa ditambahkan ke semua cabang!"), backgroundColor: Colors.green));
         Navigator.pop(context, true); 
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Gagal menambahkan jasa. Coba lagi."), backgroundColor: Colors.redAccent),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal menambahkan. Coba lagi."), backgroundColor: Colors.redAccent));
       }
     }
-  }
-
-  @override
-  void dispose() {
-    _namaController.dispose();
-    _deskripsiController.dispose();
-    _hargaController.dispose();
-    _garansiController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     const Color primaryBg = Color(0xFF041023);
     const Color fieldBg = Color(0xFF14253A);
-    const Color accentBlue = Color(0xFF1E6AFB);
+    const Color accentOrange = Color(0xFFF37B1D);
 
     return Scaffold(
       backgroundColor: primaryBg,
+      appBar: AppBar(backgroundColor: primaryBg, iconTheme: const IconThemeData(color: Colors.white)),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. HEADER (TOMBOL BACK & JUDUL)
-              Row(
-                children: [
-                  InkWell(
-                    onTap: () => Navigator.pop(context),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  const Text(
-                    "Tambah Jasa", 
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 32),
+              const Text("Tambah Jasa Baru", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 24),
 
-              // 2. PILIH CABANG
-              _buildLabel("Pilih Cabang Jasa"),
+              // INFO BANNER SEMUA CABANG
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: accentOrange.withOpacity(0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: accentOrange.withOpacity(0.4))),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: accentOrange, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('Jasa ini akan ditambahkan ke SEMUA cabang Anda (${widget.semuaIdCabang.length} cabang).', style: const TextStyle(color: accentOrange, fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              _buildLabel("Nama Layanan"),
+              _buildTextField(_namaController, "Masukkan nama..."),
+
+              _buildLabel("Deskripsi"),
+              _buildTextField(_deskripsiController, "Masukkan deskripsi...", maxLines: 3),
+
+              _buildLabel("Estimasi Harga"),
+              _buildTextField(_hargaController, "Masukkan nominal harga...", keyboardType: TextInputType.number),
+
+              _buildLabel("Garansi"),
+              _buildTextField(_garansiController, "Contoh: 30 Hari"),
+
+              _buildLabel("Status Jasa"),
               Container(
                 margin: const EdgeInsets.only(bottom: 20),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(color: fieldBg, borderRadius: BorderRadius.circular(12)),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: _selectedCabangId,
+                    value: _selectedStatus,
                     dropdownColor: fieldBg,
                     isExpanded: true,
-                    hint: const Text("Pilih cabang lokasi jasa...", style: TextStyle(color: Colors.white24, fontSize: 13)),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
-                    items: widget.cabangList.map((branch) {
-                      return DropdownMenuItem(
-                        value: branch['id_cabang'].toString(),
-                        child: Text(branch['nama_cabang'] ?? "Cabang", style: const TextStyle(color: Colors.white, fontSize: 14)),
-                      );
-                    }).toList(),
-                    onChanged: (val) => setState(() => _selectedCabangId = val),
+                    items: const [
+                      DropdownMenuItem(value: 'aktif', child: Text('Aktif', style: TextStyle(color: Colors.white))),
+                      DropdownMenuItem(value: 'nonaktif', child: Text('Nonaktif', style: TextStyle(color: Colors.white))),
+                    ],
+                    onChanged: (val) => setState(() => _selectedStatus = val!),
                   ),
                 ),
               ),
 
-              // 3. INPUT NAMA JASA
-              _buildLabel("Nama Jasa Servis / Layanan"),
-              _buildTextField(_namaController, "Masukkan nama layanan atau jasa servis"),
-
-              // 4. INPUT DESKRIPSI
-              _buildLabel("Deskripsi Jasa Servis / Layanan"),
-              _buildTextField(_deskripsiController, "Masukkan deskripsi layanan...", maxLines: 3),
-
-              // 5. INPUT HARGA
-              _buildLabel("Harga Jasa Servis / Layanan"),
-              _buildTextField(_hargaController, "Masukkan nominal harga...", keyboardType: TextInputType.number),
-
-              // 6. INPUT GARANSI
-              _buildLabel("Garansi Layanan"),
-              _buildTextField(_garansiController, "Contoh: 30 Hari (Boleh dikosongkan)"),
-
-              // 7. UPLOAD GAMBAR
-              _buildLabel("Gambar Jasa / Ilustrasi"),
+              _buildLabel("Gambar Jasa"),
               InkWell(
                 onTap: _pickImage,
-                borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  width: double.infinity,
-                  height: 160,
-                  decoration: BoxDecoration(
-                    color: fieldBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white10),
-                  ),
+                  height: 160, width: double.infinity,
+                  decoration: BoxDecoration(color: fieldBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white10)),
                   child: _imageBytes == null
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_photo_alternate_rounded, color: Colors.white24, size: 40),
-                            SizedBox(height: 8),
-                            Text("Ketuk untuk upload gambar", style: TextStyle(color: Colors.white24, fontSize: 13)),
-                          ],
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.memory(_imageBytes!, fit: BoxFit.cover),
-                        ),
+                      ? const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.add_photo_alternate, color: Colors.white24, size: 40), Text("Ketuk untuk upload", style: TextStyle(color: Colors.white24, fontSize: 13))])
+                      : ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(_imageBytes!, fit: BoxFit.cover)),
                 ),
               ),
               const SizedBox(height: 40),
 
-              // 8. TOMBOL SIMPAN
               SizedBox(
-                width: double.infinity,
-                height: 55,
+                width: double.infinity, height: 55,
                 child: ElevatedButton(
                   onPressed: _isSaving ? null : _handleSimpan,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accentBlue,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E6AFB), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                   child: _isSaving
-                      ? const SizedBox(
-                          width: 24, height: 24, 
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
-                        )
-                      : const Text("Simpan", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text("Simpan ke Semua Cabang", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),
               const SizedBox(height: 30),
@@ -225,37 +163,12 @@ class _TambahJasaPageState extends State<TambahJasaPage> {
     );
   }
 
-  // Widget bantuan untuk Label
-  Widget _buildLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4),
-      child: Text(
-        text, 
-        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
-      ),
-    );
-  }
-
-  // Widget bantuan untuk TextField
+  Widget _buildLabel(String text) => Padding(padding: const EdgeInsets.only(bottom: 8, left: 4), child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500)));
   Widget _buildTextField(TextEditingController controller, String hint, {int maxLines = 1, TextInputType? keyboardType}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF14253A), 
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: TextField(
-        controller: controller,
-        maxLines: maxLines,
-        keyboardType: keyboardType,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.all(16),
-        ),
-      ),
+      decoration: BoxDecoration(color: const Color(0xFF14253A), borderRadius: BorderRadius.circular(12)),
+      child: TextField(controller: controller, maxLines: maxLines, keyboardType: keyboardType, style: const TextStyle(color: Colors.white, fontSize: 14), decoration: InputDecoration(hintText: hint, hintStyle: const TextStyle(color: Colors.white24, fontSize: 13), border: InputBorder.none, contentPadding: const EdgeInsets.all(16))),
     );
   }
 }
