@@ -195,4 +195,85 @@ class AjuanService {
     }
     return false;
   }
+
+  Future<Map<String, dynamic>?> getOwnerToko(String idOwner) async {
+    final token = AuthService.accessToken;
+    if (token == null) return null;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      // First, get the branches of this owner to find the id_toko
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/cabang/owner/$idOwner"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        final List<dynamic> branches = decoded['data'] ?? [];
+        if (branches.isNotEmpty) {
+          final idToko = branches[0]['id_toko'];
+          
+          // Now get the shop details
+          final tokoResponse = await http.get(
+            Uri.parse("$gatewayUrl/toko"), 
+            headers: {'Authorization': 'Bearer $cleanToken'},
+          );
+
+          if (tokoResponse.statusCode == 200) {
+            final List<dynamic> allToko = json.decode(tokoResponse.body);
+            final toko = allToko.firstWhere((t) => t['id_toko'].toString() == idToko.toString(), orElse: () => null);
+            return toko;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR getOwnerToko: $e");
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> updateToko({
+    required String idToko,
+    required String nama_toko,
+    required String deskripsi,
+    Uint8List? logoBytes,
+    String? logoName,
+  }) async {
+    final token = AuthService.accessToken;
+    if (token == null) return null;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse("$gatewayUrl/toko/$idToko"),
+      );
+
+      request.headers['Authorization'] = 'Bearer $cleanToken';
+      request.fields['nama_toko'] = nama_toko;
+      request.fields['deskripsi'] = deskripsi;
+
+      if (logoBytes != null && logoName != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'logo_toko',
+            logoBytes,
+            filename: logoName,
+          ),
+        );
+      }
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        return decoded['data'];
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR updateToko: $e");
+    }
+    return null;
+  }
 }
