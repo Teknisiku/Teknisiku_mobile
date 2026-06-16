@@ -1,9 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class TokoLengkapService {
   static final TokoLengkapService _instance = TokoLengkapService._internal();
   factory TokoLengkapService() => _instance;
   TokoLengkapService._internal();
+
+  final _supabase = Supabase.instance.client;
+
+  Future<Map<String, dynamic>?> getTokoByUserId(String userId) async {
+    try {
+      // Toko tidak punya id_user langsung, kepemilikan ada di tabel 'cabang' (id_owner)
+      final branchData = await _supabase
+          .from('cabang')
+          .select('id_toko, toko(*)')
+          .eq('id_owner', userId)
+          .limit(1)
+          .maybeSingle();
+      
+      if (branchData != null && branchData['toko'] != null) {
+        return branchData['toko'] as Map<String, dynamic>;
+      }
+      return null;
+    } catch (e) {
+      debugPrint("Error getTokoByUserId: $e");
+      return null;
+    }
+  }
 
   // ─── DUMMY DATA BRAND LAPTOP ──────────────────────────────────────────────
   static final List<Map<String, dynamic>> _dummyBrands = [
