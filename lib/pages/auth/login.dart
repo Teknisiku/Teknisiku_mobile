@@ -3,6 +3,7 @@ import 'package:teknisiku/pages/auth/signup.dart';
 import 'package:teknisiku/pages/auth/costumize_profile.dart';
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/service/push_notification_service.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -224,16 +225,21 @@ class _LoginPageState extends State<LoginPage> {
     final nextRoute = await AuthService().signInWithGoogle();
 
     if (mounted) {
-      if (nextRoute == '/customize-profile') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const CustomizeProfilePage()),
-        );
-      } else if (nextRoute == '/dashboard') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const MainScreen()),
-        );
+      if (nextRoute == '/customize-profile' || nextRoute == '/dashboard') {
+        // Update FCM Token setelah login berhasil
+        PushNotificationService.updateToken();
+
+        if (nextRoute == '/customize-profile') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const CustomizeProfilePage()),
+          );
+        } else {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const MainScreen()),
+          );
+        }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -255,6 +261,9 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     if (success && mounted) {
+      // Update FCM Token setelah login berhasil
+      PushNotificationService.updateToken();
+
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const MainScreen()),

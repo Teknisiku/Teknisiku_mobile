@@ -35,7 +35,7 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
-  final List<String> _filterOptions = ['Terdekat', 'Populer', 'Terbaik', 'Termurah'];
+  final List<String> _filterOptions = ['Terdekat', 'Populer', 'Terbaik'];
 
   @override
   void initState() {
