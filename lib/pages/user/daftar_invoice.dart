@@ -88,7 +88,6 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
 
                 // Ambil nomor telepon teknisi dengan lebih kuat (antisipasi object atau list)
                 dynamic teknisiData = item['teknisi'];
-                debugPrint("DEBUG: Raw teknisiData for invoice $invoiceId: $teknisiData");
                 String? noTelp;
                 if (teknisiData != null) {
                   dynamic penggunaData = teknisiData['pengguna'];
@@ -98,11 +97,8 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                     noTelp = penggunaData['no_telp'];
                   }
                   
-                  debugPrint("DEBUG: noTelp from pengguna: $noTelp");
-                  
                   // Jika masih kosong, coba no_telp_cabang sebagai cadangan
                   noTelp ??= teknisiData['cabang']?['no_telp_cabang'];
-                  debugPrint("DEBUG: Final noTelp after cabang fallback: $noTelp");
                 }
 
                 return Padding(
@@ -222,6 +218,8 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                     Text(
                       invoiceCode,
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                     const SizedBox(height: 2),
                     Row(
@@ -233,6 +231,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                             storeLocation,
                             style: const TextStyle(color: Colors.grey, fontSize: 11),
                             overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
                         ),
                       ],
@@ -241,15 +240,21 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                     Text(
                       deviceName,
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                     const SizedBox(height: 2),
                     Row(
                       children: [
                         const Icon(Icons.laptop, color: Colors.grey, size: 12),
                         const SizedBox(width: 4),
-                        Text(
-                          storeName,
-                          style: const TextStyle(color: Colors.grey, fontSize: 11),
+                        Expanded(
+                          child: Text(
+                            storeName,
+                            style: const TextStyle(color: Colors.grey, fontSize: 11),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
                         ),
                       ],
                     ),

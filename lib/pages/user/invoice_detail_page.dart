@@ -557,7 +557,6 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                         onTap: () async {
                           // Ambil data teknisi
                           dynamic teknisiData = data['teknisi'];
-                          debugPrint("DEBUG: Raw teknisiData: $teknisiData");
                           String? phone;
                           
                           if (teknisiData != null) {
@@ -568,11 +567,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                               phone = penggunaData['no_telp']?.toString();
                             }
                             
-                            debugPrint("DEBUG: phone from pengguna: $phone");
-                            
                             // Cadangan jika no_telp kosong
                             phone ??= teknisiData['cabang']?['no_telp_cabang']?.toString();
-                            debugPrint("DEBUG: Final phone after cabang fallback: $phone");
                           }
 
                           if (phone == null || phone.isEmpty) {
@@ -590,7 +586,6 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                           }
                           
                           final url = "https://wa.me/$formattedPhone";
-                          debugPrint("DEBUG: WhatsApp URL: $url");
                           final uri = Uri.parse(url);
                           
                           try {
@@ -711,6 +706,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            _buildDeviceStatusBadge(data['perangkat']?['status'] ?? 'normal'),
+                            const SizedBox(height: 8),
                             Text(
                               data['perangkat']?['nama'] ?? '-',
                               style: const TextStyle(
@@ -1202,5 +1199,56 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       count++;
     }
     return result.toString().split('').reversed.join();
+  }
+
+  Widget _buildDeviceStatusBadge(String status) {
+    Color backgroundColor;
+    Color textColor;
+    String label;
+
+    switch (status.toLowerCase()) {
+      case "normal":
+        backgroundColor = Colors.green.withOpacity(0.15);
+        textColor = Colors.green;
+        label = "Normal";
+        break;
+      case "menunggu":
+      case "dalam antrian":
+      case "dikerjakan":
+        backgroundColor = const Color(0xFFFF8C00).withOpacity(0.15);
+        textColor = const Color(0xFFFF8C00);
+        label = "Sedang Diperbaiki";
+        break;
+      case "selesai":
+        backgroundColor = const Color(0xFF1E6AFB).withOpacity(0.15);
+        textColor = const Color(0xFF1E6AFB);
+        label = "Selesai Servis";
+        break;
+      case "dibatalkan":
+        backgroundColor = Colors.red.withOpacity(0.15);
+        textColor = Colors.red;
+        label = "Dibatalkan";
+        break;
+      default:
+        backgroundColor = Colors.grey.withOpacity(0.15);
+        textColor = Colors.grey;
+        label = status.toUpperCase();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
   }
 }
