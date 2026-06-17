@@ -758,6 +758,7 @@ class _BranchMapPageState extends State<BranchMapPage> {
             top: 16,
             right: 16,
             child: FloatingActionButton.extended(
+              heroTag: "btn_rute",
               backgroundColor: const Color(0xFFFF8C00),
               onPressed: _isLoadingRoute ? null : _fetchRoute,
               label: _isLoadingRoute 
@@ -772,6 +773,7 @@ class _BranchMapPageState extends State<BranchMapPage> {
             bottom: 110,
             right: 16,
             child: FloatingActionButton(
+              heroTag: "btn_myloc",
               backgroundColor: const Color(0xFF1E6AFB),
               onPressed: _isLoadingLocation ? null : _goToMyLocation,
               child: _isLoadingLocation 

@@ -168,21 +168,36 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
     final String brand = device['merk'] ?? '-';
     final String model = device['model'] ?? '-';
     final String? image = device['foto_perangkat'];
+    final String status = (device['status'] ?? 'normal').toString().toLowerCase();
+    
+    // Perangkat hanya bisa dipilih jika statusnya "normal" atau "selesai"
+    final bool isSelectable = status == 'normal' || status == 'selesai';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        onTap: () {
-          widget.onDeviceSelected(device);
-          Navigator.pop(context, device);
-        },
+        onTap: isSelectable 
+          ? () {
+              widget.onDeviceSelected(device);
+              Navigator.pop(context, device);
+            }
+          : () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text("Perangkat ini sedang $status dan tidak dapat dipilih."),
+                  backgroundColor: Colors.redAccent,
+                ),
+              );
+            },
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.03),
+            color: isSelectable ? Colors.white.withOpacity(0.03) : Colors.black38,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white10),
+            border: Border.all(
+              color: isSelectable ? Colors.white10 : Colors.redAccent.withOpacity(0.2)
+            ),
           ),
           child: Row(
             children: [
@@ -207,23 +222,74 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
                   children: [
                     Text(
                       name,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: isSelectable ? Colors.white : Colors.white38,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      "$brand - $model",
-                      style: const TextStyle(color: Colors.white54, fontSize: 12),
-                    ),
+                    const SizedBox(height: 4),
+                    _buildStatusBadge(status),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Colors.white24),
+              if (isSelectable)
+                const Icon(Icons.chevron_right, color: Colors.white24)
+              else
+                const Icon(Icons.lock_outline, color: Colors.redAccent, size: 18),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(String status) {
+    Color backgroundColor;
+    Color textColor;
+    String label;
+
+    switch (status) {
+      case "normal":
+        backgroundColor = Colors.green.withOpacity(0.15);
+        textColor = Colors.green;
+        label = "Normal";
+        break;
+      case "menunggu":
+      case "dalam antrian":
+      case "dikerjakan":
+        backgroundColor = const Color(0xFFFF8C00).withOpacity(0.15);
+        textColor = const Color(0xFFFF8C00);
+        label = "Sedang Diperbaiki";
+        break;
+      case "selesai":
+        backgroundColor = const Color(0xFF1E6AFB).withOpacity(0.15);
+        textColor = const Color(0xFF1E6AFB);
+        label = "Selesai Servis";
+        break;
+      case "dibatalkan":
+        backgroundColor = Colors.red.withOpacity(0.15);
+        textColor = Colors.red;
+        label = "Dibatalkan";
+        break;
+      default:
+        backgroundColor = Colors.grey.withOpacity(0.15);
+        textColor = Colors.grey;
+        label = status.toUpperCase();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 9,
+          fontWeight: FontWeight.bold,
         ),
       ),
     );
