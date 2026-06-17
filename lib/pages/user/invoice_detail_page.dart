@@ -553,8 +553,66 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                         data['teknisi']?['cabang']?['nama_cabang'] ?? '-',
                         style: const TextStyle(color: Colors.grey),
                       ),
-                      trailing:
-                          const Icon(Icons.chat_bubble, color: Colors.white),
+                      trailing: GestureDetector(
+                        onTap: () async {
+                          // Ambil data teknisi
+                          dynamic teknisiData = data['teknisi'];
+                          debugPrint("DEBUG: Raw teknisiData: $teknisiData");
+                          String? phone;
+                          
+                          if (teknisiData != null) {
+                            dynamic penggunaData = teknisiData['pengguna'];
+                            if (penggunaData is List && penggunaData.isNotEmpty) {
+                              phone = penggunaData[0]['no_telp']?.toString();
+                            } else if (penggunaData is Map) {
+                              phone = penggunaData['no_telp']?.toString();
+                            }
+                            
+                            debugPrint("DEBUG: phone from pengguna: $phone");
+                            
+                            // Cadangan jika no_telp kosong
+                            phone ??= teknisiData['cabang']?['no_telp_cabang']?.toString();
+                            debugPrint("DEBUG: Final phone after cabang fallback: $phone");
+                          }
+
+                          if (phone == null || phone.isEmpty) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("Nomor telepon teknisi tidak tersedia")),
+                              );
+                            }
+                            return;
+                          }
+
+                          String formattedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+                          if (formattedPhone.startsWith('0')) {
+                            formattedPhone = '62${formattedPhone.substring(1)}';
+                          }
+                          
+                          final url = "https://wa.me/$formattedPhone";
+                          debugPrint("DEBUG: WhatsApp URL: $url");
+                          final uri = Uri.parse(url);
+                          
+                          try {
+                            if (await canLaunchUrl(uri)) {
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            } else {
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text("Gagal membuka WhatsApp: $e")),
+                              );
+                            }
+                          }
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8.0),
+                          child: Icon(Icons.chat, color: Colors.green),
+                        ),
+                      ),
                     )
                   else
                     const Padding(

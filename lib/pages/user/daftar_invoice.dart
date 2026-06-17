@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/invoice_service.dart';
 import 'package:teknisiku/pages/user/invoice_detail_page.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class DaftarInvoicePage extends StatefulWidget {
   const DaftarInvoicePage({super.key});
@@ -85,6 +86,25 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                 final String deviceType = item['tipe_antrian'] ?? 'Perangkat'; 
                 final String statusServis = item['status_servis'] ?? 'Ditunggu';
 
+                // Ambil nomor telepon teknisi dengan lebih kuat (antisipasi object atau list)
+                dynamic teknisiData = item['teknisi'];
+                debugPrint("DEBUG: Raw teknisiData for invoice $invoiceId: $teknisiData");
+                String? noTelp;
+                if (teknisiData != null) {
+                  dynamic penggunaData = teknisiData['pengguna'];
+                  if (penggunaData is List && penggunaData.isNotEmpty) {
+                    noTelp = penggunaData[0]['no_telp'];
+                  } else if (penggunaData is Map) {
+                    noTelp = penggunaData['no_telp'];
+                  }
+                  
+                  debugPrint("DEBUG: noTelp from pengguna: $noTelp");
+                  
+                  // Jika masih kosong, coba no_telp_cabang sebagai cadangan
+                  noTelp ??= teknisiData['cabang']?['no_telp_cabang'];
+                  debugPrint("DEBUG: Final noTelp after cabang fallback: $noTelp");
+                }
+
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 16.0),
                   child: _buildInvoiceItem(
@@ -95,6 +115,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                     status: statusServis,
                     avatarUrl: avatarUrl,
                     idTransaksi: item['id_transaksi'].toString(),
+                    noTelpTeknisi: noTelp,
                   ),
                 );
               },
@@ -116,29 +137,58 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
     required String status,
     required String avatarUrl,
     required String idTransaksi,
+    String? noTelpTeknisi,
   }) {
     // Definisi variabel default untuk styling dinamis berdasarkan status_servis
     Color buttonColor = const Color(0xFF1E75E5); // Biru bawaan mockup
     String buttonText = status;
-    IconData chatIcon = Icons.chat_bubble_outline;
-    Color chatIconColor = Colors.grey;
 
     // Logika pengkondisian UI sesuai dengan mockup gambar yang kamu berikan
     if (status.toLowerCase() == 'ditunggu') {
       buttonColor = const Color(0xFF1E75E5); 
       buttonText = 'Ditunggu          25 jam tersisa';
-      chatIcon = Icons.chat_bubble;
-      chatIconColor = const Color(0xFFFF8C00); // Icon chat berwarna Orange menyala
     } else if (status.toLowerCase() == 'nilai jasa') {
       buttonColor = const Color(0xFF1E75E5);
       buttonText = 'Nilai Jasa';
-      chatIcon = Icons.chat_bubble;
-      chatIconColor = Colors.grey;
     } else if (status.toLowerCase() == 'selesai') {
       buttonColor = const Color(0xFF1E75E5);
       buttonText = 'Selesai';
-      chatIcon = Icons.chat_bubble;
-      chatIconColor = Colors.grey;
+    }
+
+    // Helper untuk buka WhatsApp
+    Future<void> launchWhatsApp(String? phone) async {
+      if (phone == null || phone.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Nomor telepon teknisi tidak tersedia")),
+          );
+        }
+        return;
+      }
+      
+      // Normalisasi nomor telepon
+      String formattedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      if (formattedPhone.startsWith('0')) {
+        formattedPhone = '62${formattedPhone.substring(1)}';
+      }
+      
+      final url = "https://wa.me/$formattedPhone";
+      final uri = Uri.parse(url);
+      
+      try {
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        } else {
+          // Fallback: coba launch langsung tanpa canLaunchUrl (kadang canLaunchUrl false di Android 11+)
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Gagal membuka WhatsApp: $e")),
+          );
+        }
+      }
     }
 
     return Container(
@@ -208,8 +258,15 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
               ),
               const SizedBox(width: 8),
               
-              // 3. Bagian Icon Chat di pojok kanan atas card
-              Icon(chatIcon, color: chatIconColor, size: 22),
+              // 3. Bagian Icon WhatsApp di pojok kanan atas card
+              GestureDetector(
+                onTap: () => launchWhatsApp(noTelpTeknisi),
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Icon(Icons.chat, color: Colors.green, size: 24),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 16),
