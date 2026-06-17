@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:teknisiku/service/katalog_produk_detail_service.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
 
 class DetailProdukTeknisiPage extends StatefulWidget {
@@ -20,6 +21,12 @@ class DetailProdukTeknisiPage extends StatefulWidget {
 class _DetailProdukTeknisiPageState
     extends State<DetailProdukTeknisiPage> {
   final TeknisiKatalogService _service = TeknisiKatalogService();
+
+  // Reuse KatalogProdukDetailService untuk total terjual & transaksi
+  // — sama persis dengan owner, tidak perlu buat ulang
+  final KatalogProdukDetailService _detailService =
+      KatalogProdukDetailService();
+
   final PageController _pageController = PageController();
 
   Map<String, dynamic>? _produk;
@@ -28,9 +35,19 @@ class _DetailProdukTeknisiPageState
   bool _isLoading = true;
   bool _isSavingStatus = false;
 
+  // Data tambahan seperti owner
+  int _totalTerjual = 0;
+  List<Map<String, dynamic>> _transaksiList = [];
+
+  late final String _cleanIdKatalog;
+  late final String _cleanIdCabang;
+
   @override
   void initState() {
     super.initState();
+    _cleanIdKatalog =
+        widget.idKatalogProduk.replaceAll('"', '').trim();
+    _cleanIdCabang = widget.idCabang.replaceAll('"', '').trim();
     _loadData();
   }
 
@@ -44,38 +61,66 @@ class _DetailProdukTeknisiPageState
     if (!mounted) return;
     setState(() => _isLoading = true);
 
-    final String cleanIdKatalog =
-        widget.idKatalogProduk.replaceAll('"', '').trim();
-    final String cleanIdCabang =
-        widget.idCabang.replaceAll('"', '').trim();
+    try {
+      // Ambil data produk + gambar + transaksi secara paralel
+      final results = await Future.wait([
+        _service.getProdukByCabang(_cleanIdCabang),
+        _service.getGambarProduk(_cleanIdKatalog),
+        _detailService.getTotalTerjual(_cleanIdKatalog),
+        _detailService.getTransaksiProduk(_cleanIdKatalog),
+      ]);
 
-    // Ambil list produk cabang lalu filter yang cocok
-    final listProduk =
-        await _service.getProdukByCabang(cleanIdCabang);
-    final matched = listProduk.where((p) =>
-        (p['id_katalog_produk'] ?? '').toString().replaceAll('"', '').trim() ==
-        cleanIdKatalog).toList();
+      if (!mounted) return;
 
-    // Gambar carousel dari tabel katalog_produk_gambar
-    final gambarDariTabel =
-        await _service.getGambarProduk(cleanIdKatalog);
+      final listProduk =
+          results[0] as List<Map<String, dynamic>>;
+      final gambarDariTabel = results[1] as List<String>;
+      final totalTerjual = results[2] as int;
+      final transaksiList =
+          results[3] as List<Map<String, dynamic>>;
 
-    if (!mounted) return;
-    setState(() {
-      _produk = matched.isNotEmpty ? matched.first : null;
+      final matched = listProduk.where((p) =>
+          (p['id_katalog_produk'] ?? '')
+              .toString()
+              .replaceAll('"', '')
+              .trim() ==
+          _cleanIdKatalog).toList();
 
-      // Bangun list gambar: utamakan dari tabel, fallback ke kolom gambar produk
+      final produkData =
+          matched.isNotEmpty ? matched.first : null;
+
+      // Bangun list gambar
+      List<String> gambarFinal = [];
       if (gambarDariTabel.isNotEmpty) {
-        _gambarList = gambarDariTabel;
+        gambarFinal = gambarDariTabel;
       } else {
-        final fallback =
-            (_produk?['gambar'] ?? _produk?['url_gambar'] ?? '')
-                .toString();
-        _gambarList = fallback.isNotEmpty ? [fallback] : [];
+        final subGambar = produkData?['sub_gambar'];
+        if (subGambar is List && subGambar.isNotEmpty) {
+          gambarFinal = subGambar
+              .map((e) => e?.toString() ?? '')
+              .where((url) => url.isNotEmpty)
+              .toList();
+        }
+        final gambarUtama =
+            (produkData?['gambar'] ?? '').toString();
+        if (gambarUtama.isNotEmpty &&
+            !gambarFinal.contains(gambarUtama)) {
+          gambarFinal.insert(0, gambarUtama);
+        }
       }
 
-      _isLoading = false;
-    });
+      setState(() {
+        _produk = produkData;
+        _gambarList = gambarFinal;
+        _totalTerjual = totalTerjual;
+        _transaksiList = transaksiList;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      debugPrint('ERROR _loadData DetailProdukTeknisi: $e');
+    }
   }
 
   String _formatHarga(dynamic harga) {
@@ -85,7 +130,17 @@ class _DetailProdukTeknisiPageState
         .format(val);
   }
 
-  // Toggle status — hanya berlaku untuk cabang ini (by id_katalog_produk)
+  String _formatTanggal(String? tanggal) {
+    if (tanggal == null) return '-';
+    try {
+      final dt = DateTime.parse(tanggal).toLocal();
+      return DateFormat('dd MMM yyyy').format(dt);
+    } catch (_) {
+      return tanggal;
+    }
+  }
+
+  // Toggle status — hanya cabang ini (by id_katalog_produk)
   Future<void> _toggleStatus() async {
     if (_produk == null || _isSavingStatus) return;
 
@@ -97,29 +152,25 @@ class _DetailProdukTeknisiPageState
     setState(() => _isSavingStatus = true);
 
     final ok = await _service.updateStatusProduk(
-      widget.idKatalogProduk.replaceAll('"', '').trim(),
-      statusBaru,
-    );
+        _cleanIdKatalog, statusBaru);
 
     if (!mounted) return;
+    setState(() => _isSavingStatus = false);
 
     if (ok) {
       setState(() => _produk!['status_produk'] = statusBaru);
     }
-    setState(() => _isSavingStatus = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(ok
-            ? 'Status produk diubah ke $statusBaru (cabang ini)'
-            : 'Gagal mengubah status produk'),
-        backgroundColor:
-            ok ? const Color(0xFFE8A020) : Colors.redAccent,
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok
+          ? 'Status diubah ke $statusBaru (cabang ini)'
+          : 'Gagal mengubah status produk'),
+      backgroundColor:
+          ok ? const Color(0xFFE8A020) : Colors.redAccent,
+    ));
   }
 
-  // Bottom sheet edit stok
+  // Edit stok — hanya cabang ini
   void _showEditStokSheet() {
     if (_produk == null) return;
     int stokSaat =
@@ -139,20 +190,19 @@ class _DetailProdukTeknisiPageState
               padding: EdgeInsets.only(
                 left: 20,
                 right: 20,
-                top: 20,
+                top: 14,
                 bottom: MediaQuery.of(ctx).viewInsets.bottom + 30,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Handle bar
                   Container(
                     width: 40,
-                    height: 4,
+                    height: 5,
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
                       color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   const Text(
@@ -165,12 +215,10 @@ class _DetailProdukTeknisiPageState
                   const SizedBox(height: 4),
                   const Text(
                     'Perubahan stok hanya berlaku untuk cabang ini',
-                    style:
-                        TextStyle(color: Colors.white38, fontSize: 12),
+                    style: TextStyle(
+                        color: Colors.white38, fontSize: 12),
                   ),
                   const SizedBox(height: 28),
-
-                  // Kontrol stok
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -215,22 +263,22 @@ class _DetailProdukTeknisiPageState
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 32),
-
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFE8A020),
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () async {
-                        Navigator.pop(context);
-                        // Loading dialog
+                        final scaffoldMsg =
+                            ScaffoldMessenger.of(context);
+                        Navigator.of(context).pop();
+
                         showDialog(
                           context: context,
                           barrierDismissible: false,
@@ -241,31 +289,23 @@ class _DetailProdukTeknisiPageState
                         );
 
                         final ok = await _service.updateStok(
-                          widget.idKatalogProduk
-                              .replaceAll('"', '')
-                              .trim(),
-                          stokSaat,
-                        );
+                            _cleanIdKatalog, stokSaat);
 
-                        if (mounted) Navigator.pop(context);
+                        if (mounted) Navigator.of(context).pop();
 
                         if (ok && mounted) {
                           setState(
                               () => _produk!['stok'] = stokSaat);
                         }
 
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ok
-                                  ? 'Stok berhasil diperbarui'
-                                  : 'Gagal memperbarui stok'),
-                              backgroundColor: ok
-                                  ? const Color(0xFFE8A020)
-                                  : Colors.redAccent,
-                            ),
-                          );
-                        }
+                        scaffoldMsg.showSnackBar(SnackBar(
+                          content: Text(ok
+                              ? 'Stok berhasil diperbarui'
+                              : 'Gagal memperbarui stok'),
+                          backgroundColor: ok
+                              ? const Color(0xFFE8A020)
+                              : Colors.redAccent,
+                        ));
                       },
                       child: const Text(
                         'Simpan Stok',
@@ -285,13 +325,283 @@ class _DetailProdukTeknisiPageState
     );
   }
 
+  // ── Carousel ─────────────────────────────────────────────────
+  Widget _buildCarousel() {
+    if (_gambarList.isEmpty) {
+      return Container(
+        height: 280,
+        width: double.infinity,
+        color: const Color(0xFF1A2236),
+        child: const Icon(Icons.image_not_supported,
+            color: Colors.white30, size: 50),
+      );
+    }
+
+    return Stack(
+      children: [
+        SizedBox(
+          height: 280,
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: _gambarList.length,
+            onPageChanged: (i) =>
+                setState(() => _currentPage = i),
+            itemBuilder: (_, i) => Image.network(
+              _gambarList[i],
+              fit: BoxFit.cover,
+              width: double.infinity,
+              errorBuilder: (_, __, ___) => Container(
+                color: const Color(0xFF1A2236),
+                child: const Center(
+                  child: Icon(Icons.broken_image,
+                      color: Colors.white30, size: 50),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 16,
+          right: 16,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+                horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.6),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${_currentPage + 1} / ${_gambarList.length}',
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12),
+            ),
+          ),
+        ),
+        if (_gambarList.length > 1)
+          Positioned(
+            bottom: 16,
+            left: 0,
+            right: 60,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                _gambarList.length,
+                (i) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 3),
+                  width: _currentPage == i ? 20 : 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: _currentPage == i
+                        ? const Color(0xFFE8A020)
+                        : Colors.white38,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── Info Card ─────────────────────────────────────────────────
+  Widget _infoCard({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A2236),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: const Color(0xFFE8A020), size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: const TextStyle(
+                        color: Colors.white38, fontSize: 11)),
+                const SizedBox(height: 2),
+                Text(
+                  value.isEmpty ? '-' : value,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Transaksi + Review Card (sama persis dengan owner) ────────
+  Widget _buildTransaksiCard(Map<String, dynamic> item) {
+    final transaksi =
+        item['transaksi'] as Map<String, dynamic>? ?? {};
+    final jumlah = item['jumlah'] as int? ?? 0;
+    final harga =
+        (item['harga_produk'] as num?)?.toDouble() ?? 0;
+    final status =
+        transaksi['status_servis']?.toString() ?? '-';
+    final tanggal =
+        _formatTanggal(transaksi['tanggal_order']?.toString());
+    final skor = transaksi['skor_review'] as int?;
+    final komentar = transaksi['komentar_review']?.toString();
+    final gambarReview =
+        transaksi['gambar_review']?.toString();
+    final totalBayar =
+        (transaksi['total_bayar'] as num?)?.toDouble() ?? 0;
+
+    Color statusColor;
+    switch (status.toLowerCase()) {
+      case 'selesai':
+        statusColor = Colors.green;
+        break;
+      case 'proses':
+        statusColor = Colors.blue;
+        break;
+      case 'menunggu':
+        statusColor = Colors.orange;
+        break;
+      default:
+        statusColor = Colors.grey;
+    }
+
+    final fmt = NumberFormat.currency(
+        locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A2236),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(tanggal,
+                  style: const TextStyle(
+                      color: Colors.white54, fontSize: 12)),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: statusColor.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: statusColor),
+                ),
+                child: Text(
+                  status.toUpperCase(),
+                  style: TextStyle(
+                      color: statusColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$jumlah unit × ${fmt.format(harga)}',
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 13),
+              ),
+              Text(
+                fmt.format(totalBayar),
+                style: const TextStyle(
+                    color: Color(0xFFE8A020),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14),
+              ),
+            ],
+          ),
+          if (skor != null) ...[
+            const SizedBox(height: 12),
+            const Divider(color: Colors.white12),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Row(
+                  children: List.generate(
+                    5,
+                    (i) => Icon(
+                      i < skor ? Icons.star : Icons.star_border,
+                      color: const Color(0xFFE8A020),
+                      size: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text('$skor/5',
+                    style: const TextStyle(
+                        color: Colors.white54, fontSize: 12)),
+              ],
+            ),
+            if (komentar != null && komentar.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                '"$komentar"',
+                style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    fontStyle: FontStyle.italic),
+              ),
+            ],
+            if (gambarReview != null &&
+                gambarReview.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  gambarReview,
+                  height: 100,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      const SizedBox.shrink(),
+                ),
+              ),
+            ],
+          ] else ...[
+            const SizedBox(height: 8),
+            const Text('Belum ada review',
+                style: TextStyle(
+                    color: Colors.white24, fontSize: 12)),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: Color(0xFF0A0E1A),
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFE8A020)),
+          child: CircularProgressIndicator(
+              color: Color(0xFFE8A020)),
         ),
       );
     }
@@ -301,13 +611,23 @@ class _DetailProdukTeknisiPageState
         backgroundColor: const Color(0xFF0A0E1A),
         appBar: AppBar(
           backgroundColor: const Color(0xFF0A0E1A),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new,
-                color: Colors.white, size: 18),
-            onPressed: () => Navigator.pop(context),
+          elevation: 0,
+          leading: GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              margin: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A2236),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.arrow_back_ios_new,
+                  color: Colors.white, size: 18),
+            ),
           ),
           title: const Text('Detail Produk',
-              style: TextStyle(color: Colors.white)),
+              style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold)),
         ),
         body: const Center(
           child: Text('Produk tidak ditemukan.',
@@ -316,152 +636,74 @@ class _DetailProdukTeknisiPageState
       );
     }
 
-    final nama =
-        (_produk!['nama_produk'] ?? '-').toString();
+    final nama = (_produk!['nama_produk'] ?? '-').toString();
     final harga = _formatHarga(
         _produk!['estimasi_harga'] ?? _produk!['harga']);
     final stok =
         int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
     final garansi = (_produk!['garansi'] ?? '-').toString();
-    final deskripsi = (_produk!['deskripsi'] ?? '-').toString();
+    final deskripsi =
+        (_produk!['deskripsi'] ?? '-').toString();
     final status =
         (_produk!['status_produk'] ?? 'nonaktif').toString();
     final isAktif = status == 'aktif';
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0E1A),
-      body: CustomScrollView(
-        slivers: [
-          // ── SliverAppBar dengan carousel gambar ──────────────
-          SliverAppBar(
-            expandedHeight: 300,
-            pinned: true,
-            backgroundColor: const Color(0xFF0A0E1A),
-            leading: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                margin: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  color: Colors.black45,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.arrow_back_ios_new,
-                    color: Colors.white, size: 16),
-              ),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0A0E1A),
+        elevation: 0,
+        leading: GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: Container(
+            margin: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A2236),
+              borderRadius: BorderRadius.circular(10),
             ),
-            actions: [
-              // Titik tiga — hanya Edit Stok (tidak ada hapus/tambah)
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert,
-                    color: Colors.white),
-                color: const Color(0xFF1A2236),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                onSelected: (val) {
-                  if (val == 'edit_stok') _showEditStokSheet();
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'edit_stok',
-                    child: Row(children: [
-                      Icon(Icons.edit_note,
-                          color: Color(0xFFE8A020), size: 20),
-                      SizedBox(width: 10),
-                      Text('Edit Stok',
-                          style: TextStyle(color: Colors.white)),
-                    ]),
-                  ),
-                ],
+            child: const Icon(Icons.arrow_back_ios_new,
+                color: Colors.white, size: 18),
+          ),
+        ),
+        title: const Text(
+          'Detail Produk',
+          style: TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          // Titik tiga — hanya Edit Stok (tidak ada hapus/tambah)
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Colors.white),
+            color: const Color(0xFF1A2236),
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8)),
+            onSelected: (val) {
+              if (val == 'edit_stok') _showEditStokSheet();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'edit_stok',
+                child: Row(children: [
+                  Icon(Icons.edit_note,
+                      color: Color(0xFFE8A020), size: 18),
+                  SizedBox(width: 8),
+                  Text('Edit Stok',
+                      style: TextStyle(color: Colors.white)),
+                ]),
               ),
             ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Carousel gambar
-                  _gambarList.isEmpty
-                      ? Container(
-                          color: const Color(0xFF1A2236),
-                          child: const Center(
-                            child: Icon(
-                                Icons.inventory_2_outlined,
-                                color: Colors.white24,
-                                size: 60),
-                          ),
-                        )
-                      : PageView.builder(
-                          controller: _pageController,
-                          itemCount: _gambarList.length,
-                          onPageChanged: (i) =>
-                              setState(() => _currentPage = i),
-                          itemBuilder: (_, i) => Image.network(
-                            _gambarList[i],
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            errorBuilder: (_, __, ___) => Container(
-                              color: const Color(0xFF1A2236),
-                              child: const Icon(Icons.broken_image,
-                                  color: Colors.white24, size: 60),
-                            ),
-                          ),
-                        ),
-
-                  // Counter kanan bawah
-                  if (_gambarList.length > 1)
-                    Positioned(
-                      bottom: 14,
-                      right: 14,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '${_currentPage + 1}/${_gambarList.length}',
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 12),
-                        ),
-                      ),
-                    ),
-
-                  // Dot indicator tengah bawah
-                  if (_gambarList.length > 1)
-                    Positioned(
-                      bottom: 14,
-                      left: 0,
-                      right: 60,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(
-                          _gambarList.length,
-                          (i) => AnimatedContainer(
-                            duration:
-                                const Duration(milliseconds: 200),
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 3),
-                            width: _currentPage == i ? 20 : 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: _currentPage == i
-                                  ? const Color(0xFFE8A020)
-                                  : Colors.white38,
-                              borderRadius:
-                                  BorderRadius.circular(4),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
           ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Carousel ─────────────────────────────────────────
+            _buildCarousel(),
 
-          // ── Konten detail ────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Padding(
+            Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -483,11 +725,11 @@ class _DetailProdukTeknisiPageState
                       const SizedBox(width: 12),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
+                            horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(
                           color: isAktif
-                              ? Colors.green.withOpacity(0.15)
-                              : Colors.grey.withOpacity(0.15),
+                              ? Colors.green.withOpacity(0.2)
+                              : Colors.grey.withOpacity(0.2),
                           borderRadius:
                               BorderRadius.circular(20),
                           border: Border.all(
@@ -500,7 +742,7 @@ class _DetailProdukTeknisiPageState
                           style: TextStyle(
                             color: isAktif
                                 ? Colors.greenAccent
-                                : Colors.white54,
+                                : Colors.white70,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -508,7 +750,6 @@ class _DetailProdukTeknisiPageState
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 8),
 
                   // Harga
@@ -516,56 +757,54 @@ class _DetailProdukTeknisiPageState
                     harga,
                     style: const TextStyle(
                         color: Color(0xFFE8A020),
-                        fontSize: 22,
+                        fontSize: 24,
                         fontWeight: FontWeight.bold),
                   ),
-
                   const SizedBox(height: 20),
 
-                  // ── Toggle Status (cabang ini saja) ──────────
+                  // ── Toggle Status (Cabang Ini) ────────────────
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
+                        horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
                       color: const Color(0xFF1A2236),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
+                      mainAxisAlignment:
+                          MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Status Produk (Cabang Ini)',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14),
+                        Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Status Produk (Cabang Ini)',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isAktif
+                                  ? 'Produk tersedia untuk dibeli'
+                                  : 'Produk tidak tersedia',
+                              style: TextStyle(
+                                color: isAktif
+                                    ? Colors.greenAccent
+                                    : Colors.white38,
+                                fontSize: 12,
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                isAktif
-                                    ? 'Produk tersedia untuk dibeli'
-                                    : 'Produk tidak tampil ke pelanggan',
-                                style: TextStyle(
-                                  color: isAktif
-                                      ? Colors.greenAccent
-                                      : Colors.white38,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                         _isSavingStatus
                             ? const SizedBox(
                                 width: 24,
                                 height: 24,
                                 child: CircularProgressIndicator(
-                                  strokeWidth: 2,
                                   color: Color(0xFFE8A020),
+                                  strokeWidth: 2,
                                 ),
                               )
                             : Switch(
@@ -577,10 +816,9 @@ class _DetailProdukTeknisiPageState
                       ],
                     ),
                   ),
+                  const SizedBox(height: 20),
 
-                  const SizedBox(height: 16),
-
-                  // ── Stok & Garansi ───────────────────────────
+                  // ── Stok + Garansi ───────────────────────────
                   Row(
                     children: [
                       Expanded(
@@ -600,8 +838,43 @@ class _DetailProdukTeknisiPageState
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
 
-                  const SizedBox(height: 24),
+                  // ── Total Terjual ────────────────────────────
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1A2236),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.shopping_bag_outlined,
+                            color: Color(0xFFE8A020), size: 22),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                          children: [
+                            const Text('Total Terjual',
+                                style: TextStyle(
+                                    color: Colors.white38,
+                                    fontSize: 11)),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$_totalTerjual unit',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
 
                   // ── Deskripsi ────────────────────────────────
                   const Text(
@@ -611,7 +884,7 @@ class _DetailProdukTeknisiPageState
                         fontSize: 16,
                         fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
@@ -629,50 +902,73 @@ class _DetailProdukTeknisiPageState
                           height: 1.6),
                     ),
                   ),
+                  const SizedBox(height: 24),
 
-                  const SizedBox(height: 40),
+                  // ── Riwayat Transaksi & Review ───────────────
+                  Row(
+                    mainAxisAlignment:
+                        MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Riwayat Transaksi & Review',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8A020)
+                              .withOpacity(0.15),
+                          borderRadius:
+                              BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${_transaksiList.length} transaksi',
+                          style: const TextStyle(
+                              color: Color(0xFFE8A020),
+                              fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  _transaksiList.isEmpty
+                      ? Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1A2236),
+                            borderRadius:
+                                BorderRadius.circular(12),
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'Belum ada transaksi untuk produk ini',
+                              style: TextStyle(
+                                  color: Colors.white38),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          shrinkWrap: true,
+                          physics:
+                              const NeverScrollableScrollPhysics(),
+                          itemCount: _transaksiList.length,
+                          itemBuilder: (_, i) =>
+                              _buildTransaksiCard(
+                                  _transaksiList[i]),
+                        ),
+
+                  const SizedBox(height: 30),
                 ],
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoCard({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A2236),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: const Color(0xFFE8A020), size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: const TextStyle(
-                        color: Colors.white54, fontSize: 11)),
-                const SizedBox(height: 2),
-                Text(value,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
