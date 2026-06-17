@@ -27,8 +27,6 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     
-    // Dijamin dieksekusi tepat setelah frame pertama selesai dirender
-    // untuk menghindari bentrokan siklus hidup widget (Lost Focus/Autofill)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadProdukTeknisi();
     });
@@ -46,23 +44,20 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
     setState(() => _loadingProduk = true);
 
     try {
-      // 1. Bersihkan ID Cabang secara agresif dari spasi dan tanda kutip gaib hasil parsing
       final String cleanIdCabang = widget.idCabangTeknisi
           .replaceAll('"', '')
           .replaceAll("'", '')
           .trim();
 
-      // 🔴 LOG DEBUGGING UNTUK MEMASTIKAN VALUE DI TERMINAL VS CODE / ANDROID STUDIO
       debugPrint('=== DEBUG UTAMA TEKNISI KATALOG ===');
       debugPrint('ID Cabang Mentah (Dari Widget): "${widget.idCabangTeknisi}"');
       debugPrint('ID Cabang Bersih (Hasil Trim) : "$cleanIdCabang"');
       debugPrint('====================================');
 
-      // 2. Validasi ID Cabang
       if (cleanIdCabang.isEmpty || 
           cleanIdCabang.toLowerCase() == 'null' || 
           cleanIdCabang == '-') {
-        debugPrint('⚠️ Peringatan: Proses fetch dibatalkan karena ID Cabang tidak valid/kosong.');
+        debugPrint('⚠️ Peringatan: Proses fetch dibatalkan karena ID Cabang tidak valid.');
         if (!mounted) return;
         setState(() {
           _produkList = [];
@@ -72,20 +67,17 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
         return;
       }
 
-      // 3. Tarik data dari Service
       final data = await _service.getProdukByCabang(cleanIdCabang);
       
       debugPrint('✅ Berhasil menarik data! Jumlah item ditemukan: ${data.length}');
 
       if (!mounted) return;
       setState(() {
-        // Memastikan tipe data dikonversi dengan aman ke List<Map<String, dynamic>>
         _produkList = List<Map<String, dynamic>>.from(data);
         _filteredProdukList = _produkList;
         _loadingProduk = false;
       });
 
-      // Jika ada teks pencarian yang tertinggal, aplikasikan filter langsung
       if (_searchController.text.isNotEmpty) {
         _filterProduk(_searchController.text);
       }
@@ -142,19 +134,20 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
               padding: EdgeInsets.only(
                 left: 20,
                 right: 20,
-                top: 20,
+                top: 14,
                 bottom: MediaQuery.of(ctx).viewInsets.bottom + 30,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Handle Bar Bottom Sheet yang lebih proporsional
                   Container(
                     width: 40,
-                    height: 40,
+                    height: 5,
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
                       color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   const Text(
@@ -245,12 +238,10 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
                           ),
                         );
 
-                        final ok = await _service.updateStok(
-                          idKatalog,
-                          stokSaat,
-                        );
+                        final ok = await _service.updateStok(idKatalog, stokSaat);
 
-                        if (context.mounted) Navigator.pop(context); // Tutup loading
+                        if (!context.mounted) return;
+                        Navigator.pop(context); // Tutup loading dialog
 
                         if (ok) {
                           setState(() {
@@ -259,21 +250,19 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
                                 p['stok'] = stokSaat;
                               }
                             }
-                            _filteredProdukList = List.from(_produkList);
+                            _filteredProdukList = List<Map<String, dynamic>>.from(_produkList);
                             _filterProduk(_searchController.text);
                           });
                         }
 
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                ok ? 'Stok berhasil diperbarui' : 'Gagal memperbarui stok',
-                              ),
-                              backgroundColor: ok ? const Color(0xFFE8A020) : Colors.redAccent,
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok ? 'Stok berhasil diperbarui' : 'Gagal memperbarui stok',
                             ),
-                          );
-                        }
+                            backgroundColor: ok ? const Color(0xFFE8A020) : Colors.redAccent,
+                          ),
+                        );
                       },
                       child: const Text(
                         'Simpan Stok',
@@ -310,7 +299,6 @@ class _TeknisiProdukPageState extends State<TeknisiProdukPage>
         ),
       ),
     ).then((_) {
-      // Auto-refresh data ketika teknisi kembali dari halaman detail produk
       _loadProdukTeknisi();
     });
   }
