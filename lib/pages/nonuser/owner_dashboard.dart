@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
+import 'package:teknisiku/pages/nonuser/owner_pengaturan_antrian.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -69,36 +70,62 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const SizedBox(height: 24),
 
               // 2b. PAYMENT SETTINGS QUICK ACCESS
-              GestureDetector(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerPengaturanPembayaranPage())),
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [accentOrange.withOpacity(0.2), accentOrange.withOpacity(0.05)]),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: accentOrange.withOpacity(0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(color: accentOrange, borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
-                      ),
-                      const SizedBox(width: 16),
-                      const Expanded(
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerPengaturanPembayaranPage())),
+                      child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white10),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text("Metode Pembayaran", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                            Text("Atur Cash, QRIS, & VA untuk semua cabang", style: TextStyle(color: Colors.white60, fontSize: 12)),
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: accentOrange.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.payments_rounded, color: accentOrange, size: 20),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text("Metode Bayar", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const Text("Cash, QRIS, VA", style: TextStyle(color: Colors.white54, fontSize: 11)),
                           ],
                         ),
                       ),
-                      const Icon(Icons.arrow_forward_ios_rounded, color: accentOrange, size: 16),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerPengaturanAntrianPage())),
+                      child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: accentBlue.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.line_style_rounded, color: accentBlue, size: 20),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text("Tipe Antrian", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const Text("Regular & Express", style: TextStyle(color: Colors.white54, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 32),
 

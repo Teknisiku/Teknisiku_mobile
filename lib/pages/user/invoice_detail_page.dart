@@ -729,17 +729,19 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                 Row(children: [
                   Expanded(
                     child: _buildAntrianCard(
-                      "Regular", "Gratis", "1 - 2 Hari",
-                      data['tipe_antrian']?.toString().toLowerCase() ==
-                          'regular',
+                      "Regular", 
+                      _formatRupiah(data['antrian_settings']?['harga_regular'] ?? 0), 
+                      data['antrian_settings']?['estimasi_regular'] ?? "1 - 2 Hari",
+                      data['tipe_antrian']?.toString().toLowerCase() == 'regular',
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: _buildAntrianCard(
-                      "Express", "Rp. 25.000", "< 1 Hari",
-                      data['tipe_antrian']?.toString().toLowerCase() ==
-                          'express',
+                      "Express", 
+                      _formatRupiah(data['antrian_settings']?['harga_express'] ?? 25000), 
+                      data['antrian_settings']?['estimasi_express'] ?? "< 1 Hari",
+                      data['tipe_antrian']?.toString().toLowerCase() == 'express',
                     ),
                   ),
                 ]),
@@ -747,6 +749,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                 // ── 6. RINCIAN JASA ───────────────────────────────────────
                 _buildSectionTitle("Rincian Jasa"),
                 _buildCard([
+                  // BIAYA ANTRIAN (REGULAR/EXPRESS)
+                  if (data['tipe_antrian'] != null) ...[
+                    _buildRincianRow(
+                      "Biaya Antrian (${data['tipe_antrian'].toString().toUpperCase()})", 
+                      "Rp ${_formatRupiah(data['tipe_antrian'].toString().toLowerCase() == 'express' 
+                        ? (data['antrian_settings']?['harga_express'] ?? 25000) 
+                        : (data['antrian_settings']?['harga_regular'] ?? 0))}"
+                    ),
+                    const Divider(color: Colors.white10, height: 16),
+                  ],
+
                   if (detailList.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
@@ -766,11 +779,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       return _buildRincianRow(label, "Rp $harga");
                     }),
                   const Divider(color: Colors.white24, height: 24),
-                  _buildRincianRow(
-                    "Total Biaya",
-                    "Rp ${_formatRupiah(data['total_bayar'])}",
-                    isBold: true,
-                  ),
+                  
+                  // HITUNG TOTAL AKHIR (Termasuk Biaya Antrian)
+                  _buildTotalRow(data, detailList),
                 ]),
 
                 // ── 7. CABANG TOKO ────────────────────────────────────────
@@ -1132,34 +1143,59 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   }
 
   Widget _buildAntrianCard(
-          String title, String price, String time, bool active) =>
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: active
-              ? const Color(0xFF101D35)
-              : const Color(0xFF1A1A2E),
-          border: active
-              ? Border.all(color: Colors.blue, width: 1.5)
-              : null,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(children: [
-          Text(title,
-              style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(price,
-              style:
-                  const TextStyle(color: Colors.white70, fontSize: 13)),
-          const SizedBox(height: 5),
-          const Text("Estimasi",
-              style: TextStyle(color: Colors.grey, fontSize: 10)),
-          Text(time,
-              style:
-                  const TextStyle(color: Colors.white, fontSize: 13)),
-        ]),
-      );
+          String title, String price, String time, bool active) {
+    final String priceDisplay = (price == '0') ? "Gratis" : "Rp $price";
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: active
+            ? const Color(0xFF101D35)
+            : const Color(0xFF1A1A2E),
+        border: active
+            ? Border.all(color: Colors.blue, width: 1.5)
+            : null,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(children: [
+        Text(title,
+            style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text(priceDisplay,
+            style:
+                const TextStyle(color: Colors.white70, fontSize: 13)),
+        const SizedBox(height: 5),
+        const Text("Estimasi",
+            style: TextStyle(color: Colors.grey, fontSize: 10)),
+        Text(time,
+            style:
+                const TextStyle(color: Colors.white, fontSize: 13)),
+      ]),
+    );
+  }
+
+  Widget _buildTotalRow(Map<String, dynamic> data, List detailList) {
+    double totalDetail = 0;
+    for (var item in detailList) {
+      totalDetail += (item['harga'] as num?)?.toDouble() ?? 0;
+    }
+
+    double feeAntrian = 0;
+    final String tipe = data['tipe_antrian']?.toString().toLowerCase() ?? 'regular';
+    if (tipe == 'express') {
+      feeAntrian = (data['antrian_settings']?['harga_express'] as num?)?.toDouble() ?? 25000;
+    } else {
+      feeAntrian = (data['antrian_settings']?['harga_regular'] as num?)?.toDouble() ?? 0;
+    }
+
+    final double totalAkhir = totalDetail + feeAntrian;
+
+    return _buildRincianRow(
+      "Total Biaya",
+      "Rp ${_formatRupiah(totalAkhir)}",
+      isBold: true,
+    );
+  }
 
   Widget _buildRincianRow(String title, String val,
           {bool isBold = false}) =>

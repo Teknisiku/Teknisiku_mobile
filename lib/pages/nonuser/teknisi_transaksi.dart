@@ -522,6 +522,16 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     for (var l in _selectedLayanan) { total += _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']); }
     for (var p in _selectedProduk) { total += _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']) * (p['jumlah'] ?? 1); }
 
+    // TAMBAHKAN BIAYA ANTRIAN
+    double feeAntrian = 0;
+    final String tipe = _transaksi?['tipe_antrian']?.toString().toLowerCase() ?? 'regular';
+    if (tipe == 'express') {
+      feeAntrian = _parsePrice(_transaksi?['antrian_settings']?['harga_express'] ?? 25000);
+    } else {
+      feeAntrian = _parsePrice(_transaksi?['antrian_settings']?['harga_regular'] ?? 0);
+    }
+    total += feeAntrian;
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -533,17 +543,31 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFFF8C00).withOpacity(0.4), width: 1.5),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
         children: [
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          if (feeAntrian > 0) ...[
+             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("Biaya Antrian ($tipe)", style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text("Rp ${NumberFormat('#,###', 'id').format(feeAntrian)}", style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ],
+            ),
+            const Divider(color: Colors.white10, height: 20),
+          ],
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("Total Estimasi", style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
-              Text("Pembayaran", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Total Estimasi", style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
+                  Text("Pembayaran", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Text(NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 24, fontWeight: FontWeight.bold)),
             ],
           ),
-          Text(NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 24, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -684,6 +708,16 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     for (var l in _selectedLayanan) { total += _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']); }
     for (var p in _selectedProduk) { total += _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']) * (p['jumlah'] ?? 1); }
 
+    // TAMBAHKAN BIAYA ANTRIAN
+    double feeAntrian = 0;
+    final String tipe = _transaksi?['tipe_antrian']?.toString().toLowerCase() ?? 'regular';
+    if (tipe == 'express') {
+      feeAntrian = _parsePrice(_transaksi?['antrian_settings']?['harga_express'] ?? 25000);
+    } else {
+      feeAntrian = _parsePrice(_transaksi?['antrian_settings']?['harga_regular'] ?? 0);
+    }
+    total += feeAntrian;
+
     final result = await _transaksiService.createMidtransTransaction(
       idTransaksi: widget.idTransaksi,
       amount: total,
@@ -692,6 +726,12 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         'phone': _transaksi?['pengguna']?['no_telp'] ?? '',
       },
       itemDetails: [
+        if (feeAntrian > 0) {
+          'id': 'fee_antrian',
+          'price': feeAntrian,
+          'quantity': 1,
+          'name': "Biaya Antrian ($tipe)"
+        },
         ..._selectedLayanan.map((l) => {
           'id': l['id_katalog_jasa'].toString(),
           'price': _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']),

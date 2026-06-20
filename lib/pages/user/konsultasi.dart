@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/konsultasi_service.dart';
 import 'package:teknisiku/components/device_picker_modal.dart';
@@ -27,7 +28,9 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
 
   final List<File> _listGambarKonsultasi = [];
   List<dynamic> _userDevices = [];
+  Map<String, dynamic>? _antrianSettings;
   bool _isLoadingDevices = true;
+  bool _isLoadingSettings = true;
   bool _isSubmitting = false;
 
   @override
@@ -35,6 +38,25 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
     super.initState();
     _selectedPerangkat = widget.initialDeviceId;
     _fetchUserDevices();
+    _fetchAntrianSettings();
+  }
+
+  Future<void> _fetchAntrianSettings() async {
+    if (widget.idCabang == null) {
+      if (mounted) setState(() => _isLoadingSettings = false);
+      return;
+    }
+    final settings = await _konsultasiService.getAntrianSettingsByCabang(widget.idCabang!);
+    if (mounted) {
+      setState(() {
+        _antrianSettings = settings;
+        _isLoadingSettings = false;
+        // Jika express tidak aktif tapi terpilih, reset ke regular
+        if (_antrianSettings != null && _antrianSettings!['is_express_active'] == false && _jenisLayanan == 'express') {
+          _jenisLayanan = 'regular';
+        }
+      });
+    }
   }
 
   Future<void> _fetchUserDevices() async {
@@ -186,11 +208,14 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: _isLoadingDevices 
+      body: _isLoadingDevices || _isLoadingSettings
           ? const Center(child: CircularProgressIndicator(color: accentOrange))
           : RefreshIndicator(
         color: accentOrange,
-        onRefresh: _fetchUserDevices,
+        onRefresh: () async {
+          await _fetchUserDevices();
+          await _fetchAntrianSettings();
+        },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -222,7 +247,8 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
                   Expanded(
                     child: _buildLayananCard(
                       title: "Regular Service",
-                      subtitle: "Estimasi 2-4 Hari kerja",
+                      subtitle: _antrianSettings?['estimasi_regular'] ?? "Estimasi 2-4 Hari",
+                      price: _antrianSettings?['harga_regular'] ?? 0,
                       value: "regular",
                       icon: Icons.access_time_rounded,
                       activeColor: accentBlue,
@@ -232,10 +258,12 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
                   Expanded(
                     child: _buildLayananCard(
                       title: "Express Service",
-                      subtitle: "Selesai dalam 1 Hari",
+                      subtitle: _antrianSettings?['estimasi_express'] ?? "Selesai dalam 1 Hari",
+                      price: _antrianSettings?['harga_express'] ?? 25000,
                       value: "express",
                       icon: Icons.bolt_rounded,
                       activeColor: accentOrange,
+                      isActive: _antrianSettings?['is_express_active'] ?? false,
                     ),
                   ),
                 ],
@@ -434,61 +462,73 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
   Widget _buildLayananCard({
     required String title,
     required String subtitle,
+    required dynamic price,
     required String value,
     required IconData icon,
     required Color activeColor,
+    bool isActive = true,
   }) {
     final bool isSelected = _jenisLayanan == value;
+    final num priceNum = (price is String) ? (num.tryParse(price) ?? 0) : (price as num? ?? 0);
+    final String priceStr = (priceNum == 0) ? "Gratis" : "Rp ${NumberFormat('#,###', 'id').format(priceNum)}";
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _jenisLayanan = value;
-        });
-      },
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0A192F),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? activeColor : Colors.white10,
-            width: isSelected ? 1.5 : 1.0,
+    return Opacity(
+      opacity: isActive ? 1.0 : 0.5,
+      child: InkWell(
+        onTap: isActive ? () {
+          setState(() {
+            _jenisLayanan = value;
+          });
+        } : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A192F),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected ? activeColor : Colors.white10,
+              width: isSelected ? 1.5 : 1.0,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, color: isSelected ? activeColor : Colors.white38, size: 22),
-                Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: isSelected ? activeColor : Colors.white38, width: 2),
-                    color: isSelected ? activeColor : Colors.transparent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, color: isSelected ? activeColor : Colors.white38, size: 22),
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: isSelected ? activeColor : Colors.white38, width: 2),
+                      color: isSelected ? activeColor : Colors.transparent,
+                    ),
+                    child: isSelected
+                        ? const Icon(Icons.circle, size: 8, color: Color(0xFF0A192F))
+                        : null,
                   ),
-                  child: isSelected
-                      ? const Icon(Icons.circle, size: 8, color: Color(0xFF0A192F))
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: const TextStyle(color: Colors.grey, fontSize: 11),
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                priceStr,
+                style: TextStyle(color: activeColor, fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(color: Colors.grey, fontSize: 10),
+              ),
+            ],
+          ),
         ),
       ),
     );
