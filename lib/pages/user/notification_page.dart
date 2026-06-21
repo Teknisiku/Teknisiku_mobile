@@ -41,9 +41,14 @@ class _NotificationPageState extends State<NotificationPage> {
         elevation: 0,
         actions: [
           IconButton(
+            icon: const Icon(Icons.delete_sweep, color: Colors.redAccent),
+            tooltip: 'Hapus Semua',
+            onPressed: _showDeleteAllDialog,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _handleRefresh,
-          )
+          ),
         ],
       ),
       body: RefreshIndicator(
@@ -93,22 +98,39 @@ class _NotificationPageState extends State<NotificationPage> {
               itemCount: notifications.length,
               itemBuilder: (context, index) {
                 final item = notifications[index];
+                final notifId = item['id'].toString();
 
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: _buildNotificationItem(
-                    title: item['title'] ?? 'Notifikasi',
-                    body: item['body'] ?? '',
-                    time: _formatTime(item['created_at']),
-                    isRead: item['is_read'] ?? false,
-                    type: item['type'] ?? 'default',
-                    onDelete: () => _showDeleteDialog(context, item['id'].toString()),
-                    onTap: () async {
-                      if (item['is_read'] == false) {
-                        await _notificationService.markAsRead(item['id'].toString());
-                        // Stream should update automatically, but we can nudge if needed
-                      }
+                  child: Dismissible(
+                    key: Key(notifId),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    onDismissed: (direction) {
+                      _handleDismiss(notifId);
                     },
+                    child: _buildNotificationItem(
+                      title: item['title'] ?? 'Notifikasi',
+                      body: item['body'] ?? '',
+                      time: _formatTime(item['created_at']),
+                      isRead: item['is_read'] ?? false,
+                      type: item['type'] ?? 'default',
+                      onDelete: () => _showDeleteDialog(context, notifId),
+                      onTap: () async {
+                        if (item['is_read'] == false) {
+                          await _notificationService.markAsRead(notifId);
+                          // Stream should update automatically, but we can nudge if needed
+                        }
+                      },
+                    ),
                   ),
                 );
               },
@@ -197,6 +219,74 @@ class _NotificationPageState extends State<NotificationPage> {
         setState(() {
           _streamKey = UniqueKey();
         });
+      }
+    }
+  }
+
+  Future<void> _handleDismiss(String notifId) async {
+    final success = await _notificationService.deleteNotification(notifId);
+    if (!success) {
+      setState(() {
+        _streamKey = UniqueKey(); // Force refresh to restore item if delete failed
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Gagal menghapus notifikasi"),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Notifikasi berhasil dihapus"),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showDeleteAllDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        title: const Text("Hapus Semua", style: TextStyle(color: Colors.white)),
+        content: const Text("Yakin ingin menghapus semua notifikasi?", style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Batal")),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text("Hapus", style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+
+    if (result == true) {
+      final success = await _notificationService.deleteAllNotifications();
+      if (success) {
+        setState(() {
+          _streamKey = UniqueKey();
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Semua notifikasi berhasil dihapus"),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Gagal menghapus semua notifikasi"),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     }
   }

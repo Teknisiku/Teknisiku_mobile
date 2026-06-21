@@ -79,4 +79,26 @@ class NotificationService {
       return false;
     }
   }
+
+  Future<bool> deleteAllNotifications() async {
+    try {
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      final response = await http.delete(
+        Uri.parse("$gatewayUrl/hapus-semua"),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+      
+      if (response.statusCode != 200) {
+        print("Gagal hapus semua notif: ${response.statusCode} - ${response.body}");
+      }
+      
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error deleteAllNotifications: $e");
+      return false;
+    }
+  }
 }
