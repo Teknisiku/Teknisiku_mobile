@@ -98,6 +98,25 @@ class CabangService {
     return null;
   }
 
+  /// Mengambil jam operasional (7 hari) berdasarkan ID Toko
+  Future<List<dynamic>> getJamOperasionalByToko(String idToko) async {
+    final token = AuthService.accessToken;
+    if (token == null) return [];
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/jam_operasional/toko/$idToko"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR getJamOperasionalByToko: $e");
+    }
+    return [];
+  }
+
   /// Mengambil detail produk berdasarkan ID katalog produk
   Future<Map<String, dynamic>?> getKatalogProdukDetail(String idProduk) async {
     final token = AuthService.accessToken;
