@@ -37,6 +37,15 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<List<Map<String, dynamic>>> _fetchAndProcessBranches() async {
     List<Map<String, dynamic>> branches = await _dashboardService.getNearbyBranches(filter: _selectedFilter);
     
+    // Ambil status buka/tutup untuk semua cabang
+    final statusMap = await _dashboardService.getBranchStatusMap();
+    for (var branch in branches) {
+      final idCabang = branch['id_cabang']?.toString() ?? '';
+      final status = statusMap[idCabang];
+      branch['is_open'] = status?['is_open'] ?? false;
+      branch['is_libur'] = status?['is_libur'] ?? false;
+    }
+
     // Selalu coba ambil posisi jika filter Terdekat atau jika ingin menampilkan jarak di card
     if (_currentPosition == null) {
       _currentPosition = await _getCurrentPosition();
@@ -447,6 +456,7 @@ Widget _buildHeader() {
             itemBuilder: (context, index) {
               final item = branches[index];
               
+              final isOpen = item['is_open'] == true;
               return _buildShopCard(
                 idCabang: (item['id_cabang'] ?? item['id'] ?? '').toString(),
                 name: item['nama_cabang'] ?? "Jakarta Service Center",
@@ -454,6 +464,7 @@ Widget _buildHeader() {
                 imageUrl: item['gambar'],
                 address: item['alamat_lengkap'] ?? "-",
                 distance: item['distance'],
+                isOpen: isOpen,
               );
             },
           );
@@ -469,6 +480,7 @@ Widget _buildHeader() {
     String? imageUrl,
     required String address,
     double? distance,
+    bool isOpen = false,
   }) {
     String distanceText = distance != null && distance != double.infinity 
         ? "${distance.toStringAsFixed(1)} km" 
@@ -487,21 +499,52 @@ Widget _buildHeader() {
         decoration: BoxDecoration(
           color: const Color(0xFF0A192F), 
           borderRadius: BorderRadius.circular(16), 
-          border: Border.all(color: Colors.white10),
+          border: Border.all(color: isOpen ? Colors.white10 : Colors.red.withOpacity(0.2)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Container(
-                width: double.infinity,
-                margin: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  image: imageUrl != null && imageUrl.isNotEmpty ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover) : null,
-                  color: Colors.white10,
-                ),
-                child: imageUrl == null || imageUrl.isEmpty ? const Icon(Icons.image_outlined, color: Colors.grey) : null,
+              child: Stack(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      image: imageUrl != null && imageUrl.isNotEmpty ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover) : null,
+                      color: Colors.white10,
+                    ),
+                    child: imageUrl == null || imageUrl.isEmpty ? const Icon(Icons.image_outlined, color: Colors.grey) : null,
+                  ),
+                  // Status Badge
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isOpen ? Colors.green.withOpacity(0.9) : Colors.red.withOpacity(0.9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isOpen ? Icons.check_circle_rounded : Icons.block_rounded,
+                            size: 10,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            isOpen ? "Buka" : "Tutup",
+                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(

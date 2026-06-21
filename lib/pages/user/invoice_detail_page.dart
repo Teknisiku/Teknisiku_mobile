@@ -4,12 +4,16 @@ import 'package:latlong2/latlong.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:teknisiku/service/detail_invoice_service.dart';
+import 'package:teknisiku/service/teknisi_transaksi_service.dart';
 import 'package:teknisiku/pages/user/teknisi_profile_page.dart';
 import 'package:teknisiku/pages/user/cabang_detail.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:teknisiku/service/auth_service.dart';
 
 // ── Helper class koordinat
 class _LatLng {
@@ -378,18 +382,31 @@ class InvoiceDetailPage extends StatefulWidget {
 }
 
 class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
+  late Future<Map<String, dynamic>?> _detailFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshDetail();
+  }
+
+  void _refreshDetail() {
+    setState(() {
+      _detailFuture = DetailInvoiceService().getDetailInvoice(widget.idTransaksi);
+    });
+  }
 
   static const List<Map<String, String>> _statusSteps = [
     {'key': 'menunggu',                  'label': 'Menunggu konfirmasi teknisi'},
-    {'key': 'menunggu aproval pengguna', 'label': 'Menunggu persetujuan pengguna'},
+    {'key': 'menunggu verifikasi',       'label': 'Menunggu persetujuan pengguna'},
     {'key': 'dalam antrian',             'label': 'Dalam antrian'},
-    {'key': 'sedang dikerjakan',         'label': 'Sedang dikerjakan teknisi'},
+    {'key': 'dikerjakan',                'label': 'Sedang dikerjakan teknisi'},
     {'key': 'menunggu pembayaran',       'label': 'Menunggu pembayaran'},
-    {'key': 'pembayaran diverifikasi',   'label': 'Pembayaran diverifikasi'},
     {'key': 'selesai',                   'label': 'Selesai'},
   ];
 
   bool _isUpdating = false;
+  bool _isProcessingPayment = false;
 
   // ── Update status transaksi ke Supabase
   Future<void> _updateStatus(String statusBaru) async {
@@ -429,6 +446,164 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     }
   }
 
+  // ── Aksi setujui penawaran via API gateway (untuk status menunggu verifikasi)
+  Future<void> _setujuiPenawaranVerifikasi() async {
+    if (_isUpdating) return;
+    setState(() => _isUpdating = true);
+    try {
+      final success = await TeknisiTransaksiService().lanjutkanStep(widget.idTransaksi);
+      if (success) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Penawaran berhasil disetujui'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          Navigator.pop(context, true);
+        }
+      } else {
+        throw Exception("Gagal menghubungi server");
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menyetujui penawaran: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUpdating = false);
+    }
+  }
+
+  // ── Tampilkan metode pembayaran untuk pengguna (saat menunggu pembayaran) ──
+  Future<void> _showUserPaymentMethods(Map<String, dynamic> data) async {
+    final String? idToko = data['cabang']?['id_toko']?.toString();
+    if (idToko == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("ID Toko tidak ditemukan")));
+      return;
+    }
+
+    setState(() => _isProcessingPayment = true);
+    final methods = await TeknisiTransaksiService().getPaymentMethods(idToko);
+    setState(() => _isProcessingPayment = false);
+
+    if (!mounted) return;
+
+    if (methods.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tidak ada metode pembayaran tersedia")));
+      return;
+    }
+
+    final selected = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: const Color(0xFF0A192F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text("Pilih Metode Pembayaran", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text("Pilih metode pembayaran yang tersedia", style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 20),
+              ...methods.map((m) {
+                IconData icon = Icons.payments_rounded;
+                String label = "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
+                if (m['jenis_pembayaran'] == 'QRIS') icon = Icons.qr_code_scanner_rounded;
+                if (m['jenis_pembayaran'] == 'VA') icon = Icons.account_balance_rounded;
+
+                return ListTile(
+                  leading: Icon(icon, color: const Color(0xFFFF8C00)),
+                  title: Text(label, style: const TextStyle(color: Colors.white)),
+                  subtitle: Text(m['jenis_pembayaran'] == 'Cash' ? "Bayar langsung di toko" : "Pembayaran online", style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                  onTap: () => Navigator.pop(context, m),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                );
+              }),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    final String jenis = selected['jenis_pembayaran']?.toString() ?? '';
+    final String penyedia = selected['nama_penyedia']?.toString() ?? '';
+
+    // Update metode_bayar di database
+    try {
+      await Supabase.instance.client
+          .from('transaksi')
+          .update({'metode_bayar': '$jenis - $penyedia'})
+          .eq('id_transaksi', widget.idTransaksi);
+    } catch (_) {}
+
+    if (jenis == 'Cash' || penyedia == 'Cash') {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Silakan bayar tunai di toko. Teknisi akan mengonfirmasi pembayaran."),
+          backgroundColor: Color(0xFFFF8C00),
+        ),
+      );
+      _refreshDetail();
+    } else {
+      // Online payment (Midtrans, etc.)
+      await _processUserMidtransPayment(data);
+    }
+  }
+
+  // ── Proses pembayaran Midtrans oleh pengguna ──
+  Future<void> _processUserMidtransPayment(Map<String, dynamic> data) async {
+    setState(() => _isProcessingPayment = true);
+
+    double total = (data['total_bayar'] as num?)?.toDouble() ?? 0;
+
+    final result = await TeknisiTransaksiService().createMidtransTransaction(
+      idTransaksi: widget.idTransaksi,
+      amount: total,
+      customerDetails: {
+        'first_name': data['pengguna']?['nama'] ?? 'Pelanggan',
+        'phone': data['pengguna']?['no_telp'] ?? '',
+      },
+      itemDetails: [
+        {
+          'id': 'biaya_service',
+          'price': total,
+          'quantity': 1,
+          'name': 'Biaya Servis'
+        },
+      ],
+    );
+
+    setState(() => _isProcessingPayment = false);
+
+    if (result != null && result['redirect_url'] != null) {
+      final url = Uri.parse(result['redirect_url']);
+      if (await canLaunchUrl(url)) {
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tidak dapat membuka URL pembayaran")));
+        }
+      }
+      if (mounted) _refreshDetail();
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal membuat transaksi pembayaran")));
+      }
+    }
+  }
+
   // ── Dialog konfirmasi sebelum aksi
   Future<void> _showConfirmDialog({
     required String title,
@@ -436,6 +611,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     required String statusBaru,
     required Color confirmColor,
     required String confirmLabel,
+    bool isVerifikasi = false,
   }) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -462,7 +638,13 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         ],
       ),
     );
-    if (confirm == true) await _updateStatus(statusBaru);
+    if (confirm == true) {
+      if (isVerifikasi) {
+        await _setujuiPenawaranVerifikasi();
+      } else {
+        await _updateStatus(statusBaru);
+      }
+    }
   }
 
   @override
@@ -475,37 +657,51 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: FutureBuilder<Map<String, dynamic>?>(
-        future: DetailInvoiceService().getDetailInvoice(widget.idTransaksi),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final data = snapshot.data;
-          if (data == null) {
-            return const Center(
-              child: Text("Data tidak ditemukan",
-                  style: TextStyle(color: Colors.white)),
+      body: RefreshIndicator(
+        color: const Color(0xFFFF8C00),
+        backgroundColor: const Color(0xFF020C1B),
+        onRefresh: () async {
+          _refreshDetail();
+          await _detailFuture;
+        },
+        child: FutureBuilder<Map<String, dynamic>?>(
+          future: _detailFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final data = snapshot.data;
+            if (data == null) {
+              return const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: 300,
+                  child: Center(
+                    child: Text("Data tidak ditemukan",
+                        style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+              );
+            }
+
+            final String statusServis =
+                (data['status_servis'] ?? '').toString().toLowerCase().trim();
+            final List detailList = data['detail_list'] ?? [];
+
+            // ── Parse koordinat_gps dari cabang
+            final _LatLng? cabangLatLng = _parseKoordinatGps(
+              data['cabang']?['koordinat_gps']?.toString(),
             );
-          }
+            final double? lat = cabangLatLng?.lat;
+            final double? lng = cabangLatLng?.lng;
+            final String namaCabang =
+                data['cabang']?['nama_cabang'] ?? 'Lokasi Cabang';
+            final String alamatCabang =
+                data['cabang']?['alamat_lengkap'] ?? '-';
 
-          final String statusServis =
-              (data['status_servis'] ?? '').toString().toLowerCase().trim();
-          final List detailList = data['detail_list'] ?? [];
-
-          // ── Parse koordinat_gps dari cabang
-          final _LatLng? cabangLatLng = _parseKoordinatGps(
-            data['cabang']?['koordinat_gps']?.toString(),
-          );
-          final double? lat = cabangLatLng?.lat;
-          final double? lng = cabangLatLng?.lng;
-          final String namaCabang =
-              data['cabang']?['nama_cabang'] ?? 'Lokasi Cabang';
-          final String alamatCabang =
-              data['cabang']?['alamat_lengkap'] ?? '-';
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -677,9 +873,33 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                 _buildCard([
                   if (statusServis == 'dibatalkan')
                     _buildStatusItem("Pesanan dibatalkan", true, isError: true)
+                  else if (statusServis == 'verifikasi_perubahan')
+                    _buildStatusItem("Teknisi mengajukan perubahan biaya", true, isCurrent: true)
                   else
                     ..._buildStatusStepWidgets(statusServis),
                 ]),
+                if (statusServis == 'verifikasi_perubahan')
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF8C00).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFF8C00).withOpacity(0.3)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded, color: Color(0xFFFF8C00), size: 18),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            "Teknisi mengubah rincian biaya. Silakan periksa dan setujui atau tolak perubahan.",
+                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 // ── 4. PERANGKAT ──────────────────────────────────────────
                 _buildSectionTitle("Perangkat yang digunakan"),
@@ -921,14 +1141,21 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                   ),
                 ),
 
-                // ── 11. TOMBOL AKSI ───────────────────────────────────────
+                // ── 11. ULASAN (hanya jika status selesai) ────────────────
+                if (statusServis == 'selesai') ...[
+                  const SizedBox(height: 20),
+                  _buildReviewSection(data),
+                ],
+
+                // ── 12. TOMBOL AKSI ───────────────────────────────────────
                 const SizedBox(height: 30),
-                _buildActionButtons(context, statusServis),
+                _buildActionButtons(context, statusServis, data),
                 const SizedBox(height: 20),
               ],
             ),
           );
         },
+      ),
       ),
     );
   }
@@ -994,10 +1221,122 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   // ═════════════════════════════════════════════════════════════════════════
   // TOMBOL AKSI KONDISIONAL
   // ═════════════════════════════════════════════════════════════════════════
-  Widget _buildActionButtons(BuildContext context, String statusServis) {
+  Widget _buildActionButtons(BuildContext context, String statusServis, Map<String, dynamic> data) {
     final bool bisaBatalkan = statusServis == 'menunggu' ||
+        statusServis == 'menunggu verifikasi' ||
         statusServis == 'menunggu aproval pengguna';
-    final bool bisaSetujui = statusServis == 'menunggu aproval pengguna';
+    final bool bisaSetujui = statusServis == 'menunggu verifikasi' ||
+        statusServis == 'menunggu aproval pengguna';
+
+    // ── KHUSUS: Menunggu Pembayaran (Pengguna memilih metode & bayar) ──
+    if (statusServis == 'menunggu pembayaran') {
+      return Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [const Color(0xFFFF8C00).withValues(alpha: 0.2), const Color(0xFFFF8C00).withValues(alpha: 0.05)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFFF8C00).withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Total Pembayaran", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    SizedBox(height: 4),
+                    Text("Pilih metode pembayaran", style: TextStyle(color: Colors.white38, fontSize: 11)),
+                  ],
+                ),
+                Text(
+                  "Rp ${_formatRupiah(data['total_bayar'] ?? 0)}",
+                  style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 55,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1E6AFB),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: _isUpdating || _isProcessingPayment ? null : () => _showUserPaymentMethods(data),
+              icon: const Icon(Icons.payment_rounded, color: Colors.white),
+              label: const Text("Pilih Metode Pembayaran",
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // ── KHUSUS: Verifikasi Perubahan (teknisi mengubah saat dikerjakan) ──
+    if (statusServis == 'verifikasi_perubahan') {
+      return Column(children: [
+        SizedBox(
+          width: double.infinity,
+          height: 55,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1A8C4E),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _isUpdating
+                ? null
+                : () => _showConfirmDialog(
+                      title: 'Setujui Perubahan',
+                      message:
+                          'Setujui perubahan biaya yang diajukan teknisi? Teknisi akan melanjutkan pengerjaan.',
+                      statusBaru: 'dikerjakan',
+                      confirmColor: const Color(0xFF1A8C4E),
+                      confirmLabel: 'Setujui',
+                      isVerifikasi: true,
+                    ),
+            icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+            label: const Text("Setujui Perubahan",
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          height: 55,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE53935),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _isUpdating
+                ? null
+                : () => _showConfirmDialog(
+                      title: 'Tolak Perubahan',
+                      message:
+                          'Tolak perubahan biaya yang diajukan teknisi? Biaya akan kembali ke rincian sebelumnya.',
+                      statusBaru: 'dikerjakan',
+                      confirmColor: const Color(0xFFE53935),
+                      confirmLabel: 'Ya, Tolak',
+                    ),
+            icon: const Icon(Icons.close_rounded, color: Colors.white),
+            label: const Text("Tolak Perubahan",
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ),
+      ]);
+    }
 
     if (!bisaBatalkan) return const SizedBox.shrink();
 
@@ -1021,6 +1360,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       statusBaru: 'dalam antrian',
                       confirmColor: const Color(0xFF1A8C4E),
                       confirmLabel: 'Setujui',
+                      isVerifikasi: statusServis == 'menunggu verifikasi',
                     ),
             icon: const Icon(Icons.check_circle_outline, color: Colors.white),
             label: const Text("Setujui Penawaran",
@@ -1056,6 +1396,482 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         ),
       ),
     ]);
+  }
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // REVIEW SECTION
+  // ═════════════════════════════════════════════════════════════════════════
+  Widget _buildReviewSection(Map<String, dynamic> data) {
+    final skorReview = data['skor_review'];
+    final komentarReview = data['komentar_review']?.toString();
+    final gambarReview = data['gambar_review']?.toString();
+    final bool hasReview = skorReview != null;
+
+    if (hasReview) {
+      final bool canEdit = _isWithinThreeDays(
+          data['updated_at']?.toString() ?? data['created_at']?.toString());
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionTitle("Ulasan Anda"),
+          _buildCard([
+            Row(
+              children: List.generate(5, (i) {
+                final filled = i < (int.tryParse(skorReview.toString()) ?? 0);
+                return Icon(
+                  filled ? Icons.star : Icons.star_border,
+                  color: const Color(0xFFFF8C00),
+                  size: 24,
+                );
+              }),
+            ),
+            if (komentarReview != null && komentarReview.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(komentarReview,
+                  style:
+                      const TextStyle(color: Colors.white70, fontSize: 13)),
+            ],
+            if (gambarReview != null && gambarReview.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  gambarReview,
+                  height: 150,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
+            if (canEdit) ...[
+              const Divider(color: Colors.white10, height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFFF8C00),
+                        side: const BorderSide(color: Color(0xFFFF8C00)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: () => _showReviewBottomSheet(data),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text("Ubah", style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: _deleteReview,
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: const Text("Hapus", style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text("Ulasan dapat diubah/dihapus dalam 3 hari",
+                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+            ] else ...[
+              const SizedBox(height: 8),
+              const Text("Batas waktu edit ulasan telah berakhir",
+                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+            ],
+          ]),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionTitle("Beri Ulasan"),
+        SizedBox(
+          width: double.infinity,
+          height: 55,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFFF8C00),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () => _showReviewBottomSheet(data),
+            icon:
+                const Icon(Icons.rate_review_outlined, color: Colors.white),
+            label: const Text("Beri Ulasan",
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  bool _isWithinThreeDays(String? timeStr) {
+    if (timeStr == null) return false;
+    final time = DateTime.tryParse(timeStr);
+    if (time == null) return false;
+    return DateTime.now().difference(time).inDays < 3;
+  }
+
+  Future<void> _showReviewBottomSheet(Map<String, dynamic> data) async {
+    final bool isEdit = data['skor_review'] != null;
+    int rating =
+        isEdit ? (int.tryParse(data['skor_review'].toString()) ?? 0) : 0;
+    final commentController = TextEditingController(
+      text: isEdit ? (data['komentar_review']?.toString() ?? '') : '',
+    );
+    String? imageUrl = isEdit ? data['gambar_review']?.toString() : null;
+    bool isUploading = false;
+    bool isSubmitting = false;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0A192F),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Container(
+              padding: EdgeInsets.only(
+                left: 24,
+                right: 24,
+                top: 24,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isEdit ? "Ubah Ulasan" : "Beri Ulasan",
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text("Rating",
+                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(5, (i) {
+                      return IconButton(
+                        icon: Icon(
+                          i < rating ? Icons.star : Icons.star_border,
+                          color: const Color(0xFFFF8C00),
+                          size: 36,
+                        ),
+                        onPressed: isSubmitting
+                            ? null
+                            : () =>
+                                setSheetState(() => rating = i + 1),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text("Komentar",
+                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: commentController,
+                    enabled: !isSubmitting,
+                    maxLines: 3,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: "Tulis komentar Anda...",
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      filled: true,
+                      fillColor: const Color(0xFF101D35),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const Text("Foto",
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 13)),
+                      const Spacer(),
+                      if (imageUrl != null)
+                        Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(imageUrl!,
+                                  height: 60,
+                                  width: 60,
+                                  fit: BoxFit.cover),
+                            ),
+                            Positioned(
+                              top: -4,
+                              right: -4,
+                              child: GestureDetector(
+                                onTap: isSubmitting
+                                    ? null
+                                    : () => setSheetState(
+                                        () => imageUrl = null),
+                                child: const CircleAvatar(
+                                  radius: 10,
+                                  backgroundColor: Colors.red,
+                                  child: Icon(Icons.close,
+                                      size: 12, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (imageUrl == null)
+                        GestureDetector(
+                          onTap: isSubmitting || isUploading
+                              ? null
+                              : () async {
+                                  final picker = ImagePicker();
+                                  final picked = await picker.pickImage(
+                                    source: ImageSource.gallery,
+                                    maxWidth: 1200,
+                                    imageQuality: 80,
+                                  );
+                                  if (picked == null) return;
+                                  setSheetState(
+                                      () => isUploading = true);
+                                  try {
+                                    final uploadedUrl =
+                                        await _uploadReviewImage(
+                                            picked.path);
+                                    if (uploadedUrl != null) {
+                                      setSheetState(() =>
+                                          imageUrl = uploadedUrl);
+                                    }
+                                  } finally {
+                                    setSheetState(
+                                        () => isUploading = false);
+                                  }
+                                },
+                          child: Container(
+                            height: 60,
+                            width: 60,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF101D35),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.white24),
+                            ),
+                            child: isUploading
+                                ? const Center(
+                                    child: SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2)),
+                                  )
+                                : const Icon(Icons.camera_alt_outlined,
+                                    color: Colors.white38),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 55,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: rating == 0
+                            ? Colors.grey
+                            : const Color(0xFFFF8C00),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: (rating == 0 || isSubmitting)
+                          ? null
+                          : () async {
+                              setSheetState(() => isSubmitting = true);
+                              try {
+                                await _submitReview(
+                                  rating,
+                                  commentController.text,
+                                  imageUrl,
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                _refreshDetail();
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context)
+                                      .showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          'Gagal menyimpan ulasan: $e'),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                setSheetState(
+                                    () => isSubmitting = false);
+                              }
+                            },
+                      icon: isSubmitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.send_rounded,
+                              color: Colors.white),
+                      label: Text(
+                        isSubmitting
+                            ? "Menyimpan..."
+                            : (isEdit ? "Simpan Perubahan" : "Kirim Ulasan"),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<String?> _uploadReviewImage(String filePath) async {
+    final token =
+        AuthService.accessToken?.replaceAll('"', '').trim();
+    if (token == null) return null;
+
+    final uri = Uri.parse(
+        '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/upload-review-gambar');
+    final request = http.MultipartRequest('POST', uri);
+    request.headers['Authorization'] = 'Bearer $token';
+    request.files
+        .add(await http.MultipartFile.fromPath('gambar', filePath));
+
+    try {
+      final response = await request.send();
+      if (response.statusCode == 200) {
+        final body =
+            json.decode(await response.stream.bytesToString());
+        return body['url'] as String?;
+      }
+    } catch (e) {
+      debugPrint("Upload review image error: $e");
+    }
+    return null;
+  }
+
+  Future<void> _submitReview(
+      int rating, String comment, String? gambarUrl) async {
+    final token =
+        AuthService.accessToken?.replaceAll('"', '').trim();
+    if (token == null) throw Exception("Token tidak ditemukan");
+
+    final body = <String, dynamic>{
+      'skor_review': rating,
+      'komentar_review': comment,
+    };
+    if (gambarUrl != null && gambarUrl.isNotEmpty) {
+      body['gambar_review'] = gambarUrl;
+    }
+
+    final response = await http.patch(
+      Uri.parse(
+          '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/review'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: json.encode(body),
+    );
+
+    if (response.statusCode == 200) return;
+    final errBody = json.decode(response.body);
+    throw Exception(errBody['message'] ?? 'Gagal menyimpan review');
+  }
+
+  Future<void> _deleteReview() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF101D35),
+        title: const Text('Hapus Ulasan',
+            style: TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold)),
+        content: const Text(
+            'Apakah Anda yakin ingin menghapus ulasan ini?',
+            style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child:
+                const Text('Batal', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final token =
+          AuthService.accessToken?.replaceAll('"', '').trim();
+      if (token == null) throw Exception("Token tidak ditemukan");
+
+      final response = await http.delete(
+        Uri.parse(
+            '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/review'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Ulasan berhasil dihapus'),
+                backgroundColor: Colors.green),
+          );
+        }
+        _refreshDetail();
+      } else {
+        final errBody = json.decode(response.body);
+        throw Exception(
+            errBody['message'] ?? 'Gagal menghapus ulasan');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Gagal menghapus ulasan: $e'),
+              backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   // ═════════════════════════════════════════════════════════════════════════

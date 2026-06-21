@@ -35,9 +35,14 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
 
   Future<void> _fetchBranchDetail() async {
     final data = await _cabangService.getCabangDetail(widget.idCabang);
+    final status = await _cabangService.getBranchStatus(widget.idCabang);
     if (mounted) {
       setState(() {
         _branchData = data;
+        if (status != null && data != null) {
+          _branchData!['is_open'] = status['is_open'];
+          _branchData!['is_libur'] = status['is_libur'];
+        }
         _isLoading = false;
       });
     }
@@ -235,13 +240,20 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   }
 
   Widget _buildBadges() {
+    final isOpen = _branchData?['is_open'] == true;
+    final isLibur = _branchData?['is_libur'] == true;
     return Wrap(
       spacing: 8,
       children: [
         _buildTag(Icons.favorite_border, "Disukai", Colors.pink),
         _buildTag(null, "Universal", Colors.blue),
         _buildTag(null, "Windows", Colors.blueAccent),
-        _buildTag(null, "Buka", const Color(0xFFFF8C00), isSolid: true),
+        _buildTag(
+          isOpen ? Icons.check_circle_rounded : Icons.block_rounded,
+          isLibur ? "Libur" : (isOpen ? "Buka" : "Tutup"),
+          isOpen ? Colors.green : Colors.red,
+          isSolid: true,
+        ),
       ],
     );
   }
@@ -296,14 +308,22 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   }
 
   Widget _buildOpeningHours() {
+    final isOpen = _branchData?['is_open'] == true;
+    final isLibur = _branchData?['is_libur'] == true;
+    final statusText = isLibur ? "Libur" : (isOpen ? "Buka" : "Tutup");
+    final statusColor = isLibur ? Colors.red : (isOpen ? Colors.green : Colors.red);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(12)),
-      child: const Row(
+      child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text("Jam Buka", style: TextStyle(color: Colors.white, fontSize: 13)),
-          Row(children: [Text("08:00 - 20:00", style: TextStyle(color: Colors.white38, fontSize: 13)), Icon(Icons.keyboard_arrow_down, color: Colors.white38)]),
+          const Text("Jam Buka", style: TextStyle(color: Colors.white, fontSize: 13)),
+          Row(children: [
+            Icon(isOpen ? Icons.check_circle_rounded : Icons.block_rounded, color: statusColor, size: 14),
+            const SizedBox(width: 6),
+            Text(statusText, style: TextStyle(color: statusColor, fontSize: 13, fontWeight: FontWeight.bold)),
+          ]),
         ],
       ),
     );

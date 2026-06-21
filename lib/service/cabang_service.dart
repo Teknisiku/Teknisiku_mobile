@@ -76,6 +76,28 @@ class CabangService {
     return [];
   }
 
+  /// Mengambil status buka/tutup untuk cabang tertentu
+  Future<Map<String, dynamic>?> getBranchStatus(String idCabang) async {
+    final token = AuthService.accessToken;
+    if (token == null) return null;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/jam_operasional/status?id_cabang=$idCabang"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(response.body);
+        if (data.isNotEmpty) return data.first;
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR getBranchStatus: $e");
+    }
+    return null;
+  }
+
   /// Mengambil detail produk berdasarkan ID katalog produk
   Future<Map<String, dynamic>?> getKatalogProdukDetail(String idProduk) async {
     final token = AuthService.accessToken;

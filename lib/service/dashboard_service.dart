@@ -134,6 +134,30 @@ class DashboardService {
     }
   }
 
+  /// ─── Fungsi: Status Buka/Tutup untuk semua cabang ───
+  Future<Map<String, dynamic>> getBranchStatusMap() async {
+    final headers = _authHeaders();
+    if (headers == null) return {};
+
+    try {
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/jam_operasional/status"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(response.body);
+        final Map<String, dynamic> statusMap = {};
+        for (var item in data) {
+          statusMap[item['id_cabang']] = item;
+        }
+        return statusMap;
+      }
+    } catch (e) {
+      print("DEBUG STATUS ERROR: $e");
+    }
+    return {};
+  }
+
   /// ─── Fungsi: User Profile ───
   Future<Map<String, dynamic>?> getUserProfile() async {
     try {

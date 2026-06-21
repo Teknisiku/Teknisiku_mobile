@@ -43,33 +43,48 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
         automaticallyImplyLeading: false, // Menghilangkan tombol back default jika ini halaman utama tab
       ),
       body: SafeArea(
-        child: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _invoicesFuture,
-          builder: (context, snapshot) {
-            // 1. Kondisi Loading saat menunggu response dari API Gateway
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: Color(0xFFFF8C00)), // Loading warna Orange menyala
-              );
-            }
+        child: RefreshIndicator(
+          color: const Color(0xFFFF8C00),
+          backgroundColor: const Color(0xFF020C1B),
+          onRefresh: () async {
+            _refreshInvoices();
+            await _invoicesFuture;
+          },
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: _invoicesFuture,
+            builder: (context, snapshot) {
+              // 1. Kondisi Loading saat menunggu response dari API Gateway
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(color: Color(0xFFFF8C00)), // Loading warna Orange menyala
+                );
+              }
 
-            // 2. Kondisi jika terjadi error atau data transaksi kosong
-            if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
-              return const Center(
-                child: Text(
-                  "Belum ada riwayat transaksi",
-                  style: TextStyle(color: Colors.grey, fontSize: 14),
+              // 2. Kondisi jika terjadi error atau data transaksi kosong
+              if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+                return ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    SizedBox(height: 200),
+                    Center(
+                      child: Text(
+                        "Belum ada riwayat transaksi",
+                        style: TextStyle(color: Colors.grey, fontSize: 14),
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              // 3. Kondisi saat data transaksi berhasil didapatkan
+              final invoices = snapshot.data!;
+
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                itemCount: invoices.length,
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
                 ),
-              );
-            }
-
-            // 3. Kondisi saat data transaksi berhasil didapatkan
-            final invoices = snapshot.data!;
-
-            return ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              itemCount: invoices.length,
-              physics: const BouncingScrollPhysics(),
               itemBuilder: (context, index) {
                 final item = invoices[index];
                 
@@ -117,6 +132,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
               },
             );
           },
+        ),
         ),
       ),
     );
