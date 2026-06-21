@@ -206,10 +206,10 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
       backgroundColor: const Color(0xFF020C1B),
       body: Stack(
         children: [
-          // 1. KONTEN UTAMA DENGAN SCROLL
+          // 1. KONTEN UTAMA DENGAN SCROLL VERTICAL
           Positioned.fill(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 180), 
+              padding: const EdgeInsets.only(bottom: 180),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -241,21 +241,42 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   }
 
   Widget _buildTabContent() {
+    return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        final tabs = ["Deskripsi", "jasa", "Produk"];
+        final currentIndex = tabs.indexOf(_selectedTab);
+        if (details.primaryVelocity! < 0 && currentIndex < tabs.length - 1) {
+          setState(() => _selectedTab = tabs[currentIndex + 1]);
+        } else if (details.primaryVelocity! > 0 && currentIndex > 0) {
+          setState(() => _selectedTab = tabs[currentIndex - 1]);
+        }
+      },
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: _buildCurrentTab(),
+      ),
+    );
+  }
+
+  Widget _buildCurrentTab() {
     switch (_selectedTab) {
       case "jasa":
         return CabangJasaTab(
+          key: const ValueKey("jasa"),
           idCabang: widget.idCabang,
           selectedDevice: _selectedDevice,
           onSelectDevice: _showDevicePicker,
         );
       case "Produk":
         return CabangKomponenTab(
+          key: const ValueKey("produk"),
           idCabang: widget.idCabang,
           selectedDevice: _selectedDevice,
           onSelectDevice: _showDevicePicker,
         );
       default:
         return Column(
+          key: const ValueKey("deskripsi"),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildStoreInfo(),
