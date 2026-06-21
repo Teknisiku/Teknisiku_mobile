@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/service/favorit_service.dart';
 import 'package:teknisiku/pages/user/cabang_detail.dart';
 import 'package:teknisiku/pages/user/detail_toko_page.dart';
 import 'package:teknisiku/pages/user/toko_lengkap.dart';
@@ -16,11 +18,16 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   final DashboardService _dashboardService = DashboardService();
+  final FavoritService _favoritService = FavoritService();
   String _selectedFilter = "Terdekat";
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<Map<String, dynamic>>> _brandsFuture; 
   late Future<List<Map<String, dynamic>>> _branchesFuture; 
   Position? _currentPosition;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  Timer? _debounceTimer;
+  final Set<String> _favoritIds = <String>{};
 
   @override
   void initState() {
@@ -28,10 +35,54 @@ class _DashboardPageState extends State<DashboardPage> {
     _initData();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _debounceTimer?.cancel();
+    super.dispose();
+  }
+
   void _initData() {
     _profileFuture = _dashboardService.getUserProfile();
     _brandsFuture = _dashboardService.getGroupedBrands(); 
     _branchesFuture = _fetchAndProcessBranches();
+    _loadFavoritIds();
+  }
+
+  Future<void> _loadFavoritIds() async {
+    try {
+      final list = await _favoritService.getFavoritSaya();
+      if (mounted) {
+        final ids = list
+            .where((f) => f['id_cabang'] != null)
+            .map((f) => f['id_cabang'].toString())
+            .toSet();
+        setState(() {
+          _favoritIds
+            ..clear()
+            ..addAll(ids);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFavorit(String idCabang) async {
+    final isFav = _favoritIds.contains(idCabang);
+    bool success;
+    if (isFav) {
+      success = await _favoritService.hapusFavorit(idCabang);
+    } else {
+      success = await _favoritService.tambahFavorit(idCabang);
+    }
+    if (mounted && success) {
+      setState(() {
+        if (isFav) {
+          _favoritIds.remove(idCabang);
+        } else {
+          _favoritIds.add(idCabang);
+        }
+      });
+    }
   }
 
   Future<List<Map<String, dynamic>>> _fetchAndProcessBranches() async {
@@ -130,10 +181,6 @@ class _DashboardPageState extends State<DashboardPage> {
                     const SizedBox(height: 20),
                     _buildHeader(),
                     const SizedBox(height: 24),
-                    _buildSearchBar(),
-                    const SizedBox(height: 16),
-                    _buildFilterSection(),
-                    const SizedBox(height: 28),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: _buildSectionTitle(
@@ -146,7 +193,11 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
                     const SizedBox(height: 16),
                     _buildHorizontalBranches(), 
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
+                    _buildSearchBar(),
+                    const SizedBox(height: 12),
+                    _buildFilterSection(),
+                    const SizedBox(height: 16),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: _buildSectionTitle("Untuk Anda"),
@@ -238,15 +289,31 @@ Widget _buildHeader() {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Colors.white10),
         ),
-        child: const TextField(
-          style: TextStyle(color: Colors.white, fontSize: 14),
+        child: TextField(
+          controller: _searchController,
+          style: const TextStyle(color: Colors.white, fontSize: 14),
           decoration: InputDecoration(
             hintText: "Cari cabang brand atau lokasi service...",
-            hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
-            prefixIcon: Icon(Icons.search, color: Colors.grey, size: 20),
+            hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
+            prefixIcon: const Icon(Icons.search, color: Colors.grey, size: 20),
+            suffixIcon: _searchController.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear, color: Colors.grey, size: 18),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  )
+                : null,
             border: InputBorder.none,
-            contentPadding: EdgeInsets.symmetric(vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
           ),
+          onChanged: (value) {
+            _debounceTimer?.cancel();
+            _debounceTimer = Timer(const Duration(milliseconds: 300), () {
+              setState(() => _searchQuery = value);
+            });
+          },
         ),
       ),
     );
@@ -355,6 +422,7 @@ Widget _buildHeader() {
         margin: const EdgeInsets.only(right: 15),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
+          shape: BoxShape.rectangle,
           image: DecorationImage(
             image: NetworkImage(bgImage.isNotEmpty ? bgImage : 'https://sscqrvgfszvahkexzfeh.supabase.co/storage/v1/object/public/teknisiku_storage/gambar/cabang_gambar/1779112457910-xiaomi-service-center-1.jpg'),
             fit: BoxFit.cover,
@@ -391,7 +459,7 @@ Widget _buildHeader() {
                         borderRadius: BorderRadius.circular(6),
                         child: Image.network(
                           logoUrl, 
-                          fit: BoxFit.contain, 
+                          fit: BoxFit.cover, 
                           errorBuilder: (_, __, ___) => const Icon(Icons.storefront, size: 22, color: Color(0xFF1E6AFB)),
                         ),
                       )
@@ -411,15 +479,26 @@ Widget _buildHeader() {
                 ],
               ),
               const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () => _navigateToDetail(idToko, title, logoUrl, deskripsi),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E6AFB),
-                  minimumSize: const Size(double.infinity, 34),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => _navigateToDetail(idToko, title, logoUrl, deskripsi),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: const Color(0xFF1E6AFB).withValues(alpha: 0.80),
+                    side: const BorderSide(color: Color(0xFF1E6AFB), width: 1),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text("Pelajari lebih lanjut", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.arrow_forward_ios, size: 10, color: Colors.white),
+                    ],
+                  ),
                 ),
-                child: const Text("Pelajari lebih lanjut", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -439,32 +518,46 @@ Widget _buildHeader() {
           }
 
           final branches = snapshot.data ?? [];
-          if (branches.isEmpty) {
+          final filteredBranches = _searchQuery.isEmpty
+              ? branches
+              : branches.where((b) {
+                  final nama = (b['nama_cabang'] ?? '').toString().toLowerCase();
+                  final alamat = (b['alamat_lengkap'] ?? '').toString().toLowerCase();
+                  final q = _searchQuery.toLowerCase();
+                  return nama.contains(q) || alamat.contains(q);
+                }).toList();
+
+          if (filteredBranches.isEmpty) {
             return const Center(child: Text("Tidak ada toko ditemukan", style: TextStyle(color: Colors.white60, fontSize: 13)));
           }
 
           return GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: branches.length,
+            itemCount: filteredBranches.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
-              childAspectRatio: 0.73,
+              childAspectRatio: 0.65,
             ),
             itemBuilder: (context, index) {
-              final item = branches[index];
-              
+              final item = filteredBranches[index];
+              final idCabang = (item['id_cabang'] ?? item['id'] ?? '').toString();
               final isOpen = item['is_open'] == true;
+              final ratingVal = item['rating'];
+              final ratingStr = ratingVal != null ? ratingVal.toString() : null;
               return _buildShopCard(
-                idCabang: (item['id_cabang'] ?? item['id'] ?? '').toString(),
+                idCabang: idCabang,
                 name: item['nama_cabang'] ?? "Jakarta Service Center",
-                rating: (item['rating'] ?? "4.5").toString(),
+                rating: ratingStr,
                 imageUrl: item['gambar'],
                 address: item['alamat_lengkap'] ?? "-",
+                deskripsi: item['deskripsi_toko']?.toString() ?? '',
                 distance: item['distance'],
                 isOpen: isOpen,
+                isFavorit: _favoritIds.contains(idCabang),
+                onFavoritTap: () => _toggleFavorit(idCabang),
               );
             },
           );
@@ -476,15 +569,19 @@ Widget _buildHeader() {
   Widget _buildShopCard({
     required String idCabang,
     required String name,
-    required String rating,
+    String? rating,
     String? imageUrl,
     required String address,
+    String deskripsi = '',
     double? distance,
     bool isOpen = false,
+    bool isFavorit = false,
+    VoidCallback? onFavoritTap,
   }) {
     String distanceText = distance != null && distance != double.infinity 
         ? "${distance.toStringAsFixed(1)} km" 
         : "- km";
+    String ratingDisplay = rating != null && rating != '0' && rating != '0.0' ? rating : '-';
 
     return GestureDetector(
       onTap: () {
@@ -505,22 +602,47 @@ Widget _buildHeader() {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Stack(
-                children: [
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Stack(
+                  children: [
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      image: imageUrl != null && imageUrl.isNotEmpty ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover) : null,
-                      color: Colors.white10,
+                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white10,
+                          image: imageUrl != null && imageUrl.isNotEmpty ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover) : null,
+                        ),
+                        child: imageUrl == null || imageUrl.isEmpty ? const Icon(Icons.image_outlined, color: Colors.grey) : null,
+                      ),
                     ),
-                    child: imageUrl == null || imageUrl.isEmpty ? const Icon(Icons.image_outlined, color: Colors.grey) : null,
-                  ),
+                    // Favorit Button
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: GestureDetector(
+                        onTap: onFavoritTap,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF020C1B).withOpacity(0.9),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isFavorit ? Icons.favorite : Icons.favorite_border,
+                            color: isFavorit ? Colors.red : Colors.white70,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
                   // Status Badge
                   Positioned(
-                    top: 12,
-                    right: 12,
+                    top: 8,
+                    right: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -547,6 +669,7 @@ Widget _buildHeader() {
                 ],
               ),
             ),
+            ),
             Padding(
               padding: const EdgeInsets.only(left: 10, right: 10, bottom: 12, top: 4),
               child: Column(
@@ -554,12 +677,31 @@ Widget _buildHeader() {
                 children: [
                   Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
-                  Text(address, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 10)),
-                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.location_on, color: Colors.grey, size: 12),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(address, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 10)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: 36,
+                    child: Text(
+                      deskripsi.isNotEmpty ? deskripsi : '',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white60, fontSize: 9),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
                       const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 15),
-                      Text(" $rating", style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      Text(" $ratingDisplay", style: const TextStyle(color: Colors.white70, fontSize: 11)),
                       const Spacer(),
                       const Icon(Icons.location_on, color: Colors.grey, size: 12),
                       const SizedBox(width: 2),
