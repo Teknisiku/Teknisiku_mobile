@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:teknisiku/service/notification_service.dart';
+import 'package:teknisiku/pages/user/invoice_detail_page.dart';
+import 'package:teknisiku/pages/user/daftar_invoice.dart';
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key});
@@ -125,10 +128,46 @@ class _NotificationPageState extends State<NotificationPage> {
                       type: item['type'] ?? 'default',
                       onDelete: () => _showDeleteDialog(context, notifId),
                       onTap: () async {
+                        // Mark read if needed
                         if (item['is_read'] == false) {
                           await _notificationService.markAsRead(notifId);
-                          // Stream should update automatically, but we can nudge if needed
                         }
+
+                        // Try to extract transaksi id from common fields and navigate to detail
+                        String? trxId;
+                        try {
+                          if (item.containsKey('data') && item['data'] != null) {
+                            final dataField = item['data'];
+                            if (dataField is Map && dataField['id_transaksi'] != null) {
+                              trxId = dataField['id_transaksi'].toString();
+                            } else if (dataField is String) {
+                              try {
+                                final parsed = jsonDecode(dataField);
+                                if (parsed is Map && parsed['id_transaksi'] != null) trxId = parsed['id_transaksi'].toString();
+                                if (parsed is Map && parsed['relation_id'] != null && trxId == null) trxId = parsed['relation_id'].toString();
+                              } catch (_) {}
+                            }
+                          }
+
+                          if (trxId == null) {
+                            if (item['relation_id'] != null) trxId = item['relation_id'].toString();
+                            else if (item['id_transaksi'] != null) trxId = item['id_transaksi'].toString();
+                            else if (item['ref_id'] != null) trxId = item['ref_id'].toString();
+                          }
+                        } catch (_) { trxId = null; }
+
+                        if (trxId != null && trxId.isNotEmpty) {
+                          // Open invoice detail page
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetailPage(idTransaksi: trxId!)));
+                        } else {
+                          // fallback: open invoice list
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const DaftarInvoicePage()));
+                        }
+
+                        // Auto-delete the notification after a short delay so UI disappears
+                        Future.delayed(const Duration(seconds: 3), () async {
+                          await _notificationService.deleteNotification(notifId);
+                        });
                       },
                     ),
                   ),

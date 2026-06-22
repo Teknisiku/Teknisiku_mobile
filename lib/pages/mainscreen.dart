@@ -12,9 +12,11 @@ import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
+import 'package:teknisiku/pages/user/invoice_detail_page.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
 import 'package:teknisiku/pages/nonuser/qr_scan_page.dart';
 import 'package:teknisiku/main.dart'; // Import routeObserver dari main.dart
+import 'dart:convert';
 import 'package:teknisiku/pages/nonuser/cabang_page.dart';
 import 'package:teknisiku/pages/nonuser/jasa_page.dart';
 import 'package:teknisiku/service/notification_service.dart';
@@ -79,7 +81,36 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
                   action: SnackBarAction(
                     label: 'LIHAT',
                     textColor: const Color(0xFFFF8C00),
-                    onPressed: () {},
+                    onPressed: () {
+                      // Try to navigate to invoice detail if notif refers to a transaksi id
+                      String? trxId;
+                      try {
+                        // data may be Map or a JSON-encoded String
+                        if (latest.containsKey('data') && latest['data'] != null) {
+                          final dataField = latest['data'];
+                          if (dataField is Map && dataField['id_transaksi'] != null) {
+                            trxId = dataField['id_transaksi'].toString();
+                          } else if (dataField is String) {
+                            try {                               final parsed = jsonDecode(dataField);                               if (parsed is Map && parsed['id_transaksi'] != null) trxId = parsed['id_transaksi'].toString();                             } catch (_) {}
+                          }
+                        }
+
+                        if (trxId == null) {
+                          if (latest['relation_id'] != null) trxId = latest['relation_id'].toString();
+                          else if (latest['id_transaksi'] != null) trxId = latest['id_transaksi'].toString();
+                          else if (latest['ref_id'] != null) trxId = latest['ref_id'].toString();
+                        }
+                      } catch (_) { trxId = null; }
+
+                      // Hide current SnackBar then navigate
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                      if (trxId != null && trxId.isNotEmpty) {
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => InvoiceDetailPage(idTransaksi: trxId!)));
+                      } else {
+                        // fallback to invoice list
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DaftarInvoicePage()));
+                      }
+                    },
                   ),
                 ),
               );
