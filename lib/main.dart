@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:teknisiku/pages/splash_screen.dart';
 import 'package:teknisiku/pages/auth/login.dart';
 import 'package:teknisiku/pages/auth/costumize_profile.dart'; // Import this
 import 'package:teknisiku/pages/mainscreen.dart';
@@ -78,9 +79,8 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       // Gunakan status login dan isNewUser untuk menentukan halaman awal
-      home: isLoggedIn
-          ? (isNewUser ? const CustomizeProfilePage() : const MainScreen())
-          : const LoginPage(),
+       home: const SplashScreen(),
+
       routes: {
         '/login': (context) => const LoginPage(),
         '/dashboard': (context) => const MainScreen(),

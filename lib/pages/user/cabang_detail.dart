@@ -874,7 +874,7 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_selectedTab == "Produk") ...[
-              _buildCheckoutBar(),
+              // _buildCheckoutBar(),
               const SizedBox(height: 12),
             ],
             _buildConsultationBar(),
