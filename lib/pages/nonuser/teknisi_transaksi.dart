@@ -61,6 +61,38 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     }
   }
 
+  /// Membuka WhatsApp menuju nomor telepon pelanggan.
+  /// Menerima format nomor lokal (08xx) maupun internasional (+62/62xx).
+  Future<void> _bukaWhatsapp(String? noTelp) async {
+    if (noTelp == null || noTelp.trim().isEmpty || noTelp.trim() == '-') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nomor telepon pelanggan tidak tersedia')),
+      );
+      return;
+    }
+
+    final cleaned = noTelp.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleaned.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nomor telepon tidak valid')),
+      );
+      return;
+    }
+
+    final String waNumber = cleaned.startsWith('0')
+        ? '62${cleaned.substring(1)}'
+        : (cleaned.startsWith('62') ? cleaned : '62$cleaned');
+
+    final uri = Uri.parse('https://wa.me/$waNumber');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tidak dapat membuka WhatsApp')),
+      );
+    }
+  }
+
   void _navigateToPilihItem() async {
     final result = await Navigator.push(
       context,
@@ -126,13 +158,28 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     bool canExitOrCancel = (status == 'menunggu'); 
     bool isReadOnly = (status == 'selesai' || status == 'dibatalkan');
 
+    final String noTelpPelanggan = _transaksi?['pengguna']?['no_telp']?.toString() ?? '';
+
+    final List gambarKonsultasi = (_transaksi?['gambar_konsultasi'] is List)
+        ? _transaksi!['gambar_konsultasi'] as List
+        : [];
+
+    final String deskripsiKonsultasi =
+        (_transaksi?['deskripsi_konsultasi'] != null &&
+                _transaksi!['deskripsi_konsultasi'].toString().isNotEmpty)
+            ? _transaksi!['deskripsi_konsultasi'].toString()
+            : "Tidak ada deskripsi konsultasi";
+
+    final String tipeAntrian =
+        (_transaksi?['tipe_antrian'] ?? 'regular').toString().toLowerCase();
+
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
       appBar: AppBar(
         backgroundColor: const Color(0xFF020C1B),
         elevation: 0,
         centerTitle: true,
-        title: Text("Pengerjaan Servis", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+        title: const Text("Pengerjaan Servis", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
         leading: IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 20), onPressed: () => Navigator.pop(context)),
       ),
       body: SingleChildScrollView(
@@ -176,7 +223,8 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
               title: _transaksi?['pengguna']?['nama']?.toString() ?? "-",
               subtitle: "Pemilik Perangkat",
               icon: Icons.person_rounded,
-              extra: _transaksi?['pengguna']?['no_telp']?.toString() ?? "-",
+              extra: noTelpPelanggan.isNotEmpty ? noTelpPelanggan : "-",
+              trailing: _buildWhatsappButton(noTelpPelanggan),
             ),
             const SizedBox(height: 12),
             _buildInfoCard(
@@ -184,6 +232,75 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
               subtitle: "Jenis Perangkat",
               icon: Icons.laptop_mac_rounded,
               extra: "S/N: ${_transaksi?['perangkat']?['sn']?.toString() ?? "-"}",
+            ),
+            const SizedBox(height: 24),
+
+            // MENU ANTRIAN
+            _buildSectionTitle("Menu Antrian"),
+            Row(children: [
+              Expanded(
+                child: _buildAntrianCard(
+                  "Regular", "Gratis", "1 - 2 Hari",
+                  tipeAntrian == 'regular',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildAntrianCard(
+                  "Express", "Rp. 25.000", "< 1 Hari",
+                  tipeAntrian == 'express',
+                ),
+              ),
+            ]),
+            const SizedBox(height: 24),
+
+            // FOTO KERUSAKAN
+            if (gambarKonsultasi.isNotEmpty) ...[
+              _buildSectionTitle("Foto Kerusakan"),
+              SizedBox(
+                height: 150,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: gambarKonsultasi.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final img = gambarKonsultasi[index];
+                    final String url = img is Map
+                        ? (img['url_gambar']?.toString() ?? '')
+                        : '';
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        url,
+                        width: 200,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 200,
+                          color: Colors.white10,
+                          child: const Icon(Icons.broken_image, color: Colors.white24),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+
+            // DESKRIPSI KONSULTASI
+            _buildSectionTitle("Deskripsi Konsultasi"),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0A192F),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.2)),
+              ),
+              child: Text(
+                deskripsiKonsultasi,
+                style: const TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
+              ),
             ),
             const SizedBox(height: 24),
             
@@ -204,6 +321,44 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
       ),
     );
   }
+
+  Widget _buildWhatsappButton(String noTelp) {
+    return GestureDetector(
+      onTap: () => _bukaWhatsapp(noTelp),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF25D366).withOpacity(0.15),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF25D366).withOpacity(0.4)),
+        ),
+        child: const Icon(Icons.chat_outlined, color: Color(0xFF25D366), size: 20),
+      ),
+    );
+  }
+
+  Widget _buildAntrianCard(String title, String price, String time, bool active) =>
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF0A192F) : const Color(0xFF0A192F).withOpacity(0.4),
+          border: active ? Border.all(color: const Color(0xFF1E6AFB), width: 1.5) : Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.15)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(children: [
+          Text(title,
+              style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 4),
+          Text(price,
+              style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 5),
+          const Text("Estimasi",
+              style: TextStyle(color: Colors.grey, fontSize: 10)),
+          Text(time,
+              style: const TextStyle(color: Colors.white, fontSize: 12)),
+        ]),
+      );
 
   Widget _buildTimeline(String currentStatus) {
     int currentIndex = _statusSteps.indexOf(currentStatus);
@@ -360,7 +515,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     );
   }
 
-  Widget _buildInfoCard({required String title, required String subtitle, required IconData icon, required String extra}) {
+  Widget _buildInfoCard({required String title, required String subtitle, required IconData icon, required String extra, Widget? trailing}) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -385,7 +540,11 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
                 Text(extra, style: const TextStyle(color: Colors.grey, fontSize: 11)),
               ],
             ),
-          )
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 12),
+            trailing,
+          ],
         ],
       ),
     );
@@ -628,7 +787,6 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
       backgroundColor: const Color(0xFF0A192F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (context) {
-        // Gabungkan methods dari DB dengan Cash (Default) jika belum ada
         bool hasCash = methods.any((m) => m['jenis_pembayaran'] == 'Cash');
         
         return Container(
@@ -711,7 +869,6 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
       final url = Uri.parse(result['redirect_url']);
       if (await canLaunchUrl(url)) {
         await launchUrl(url, mode: LaunchMode.externalApplication);
-        // After launching, move status to waiting payment
         await _transaksiService.lanjutkanStep(widget.idTransaksi);
         await _fetchData();
       } else {
@@ -738,7 +895,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         child: const Row(
           children: [
             Icon(Icons.info_outline_rounded, color: Color(0xFF1E6AFB), size: 24),
-            const SizedBox(width: 14),
+            SizedBox(width: 14),
             Expanded(child: Text("Anda harus mengambil pesanan ini terlebih dahulu sebelum dapat melanjutkan ke tahap berikutnya.", style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4))),
           ],
         ),
@@ -766,7 +923,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
               child: const Row(
                 children: [
                   Icon(Icons.hourglass_empty_rounded, color: Color(0xFFFF8C00), size: 24),
-                  const SizedBox(width: 14),
+                  SizedBox(width: 14),
                   Expanded(child: Text("Menunggu persetujuan pelanggan. Anda dapat mengubah item jika diperlukan.", style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4))),
                 ],
               ),
