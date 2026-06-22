@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/jasa_service.dart';
 import 'edit_jasa_page.dart';
 
@@ -21,6 +22,12 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
   bool _updatingStatus = false;
   List<String> _gambarList = [];
   int _currentGambarIndex = 0;
+
+  // Cek apakah user adalah teknisi (Read-Only)
+  bool get _isReadOnly {
+    final role = (AuthService.currentUserProfile?['role'] ?? 'user').toString().toLowerCase();
+    return role == 'teknisi';
+  }
 
   @override
   void initState() {
@@ -59,6 +66,7 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
   }
 
   Future<void> _toggleStatus(bool val) async {
+    if (_isReadOnly) return; // Keamanan tambahan
     final String idJasa = (widget.jasaData['id_katalog_jasa'] ?? widget.jasaData['id_jasa'] ?? widget.jasaData['id'] ?? '').toString();
     final String namaLayanan = widget.jasaData['nama_layanan'] ?? '';
     
@@ -308,7 +316,7 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
           ),
         ),
         title: const Text('Detail Jasa', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        actions: [
+        actions: _isReadOnly ? [] : [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: Colors.white),
             color: cardBg,
@@ -364,27 +372,29 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
                         const SizedBox(height: 20),
 
                         // Toggle Status Container
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(12)),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Status Jasa (Semua Cabang)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                                  const SizedBox(height: 2),
-                                  Text(_isStatusAktif ? 'Jasa tersedia untuk dipesan' : 'Jasa tidak tersedia sementara', style: TextStyle(color: _isStatusAktif ? Colors.greenAccent : Colors.white38, fontSize: 12)),
-                                ],
-                              ),
-                              _updatingStatus 
-                                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: accentColor, strokeWidth: 2))
-                                  : Switch(value: _isStatusAktif, onChanged: _toggleStatus, activeColor: accentColor),
-                            ],
+                        if (!_isReadOnly) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(12)),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Status Jasa (Semua Cabang)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                                    const SizedBox(height: 2),
+                                    Text(_isStatusAktif ? 'Jasa tersedia untuk dipesan' : 'Jasa tidak tersedia sementara', style: TextStyle(color: _isStatusAktif ? Colors.greenAccent : Colors.white38, fontSize: 12)),
+                                  ],
+                                ),
+                                _updatingStatus 
+                                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: accentColor, strokeWidth: 2))
+                                    : Switch(value: _isStatusAktif, onChanged: _toggleStatus, activeColor: accentColor),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 20),
+                          const SizedBox(height: 20),
+                        ],
 
                         _infoCard(icon: Icons.verified_outlined, label: 'Garansi Layanan', value: widget.jasaData['garansi'] ?? 'Tidak ada'),
                         const SizedBox(height: 20),
