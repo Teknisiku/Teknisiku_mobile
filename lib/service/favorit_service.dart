@@ -69,6 +69,22 @@ class FavoritService {
     }
   }
 
+  Future<bool> tambahFavorit(String idCabang) async {
+    try {
+      final idUser = AuthService.currentUserProfile?['id_user'];
+      if (idUser == null) return false;
+
+      await _supabase
+          .from('favorit_cabang')
+          .insert({ 'id_user': idUser, 'id_cabang': idCabang.trim() });
+
+      return true;
+    } catch (e) {
+      debugPrint("❌ [tambahFavorit] Error: $e");
+      return false;
+    }
+  }
+
   Future<bool> hapusFavorit(String idCabang) async {
     try {
       final idUser = AuthService.currentUserProfile?['id_user'];

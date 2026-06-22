@@ -167,7 +167,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       const DashboardPage(),
       const DaftarCabangPage(),
       const DaftarInvoicePage(),
-      const ChatListPage(),
+      // const ChatListPage(),
       const SettingPage(),
     ];
 
@@ -190,7 +190,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
           BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: "Beranda"),
           BottomNavigationBarItem(icon: Icon(Icons.storefront), label: "Cabang"),
           BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: "Pesanan"),
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
+          // BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "Pesan"),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "Profil"),
         ],
       ),

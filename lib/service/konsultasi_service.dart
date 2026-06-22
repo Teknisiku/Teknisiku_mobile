@@ -77,4 +77,38 @@ class KonsultasiService {
       return null;
     }
   }
+
+  Future<Map<String, dynamic>?> getAntrianSettingsByCabang(String idCabang) async {
+    final token = AuthService.accessToken;
+    if (token == null) return null;
+
+    try {
+      final cleanToken = token.replaceAll('"', '').trim();
+      final headers = {'Authorization': 'Bearer $cleanToken'};
+
+      // 1. Ambil detail cabang untuk mendapatkan id_toko
+      final resCabang = await http.get(
+        Uri.parse("$gatewayUrl/cabang/$idCabang"),
+        headers: headers,
+      );
+
+      if (resCabang.statusCode != 200) return null;
+      final idToko = json.decode(resCabang.body)['id_toko'];
+
+      if (idToko == null) return null;
+
+      // 2. Ambil pengaturan antrian toko
+      final resSettings = await http.get(
+        Uri.parse("$gatewayUrl/toko/antrian-settings/$idToko"),
+        headers: headers,
+      );
+
+      if (resSettings.statusCode == 200) {
+        return json.decode(resSettings.body);
+      }
+    } catch (e) {
+      debugPrint("Error getAntrianSettingsByCabang: $e");
+    }
+    return null;
+  }
 }

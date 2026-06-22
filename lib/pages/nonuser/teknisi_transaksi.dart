@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/teknisi_transaksi_service.dart';
 import 'package:teknisiku/service/teknisi_service.dart';
@@ -122,7 +121,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     final isAssignedToMe = _idTeknisi != null && idTeknisiTrx == _idTeknisi;
     final isNotTaken = idTeknisiTrx.isEmpty || idTeknisiTrx == "null";
     
-    bool canChangeItems = (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'dikerjakan');
+    bool canChangeItems = (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'dikerjakan') && status != 'verifikasi_perubahan';
     bool canExitOrCancel = (status == 'menunggu'); 
     bool isReadOnly = (status == 'selesai' || status == 'dibatalkan');
 
@@ -522,6 +521,16 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     for (var l in _selectedLayanan) { total += _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']); }
     for (var p in _selectedProduk) { total += _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']) * (p['jumlah'] ?? 1); }
 
+    // TAMBAHKAN BIAYA ANTRIAN
+    double feeAntrian = 0;
+    final String tipe = _transaksi?['tipe_antrian']?.toString().toLowerCase() ?? 'regular';
+    if (tipe == 'express') {
+      feeAntrian = _parsePrice(_transaksi?['antrian_settings']?['harga_express'] ?? 25000);
+    } else {
+      feeAntrian = _parsePrice(_transaksi?['antrian_settings']?['harga_regular'] ?? 0);
+    }
+    total += feeAntrian;
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -533,17 +542,31 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFFF8C00).withOpacity(0.4), width: 1.5),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
         children: [
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          if (feeAntrian > 0) ...[
+             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("Biaya Antrian ($tipe)", style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text("Rp ${NumberFormat('#,###', 'id').format(feeAntrian)}", style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ],
+            ),
+            const Divider(color: Colors.white10, height: 20),
+          ],
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("Total Estimasi", style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
-              Text("Pembayaran", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Total Estimasi", style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
+                  Text("Pembayaran", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Text(NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 24, fontWeight: FontWeight.bold)),
             ],
           ),
-          Text(NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 24, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -610,119 +633,6 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     );
   }
 
-  void _showPaymentSelection() async {
-    final String? idToko = _transaksi?['cabang']?['id_toko']?.toString();
-    if (idToko == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("ID Toko tidak ditemukan")));
-      return;
-    }
-
-    setState(() => _isSaving = true);
-    final methods = await _transaksiService.getPaymentMethods(idToko);
-    setState(() => _isSaving = false);
-
-    if (!mounted) return;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF0A192F),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) {
-        // Gabungkan methods dari DB dengan Cash (Default) jika belum ada
-        bool hasCash = methods.any((m) => m['jenis_pembayaran'] == 'Cash');
-        
-        return Container(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text("Pilih Metode Pembayaran", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 20),
-              if (!hasCash)
-                _buildPaymentMethodTile("Tunai / Cash", Icons.payments_rounded, () {
-                  Navigator.pop(context);
-                  _handleAction(() => _transaksiService.lanjutkanStep(widget.idTransaksi), "Berhasil beralih ke pembayaran tunai");
-                }),
-              ...methods.map((m) {
-                IconData icon = Icons.payments_rounded;
-                if (m['jenis_pembayaran'] == 'QRIS') icon = Icons.qr_code_scanner_rounded;
-                if (m['jenis_pembayaran'] == 'VA') icon = Icons.account_balance_rounded;
-                
-                return _buildPaymentMethodTile(
-                  "${m['jenis_pembayaran']} (${m['nama_penyedia']})", 
-                  icon, 
-                  () {
-                    Navigator.pop(context);
-                    if (m['nama_penyedia'] == 'Midtrans') {
-                      _processMidtransPayment();
-                    } else if (m['jenis_pembayaran'] == 'Cash') {
-                      _handleAction(() => _transaksiService.lanjutkanStep(widget.idTransaksi), "Berhasil beralih ke pembayaran tunai");
-                    }
-                  }
-                );
-              }),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPaymentMethodTile(String title, IconData icon, VoidCallback onTap) {
-    return ListTile(
-      leading: Icon(icon, color: const Color(0xFFFF8C00)),
-      title: Text(title, style: const TextStyle(color: Colors.white)),
-      onTap: onTap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    );
-  }
-
-  Future<void> _processMidtransPayment() async {
-    setState(() => _isSaving = true);
-    double total = 0;
-    for (var l in _selectedLayanan) { total += _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']); }
-    for (var p in _selectedProduk) { total += _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']) * (p['jumlah'] ?? 1); }
-
-    final result = await _transaksiService.createMidtransTransaction(
-      idTransaksi: widget.idTransaksi,
-      amount: total,
-      customerDetails: {
-        'first_name': _transaksi?['pengguna']?['nama'] ?? 'Pelanggan',
-        'phone': _transaksi?['pengguna']?['no_telp'] ?? '',
-      },
-      itemDetails: [
-        ..._selectedLayanan.map((l) => {
-          'id': l['id_katalog_jasa'].toString(),
-          'price': _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']),
-          'quantity': 1,
-          'name': l['katalog_jasa']?['nama_layanan'] ?? 'Jasa'
-        }),
-        ..._selectedProduk.map((p) => {
-          'id': p['id_katalog_produk'].toString(),
-          'price': _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']),
-          'quantity': p['jumlah'] ?? 1,
-          'name': p['katalog_produk']?['nama_produk'] ?? 'Produk'
-        }),
-      ]
-    );
-
-    if (result != null && result['redirect_url'] != null) {
-      final url = Uri.parse(result['redirect_url']);
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-        // After launching, move status to waiting payment
-        await _transaksiService.lanjutkanStep(widget.idTransaksi);
-        await _fetchData();
-      } else {
-         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tidak dapat membuka URL pembayaran")));
-      }
-    } else {
-       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal membuat transaksi Midtrans")));
-    }
-    setState(() => _isSaving = false);
-  }
-
   Widget _buildFooterActions(String status, bool isAssignedToMe, bool isReadOnly) {
     if (_isSaving) return const Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00)));
     if (isReadOnly) return const SizedBox();
@@ -775,6 +685,86 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
       );
     }
 
+    if (status == 'menunggu pembayaran') {
+      final String metodeBayar = _transaksi?['metode_bayar']?.toString().toLowerCase() ?? 'cash';
+
+      if (metodeBayar == 'cash') {
+        // Teknisi: konfirmasi pembayaran tunai
+        return _buildPrimaryButton(
+          "KONFIRMASI PEMBAYARAN TUNAI",
+          Colors.green,
+          () => _confirmNextStep("Konfirmasi Pembayaran", status),
+          icon: Icons.verified_rounded,
+        );
+      } else {
+        // Online payment (Midtrans, dll) — menunggu pembayaran dari pengguna
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E6AFB).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.3)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.hourglass_empty_rounded, color: Color(0xFF1E6AFB), size: 24),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Menunggu Pembayaran",
+                      style: TextStyle(color: Color(0xFF1E6AFB), fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      "Pelanggan sedang melakukan pembayaran secara online. Status akan berubah otomatis setelah pembayaran dikonfirmasi.",
+                      style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+
+    if (status == 'verifikasi_perubahan') {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFF8C00).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFF8C00).withOpacity(0.3)),
+        ),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.hourglass_empty_rounded, color: Color(0xFFFF8C00), size: 24),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Menunggu Persetujuan Perubahan",
+                    style: TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    "Perubahan biaya telah dikirim ke pengguna untuk disetujui. Anda tidak dapat mengubah item sampai pengguna merespons.",
+                    style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     String nextLabel = "";
     IconData nextIcon = Icons.arrow_forward_rounded;
     Color nextColor = Colors.green;
@@ -792,11 +782,6 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         nextLabel = "SELESAIKAN PENGERJAAN"; 
         nextIcon = Icons.check_circle_rounded;
         break;
-      case 'menunggu pembayaran': 
-        nextLabel = "PILIH METODE PEMBAYARAN / KONFIRMASI"; 
-        nextIcon = Icons.payments_rounded;
-        nextColor = const Color(0xFF1E6AFB);
-        break;
     }
     
     return Column(
@@ -812,9 +797,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           _buildPrimaryButton(
             nextLabel, 
             nextColor, 
-            status == 'menunggu pembayaran' 
-              ? _showPaymentSelection 
-              : () => _confirmNextStep(nextLabel, status),
+            () => _confirmNextStep(nextLabel, status),
             icon: nextIcon,
           ),
         

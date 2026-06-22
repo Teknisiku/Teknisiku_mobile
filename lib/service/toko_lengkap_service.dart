@@ -85,7 +85,6 @@ class TokoLengkapService {
     'Terdekat',
     'Populer',
     'Terbaik',
-    'Termurah',
   ];
 
   // ─── METHODS ──────────────────────────────────────────────────────────────
