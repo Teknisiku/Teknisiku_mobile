@@ -412,31 +412,61 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   Future<void> _updateStatus(String statusBaru) async {
     if (_isUpdating) return;
     setState(() => _isUpdating = true);
-    try {
-      await Supabase.instance.client
-          .from('transaksi')
-          .update({'status_servis': statusBaru})
-          .eq('id_transaksi', widget.idTransaksi);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              statusBaru == 'dibatalkan'
-                  ? 'Pesanan berhasil dibatalkan'
-                  : 'Penawaran berhasil disetujui',
+    try {
+      // Jika pembatalan, panggil API Gateway supaya backend dapat mereset status perangkat/pengguna
+      if (statusBaru == 'dibatalkan') {
+        final token = AuthService.accessToken?.replaceAll('"', '').trim();
+        if (token == null) throw Exception('Token tidak ditemukan');
+
+        final uri = Uri.parse('${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}');
+        final resp = await http.patch(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: json.encode({'status_servis': statusBaru}),
+        ).timeout(const Duration(seconds: 10));
+
+        if (resp.statusCode != 200) {
+          final err = resp.body.isNotEmpty ? resp.body : 'HTTP ${resp.statusCode}';
+          throw Exception('Gagal membatalkan transaksi: $err');
+        }
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Pesanan berhasil dibatalkan'),
+              backgroundColor: Colors.red,
             ),
-            backgroundColor:
-                statusBaru == 'dibatalkan' ? Colors.red : Colors.green,
-          ),
-        );
-        Navigator.pop(context, true);
+          );
+          Navigator.pop(context, true);
+        }
+      } else {
+        // Untuk update lain tetap pakai Supabase langsung
+        await Supabase.instance.client
+            .from('transaksi')
+            .update({'status_servis': statusBaru})
+            .eq('id_transaksi', widget.idTransaksi);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Penawaran berhasil disetujui',
+              ),
+              backgroundColor: Colors.green,
+            ),
+          );
+          Navigator.pop(context, true);
+        }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal update status: \$e'),
+            content: Text('Gagal update status: $e'),
             backgroundColor: Colors.red,
           ),
         );
