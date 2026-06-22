@@ -88,7 +88,10 @@ class _CabangJasaTabState extends State<CabangJasaTab> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => CabangJasaDetailPage(jasa: jasa),
+        builder: (context) => CabangJasaDetailPage(
+          jasa: jasa,
+          idCabang: widget.idCabang,
+        ),
       ),
     );
   }
