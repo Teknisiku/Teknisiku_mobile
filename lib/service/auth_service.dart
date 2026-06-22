@@ -459,6 +459,24 @@ class AuthService {
 
   static Future<void> logout() async {
     try {
+      // 0. Hapus FCM Token di Backend (Express Gateway)
+      if (_accessToken != null) {
+        try {
+          final cleanToken = _accessToken!.replaceAll('"', '').trim();
+          final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
+          
+          await http.post(
+            Uri.parse("$gatewayUrl/notifikasi/delete-fcm"),
+            headers: {'Authorization': 'Bearer $cleanToken'},
+          ).timeout(const Duration(seconds: 3));
+          
+          debugPrint("DEBUG: FCM Token berhasil dihapus di backend.");
+        } catch (fcmErr) {
+          debugPrint("DEBUG: Gagal hapus FCM di backend (mungkin timeout): $fcmErr");
+        }
+      }
+
+      // 1. Hapus dari cache
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('user_profile');
       await prefs.remove('access_token');

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:teknisiku/pages/nonuser/detail_produk_teknisi_page.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
+// Pastikan path ini sesuai dengan struktur folder Anda
+import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart'; 
 
 class TeknisiItemPage extends StatefulWidget {
   const TeknisiItemPage({super.key});
@@ -415,13 +417,6 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
     );
   }
 
-  Widget _buildTabJasa() {
-    return const Center(
-      child: Text('Daftar Jasa / Layanan',
-          style: TextStyle(color: Colors.white38, fontSize: 16)),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -456,8 +451,11 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       body: TabBarView(
         controller: _tabController,
         children: [
+          // TAB 1: PRODUK (Menggunakan list produk asli)
           _buildTabProduk(),
-          _buildTabJasa(),
+          
+          // TAB 2: JASA (Memanggil file teknisi_jasa_tab.dart)
+          const TeknisiJasaTab(),
         ],
       ),
     );

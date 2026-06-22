@@ -22,57 +22,65 @@ class DashboardService {
     };
   }
 
+  /// ─── Fungsi: Brand Summary dari API (Rating & Review Asli) ───
+  Future<List<Map<String, dynamic>>> getBrandSummary() async {
+    try {
+      final headers = _authHeaders();
+      if (headers == null) return [];
+
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/cabang/brand-summary"),
+        headers: headers,
+      );
+
+      if (response.statusCode == 200) {
+        return List<Map<String, dynamic>>.from(json.decode(response.body));
+      }
+      return [];
+    } catch (e) {
+      print("DEBUG Brand Summary Error: $e");
+      return [];
+    }
+  }
+
   /// ─── Fungsi: Mengambil Brand yang Sinkron dengan Tabel Toko Induk beserta Logonya ───
-  /// DIpanggil ketika menekan tombol "Pelajari lebih lanjut" untuk masuk ke Detail Toko Page
+  /// Dipanggil ketika menekan tombol "Pelajari lebih lanjut" untuk masuk ke Detail Toko Page
   Future<List<Map<String, dynamic>>> getGroupedBrands() async {
     try {
-      // 1. Ambil semua data cabang dari API
-      final List<Map<String, dynamic>> allBranches = await getNearbyBranches();
-      if (allBranches.isEmpty) return [];
+      // Ambil data brand summary dari API (sudah include rating & review asli)
+      final List<Map<String, dynamic>> brandSummary = await getBrandSummary();
+      if (brandSummary.isEmpty) return [];
 
       final List<Map<String, dynamic>> uniqueBrands = [];
       final Set<String> seenStoreIds = {};
 
-      // 2. Mapping URL Logo Toko Asli langsung berdasarkan id_toko dari Supabase Storage kamu
-      // Ini memastikan biarpun API /cabang tidak mengembalikan logo, logo tetap tampil sinkron dengan detail toko!
-      final Map<String, String> masterTokoLogos = {
-        '2d27257d-da97-4d7f-ae19-183d9e18cf07': 'https://sscqrvgfszvahkexzfeh.supabase.co/storage/v1/object/public/teknisiku_storage/gambar/toko_logo/1739112423719-logo-jsc.jpg', // URL logo Jakarta Service Center kamu
-        'f47ac10b-58cc-4372-a567-0e02b2c3d479': 'https://sscqrvgfszvahkexzfeh.supabase.co/storage/v1/object/public/teknisiku_storage/gambar/toko_logo/asus-logo.png', // Contoh jika ada Asus
-      };
-
-      for (var branch in allBranches) {
-        final String storeId = (branch['id_toko'] ?? branch['toko_id'] ?? '').toString();
+      for (var brand in brandSummary) {
+        final String storeId = (brand['id_toko'] ?? '').toString();
         
         if (storeId.isNotEmpty && !seenStoreIds.contains(storeId)) {
           seenStoreIds.add(storeId);
 
-          final Map<String, dynamic> brandWithDetails = Map<String, dynamic>.from(branch);
-          
-          // Sinkronisasi Nama Toko
-          String rawName = (branch['nama_cabang'] ?? branch['nama_toko'] ?? 'Unknown Store').toString();
-          brandWithDetails['nama_toko_asli'] = rawName.contains(' - ') ? rawName.split(' - ')[0] : rawName;
+          final Map<String, dynamic> brandWithDetails = Map<String, dynamic>.from(brand);
 
-          // ── FIX UTAMA SINKRONISASI LOGO ──
-          // Ambil dari masterTokoLogos jika terdaftar, jika tidak ada baru fallback ke data API branch
-          if (masterTokoLogos.containsKey(storeId)) {
-            brandWithDetails['logo_toko'] = masterTokoLogos[storeId];
-          } else {
-            brandWithDetails['logo_toko'] = (branch['logo_toko'] ?? branch['logo_url'] ?? '').toString();
-          }
+          // Nama toko dari API
+          String rawName = (brand['nama_toko_asli'] ?? 'Unknown Store').toString();
+          brandWithDetails['nama_toko_asli'] = rawName;
 
-          // Hitung total cabang secara dinamis
-          int count = allBranches.where((b) => (b['id_toko'] ?? b['toko_id'] ?? '').toString() == storeId).length;
-          brandWithDetails['total_toko'] = count.toString();
+          // Logo dari API
+          brandWithDetails['logo_toko'] = (brand['logo_toko'] ?? '').toString();
 
-          // Data simulasi rating & review agar sinkron (4.5 | 153 Review) sesuai mockup
-          brandWithDetails['rating'] = '4.5';
-          brandWithDetails['review_count'] = '153'; 
+          // Rating & review asli sudah dari API
+          // Pastikan selalu berupa string
+          brandWithDetails['rating'] = (brand['rating'] ?? '0').toString();
+          brandWithDetails['review_count'] = (brand['review_count'] ?? '0').toString();
+          brandWithDetails['total_toko'] = (brand['total_cabang'] ?? '0').toString();
+          brandWithDetails['deskripsi'] = (brand['deskripsi'] ?? '').toString();
 
           uniqueBrands.add(brandWithDetails);
         }
       }
 
-      print("DEBUG SUCCESS: Berhasil menyinkronkan ${uniqueBrands.length} Brand Induk termasuk Logo Toko.");
+      print("DEBUG SUCCESS: Berhasil mengambil ${uniqueBrands.length} Brand dengan rating asli.");
       return uniqueBrands;
     } catch (e) {
       print("DEBUG EXCEPTION Grouped Brands: $e");
@@ -81,13 +89,15 @@ class DashboardService {
   }
 
   /// ─── Fungsi: Mengambil Semua Data Cabang (Grid Bawah "Untuk Anda") ───
-  /// Memuat murni data tabel cabang. Saat diklik, arahkan langsung ke Detail Cabang Page (bukan Detail Toko)
+  /// Memuat murni data tabel cabang yang sudah difilter status_approval='aktif' & status_toko=true
+  /// Serta sudah menyertakan rating asli dari transaksi
   Future<List<Map<String, dynamic>>> getNearbyBranches({String? filter}) async {
     try {
       final headers = _authHeaders();
       if (headers == null) return [];
 
       String urlString = "$gatewayUrl/cabang";
+      // Filter parameter dikirim ke backend untuk sorting
       if (filter != null && filter.isNotEmpty) {
         urlString = "$urlString?filter=${filter.toLowerCase()}";
       }
@@ -98,15 +108,11 @@ class DashboardService {
         final List<dynamic> rawData = json.decode(response.body);
         return rawData.map((item) {
           final Map<String, dynamic> branchItem = Map<String, dynamic>.from(item);
-          
-          // Mengamankan data rating & fallback visual sesuai mockup cabang terdekat
-          if (branchItem['rating'] == null || branchItem['rating'].toString() == '0' || branchItem['rating'].toString() == '0.0') {
-            branchItem['rating'] = '4.5'; 
+          // Rating asli dari API (bisa null jika belum ada review)
+          if (branchItem['rating'] == null) {
+            branchItem['rating'] = null;
           }
-          
-          // Memastikan payload membawa data esensial tabel cabang secara konsisten
-          branchItem['is_cabang_only'] = true; 
-          
+          branchItem['is_cabang_only'] = true;
           return branchItem;
         }).toList();
       }
@@ -132,6 +138,30 @@ class DashboardService {
     } catch (e) {
       return null;
     }
+  }
+
+  /// ─── Fungsi: Status Buka/Tutup untuk semua cabang ───
+  Future<Map<String, dynamic>> getBranchStatusMap() async {
+    final headers = _authHeaders();
+    if (headers == null) return {};
+
+    try {
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/jam_operasional/status"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(response.body);
+        final Map<String, dynamic> statusMap = {};
+        for (var item in data) {
+          statusMap[item['id_cabang']] = item;
+        }
+        return statusMap;
+      }
+    } catch (e) {
+      print("DEBUG STATUS ERROR: $e");
+    }
+    return {};
   }
 
   /// ─── Fungsi: User Profile ───

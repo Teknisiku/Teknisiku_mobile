@@ -357,9 +357,9 @@ class _PerangkatSayaPageState extends State<PerangkatSayaPage> {
 
     switch (status) {
       case "normal":
-        backgroundColor = Colors.grey.withValues(alpha: 0.15);
-        textColor = Colors.grey;
-        label = "Tidak ada koneksi"; // Sesuai mockup kamu
+        backgroundColor = Colors.green.withValues(alpha: 0.15);
+        textColor = Colors.green;
+        label = "Normal"; 
         break;
       case "menunggu":
       case "dalam antrian":
@@ -371,11 +371,16 @@ class _PerangkatSayaPageState extends State<PerangkatSayaPage> {
       case "selesai":
         backgroundColor = const Color(0xFF1E6AFB).withValues(alpha: 0.15);
         textColor = const Color(0xFF1E6AFB);
-        label = "Sudah Dikerjakan";
+        label = "Selesai Servis";
         break;
-      default:
+      case "dibatalkan":
         backgroundColor = Colors.red.withValues(alpha: 0.15);
         textColor = Colors.red;
+        label = "Dibatalkan";
+        break;
+      default:
+        backgroundColor = Colors.grey.withValues(alpha: 0.15);
+        textColor = Colors.grey;
         label = status.toUpperCase();
     }
 

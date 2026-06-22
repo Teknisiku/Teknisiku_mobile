@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:teknisiku/pages/splash_screen.dart';
 import 'package:teknisiku/pages/auth/login.dart';
 import 'package:teknisiku/pages/auth/costumize_profile.dart'; // Import this
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/service/push_notification_service.dart';
 
 // Tambahkan observer global di sini
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
@@ -15,7 +18,26 @@ void main() async {
   // 0. Muat variabel lingkungan
   await dotenv.load(fileName: ".env");
 
-  // 1. Inisialisasi Supabase
+  // 1. Inisialisasi Firebase (Pastikan google-services.json sudah ada untuk Android)
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: FirebaseOptions(
+          apiKey: dotenv.env['FIREBASE_API_KEY'] ?? "AIzaSyDphQ8sYR8v4JUOvYXONOBqqbbLkF-vrjA",
+          appId: dotenv.env['FIREBASE_APP_ID'] ?? "1:508920383588:android:1afd367dedcf795ecdb771",
+          messagingSenderId: "508920383588",
+          projectId: "teknisiku-db8d8",
+          storageBucket: "teknisiku-db8d8.firebasestorage.app",
+        ),
+      );
+    }
+    await PushNotificationService.initialize();
+  } catch (e) {
+    print("Firebase initialization error: $e");
+    print("Pastikan anda sudah setup Firebase di Firebase Console dan menambahkan google-services.json");
+  }
+
+  // 2. Inisialisasi Supabase
   await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL'] ?? '',
     anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
@@ -24,6 +46,11 @@ void main() async {
   // 2. Muat sesi dari SharedPreferences (Persistent Login)
   final authService = AuthService();
   await authService.loadSession();
+
+  // 3. Update FCM Token jika user sudah login
+  if (AuthService.accessToken != null) {
+    PushNotificationService.updateToken();
+  }
 
   runApp(const MyApp());
 }
@@ -52,9 +79,8 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       // Gunakan status login dan isNewUser untuk menentukan halaman awal
-      home: isLoggedIn
-          ? (isNewUser ? const CustomizeProfilePage() : const MainScreen())
-          : const LoginPage(),
+       home: const SplashScreen(),
+
       routes: {
         '/login': (context) => const LoginPage(),
         '/dashboard': (context) => const MainScreen(),
