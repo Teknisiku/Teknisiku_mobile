@@ -51,28 +51,19 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     if (!mounted) return;
     setState(() => _loadingData = true);
 
-    // ── FIX UTAMA: Bangun gambar list dari subGambar model ──────────
-    // Backend Express sudah return sub_gambar di response GET /katalog-produk
-    // Jadi kita PRIORITASKAN data dari model, bukan query Supabase langsung
     final Set<String> semuaGambarSet = {};
 
-    // 1. Gambar utama selalu pertama
     if (_produkLokal.gambar.isNotEmpty) {
       semuaGambarSet.add(_produkLokal.gambar);
     }
-
-    // 2. Tambah sub_gambar dari model (sudah di-parse dari response backend)
     semuaGambarSet.addAll(_produkLokal.subGambar);
 
-    // 3. Fallback: query Supabase jika sub_gambar kosong
-    // (misal produk lama yang belum ada di tabel katalog_produk_gambar)
     if (semuaGambarSet.length <= 1) {
       final gambarDariSupabase = await _detailService
           .getGambarProduk(_produkLokal.idKatalogProduk);
       semuaGambarSet.addAll(gambarDariSupabase);
     }
 
-    // Load data lain paralel
     final results = await Future.wait([
       _detailService.getTotalTerjual(_produkLokal.idKatalogProduk),
       _detailService.getTransaksiProduk(_produkLokal.idKatalogProduk),
@@ -133,12 +124,11 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                 style: TextStyle(color: Colors.white54)),
           ),
           ElevatedButton(
-            style:
-                ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red),
             onPressed: () async {
               Navigator.pop(dialogContext);
-              final ok =
-                  await widget.service.hapusProdukSemuaCabang(
+              final ok = await widget.service.hapusProdukSemuaCabang(
                 idProdukUtama: _produkLokal.idKatalogProduk,
                 idCabangList: widget.semuaIdCabang,
                 namaProduk: _produkLokal.namaProduk,
@@ -186,7 +176,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     }
   }
 
-  // ── Carousel ─────────────────────────────────────────────────
   Widget _buildCarousel() {
     if (_gambarList.isEmpty) {
       return Container(
@@ -224,7 +213,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
             },
           ),
         ),
-        // Counter kanan bawah
         Positioned(
           bottom: 16,
           right: 16,
@@ -245,7 +233,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
             ),
           ),
         ),
-        // Dot indicator bawah tengah
         if (_gambarList.length > 1)
           Positioned(
             bottom: 16,
@@ -257,8 +244,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                 _gambarList.length,
                 (i) => AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 3),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
                   width: _currentGambarIndex == i ? 20 : 8,
                   height: 8,
                   decoration: BoxDecoration(
@@ -275,7 +261,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     );
   }
 
-  // ── Stok Card ─────────────────────────────────────────────────
   Widget _stokCard() {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -310,7 +295,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     );
   }
 
-  // ── Info Card ─────────────────────────────────────────────────
   Widget _infoCard({
     required IconData icon,
     required String label,
@@ -351,15 +335,12 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     );
   }
 
-  // ── Transaksi + Review Card ───────────────────────────────────
   Widget _buildTransaksiCard(Map<String, dynamic> item, int index) {
     final transaksi =
         item['transaksi'] as Map<String, dynamic>? ?? {};
     final jumlah = item['jumlah'] as int? ?? 0;
-    final harga =
-        (item['harga_produk'] as num?)?.toDouble() ?? 0;
-    final status =
-        transaksi['status_servis']?.toString() ?? '-';
+    final harga = (item['harga_produk'] as num?)?.toDouble() ?? 0;
+    final status = transaksi['status_servis']?.toString() ?? '-';
     final tanggal =
         _formatTanggal(transaksi['tanggal_order']?.toString());
     final skor = transaksi['skor_review'] as int?;
@@ -396,7 +377,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -423,8 +403,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
             ],
           ),
           const SizedBox(height: 10),
-
-          // Info produk
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -443,8 +421,6 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
               ),
             ],
           ),
-
-          // Review
           if (skor != null) ...[
             const SizedBox(height: 12),
             const Divider(color: Colors.white12),
@@ -478,8 +454,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                 ),
               ),
             ],
-            if (gambarReview != null &&
-                gambarReview.isNotEmpty) ...[
+            if (gambarReview != null && gambarReview.isNotEmpty) ...[
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
@@ -563,21 +538,17 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
               const PopupMenuItem(
                 value: 'edit',
                 child: Row(children: [
-                  Icon(Icons.edit,
-                      color: Color(0xFFE8A020), size: 18),
+                  Icon(Icons.edit, color: Color(0xFFE8A020), size: 18),
                   SizedBox(width: 8),
-                  Text('Edit',
-                      style: TextStyle(color: Colors.white)),
+                  Text('Edit', style: TextStyle(color: Colors.white)),
                 ]),
               ),
               const PopupMenuItem(
                 value: 'hapus',
                 child: Row(children: [
-                  Icon(Icons.delete,
-                      color: Colors.redAccent, size: 18),
+                  Icon(Icons.delete, color: Colors.redAccent, size: 18),
                   SizedBox(width: 8),
-                  Text('Hapus',
-                      style: TextStyle(color: Colors.white)),
+                  Text('Hapus', style: TextStyle(color: Colors.white)),
                 ]),
               ),
             ],
@@ -615,16 +586,12 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                             ),
                             const SizedBox(width: 12),
                             Container(
-                              padding:
-                                  const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 4),
                               decoration: BoxDecoration(
                                 color: _isAktif
-                                    ? Colors.green
-                                        .withOpacity(0.2)
-                                    : Colors.grey
-                                        .withOpacity(0.2),
+                                    ? Colors.green.withOpacity(0.2)
+                                    : Colors.grey.withOpacity(0.2),
                                 borderRadius:
                                     BorderRadius.circular(20),
                                 border: Border.all(
@@ -649,8 +616,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
 
                         // Harga
                         Text(
-                          _formatHarga(
-                              _produkLokal.estimasiHarga),
+                          _formatHarga(_produkLokal.estimasiHarga),
                           style: const TextStyle(
                             color: Color(0xFFE8A020),
                             fontSize: 24,
@@ -665,8 +631,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                               horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1A2236),
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
                             mainAxisAlignment:
@@ -680,8 +645,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                                     'Status Produk (Semua Cabang)',
                                     style: TextStyle(
                                         color: Colors.white,
-                                        fontWeight:
-                                            FontWeight.w600),
+                                        fontWeight: FontWeight.w600),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
@@ -701,10 +665,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                                   ? const SizedBox(
                                       width: 24,
                                       height: 24,
-                                      child:
-                                          CircularProgressIndicator(
-                                        color:
-                                            Color(0xFFE8A020),
+                                      child: CircularProgressIndicator(
+                                        color: Color(0xFFE8A020),
                                         strokeWidth: 2,
                                       ),
                                     )
@@ -741,8 +703,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1A2236),
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
                             children: [
@@ -764,8 +725,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                                     '$_totalTerjual unit',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontWeight:
-                                          FontWeight.bold,
+                                      fontWeight: FontWeight.bold,
                                       fontSize: 18,
                                     ),
                                   ),
@@ -788,18 +748,48 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1A2236),
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            _produkLokal.deskripsi,
+                            _produkLokal.deskripsi.isNotEmpty
+                                ? _produkLokal.deskripsi
+                                : 'Belum ada deskripsi.',
                             style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 14,
                                 height: 1.6),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 16),
+
+                        // ── Spesifikasi ──────────────────────────
+                        if (_produkLokal.spesifikasi.isNotEmpty) ...[
+                          const Text(
+                            'Spesifikasi',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1A2236),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              _produkLokal.spesifikasi,
+                              style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 14,
+                                  height: 1.6),
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ] else
+                          const SizedBox(height: 8),
 
                         // Riwayat Transaksi & Review
                         Row(
@@ -814,10 +804,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                                   fontWeight: FontWeight.bold),
                             ),
                             Container(
-                              padding:
-                                  const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFE8A020)
                                     .withOpacity(0.15),
@@ -838,11 +826,9 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                         _transaksiList.isEmpty
                             ? Container(
                                 width: double.infinity,
-                                padding:
-                                    const EdgeInsets.all(20),
+                                padding: const EdgeInsets.all(20),
                                 decoration: BoxDecoration(
-                                  color:
-                                      const Color(0xFF1A2236),
+                                  color: const Color(0xFF1A2236),
                                   borderRadius:
                                       BorderRadius.circular(12),
                                 ),
