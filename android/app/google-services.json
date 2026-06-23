@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "508920383588",
+    "project_id": "teknisiku-db8d8",
+    "storage_bucket": "teknisiku-db8d8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:508920383588:android:1afd367dedcf795ecdb771",
+        "android_client_info": {
+          "package_name": "com.example.teknisiku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDphQ8sYR8v4JUOvYXONOBqqbbLkF-vrjA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
