@@ -152,6 +152,11 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
   }
 
   Future<void> _submit() async {
+    final noTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
+    if (noTelp.trim().isEmpty) {
+      _showSnackBar("Anda harus memiliki nomor telepon untuk melakukan konsultasi. Perbarui profil Anda terlebih dahulu.", Colors.redAccent);
+      return;
+    }
     if (_selectedPerangkat == null) {
       _showSnackBar("Mohon pilih perangkat terlebih dahulu!", Colors.redAccent);
       return;

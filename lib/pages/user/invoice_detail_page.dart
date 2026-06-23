@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File;
 import 'package:flutter/material.dart';
@@ -416,11 +417,33 @@ class InvoiceDetailPage extends StatefulWidget {
 
 class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   late Future<Map<String, dynamic>?> _detailFuture;
+  StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
 
   @override
   void initState() {
     super.initState();
     _refreshDetail();
+    _setupRealtime();
+  }
+
+  @override
+  void dispose() {
+    _transaksiSub?.cancel();
+    super.dispose();
+  }
+
+  void _setupRealtime() {
+    try {
+      _transaksiSub = Supabase.instance.client
+          .from('transaksi')
+          .stream(primaryKey: ['id_transaksi'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) {
+            if (mounted) _refreshDetail();
+          });
+    } catch (e) {
+      debugPrint('Realtime stream transaksi tidak tersedia: $e');
+    }
   }
 
   void _refreshDetail() {

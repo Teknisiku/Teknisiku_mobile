@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/teknisi_transaksi_service.dart';
 import 'package:teknisiku/service/teknisi_service.dart';
@@ -28,14 +30,65 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
 
   final List<String> _statusSteps = ['menunggu', 'menunggu verifikasi', 'dalam antrian', 'dikerjakan', 'menunggu pembayaran', 'selesai'];
 
+  StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _layananSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _produkSub;
+
   @override
   void initState() {
     super.initState();
     _fetchData();
+    _setupRealtime();
   }
 
-  Future<void> _fetchData() async {
-    setState(() => _isLoading = true);
+  @override
+  void dispose() {
+    _transaksiSub?.cancel();
+    _layananSub?.cancel();
+    _produkSub?.cancel();
+    super.dispose();
+  }
+
+  void _setupRealtime() {
+    try {
+      _transaksiSub = Supabase.instance.client
+          .from('transaksi')
+          .stream(primaryKey: ['id_transaksi'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) {
+            if (mounted) _fetchData(silent: true);
+          });
+    } catch (e) {
+      debugPrint('Realtime stream transaksi tidak tersedia: $e');
+    }
+
+    try {
+      _layananSub = Supabase.instance.client
+          .from('layanan_servis')
+          .stream(primaryKey: ['id'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) {
+            if (mounted) _fetchData(silent: true);
+          });
+    } catch (e) {
+      debugPrint('Realtime stream layanan_servis tidak tersedia: $e');
+    }
+
+    try {
+      _produkSub = Supabase.instance.client
+          .from('detail_transaksi')
+          .stream(primaryKey: ['id'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) {
+            if (mounted) _fetchData(silent: true);
+          });
+    } catch (e) {
+      debugPrint('Realtime stream detail_transaksi tidak tersedia: $e');
+    }
+  }
+
+  Future<void> _fetchData({bool silent = false}) async {
+    if (!silent) setState(() => _isLoading = true);
     try {
       final data = await _transaksiService.getDetailTransaksi(widget.idTransaksi);
       final userId = AuthService.currentUserProfile?['id_user'];
@@ -43,20 +96,26 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
       if (userId == null) throw "User ID tidak ditemukan";
       final techProfile = await _teknisiService.getDetailTeknisi(userId);
       
-      setState(() {
-        _transaksi = data;
-        _idTeknisi = techProfile?['id_teknisi'];
-        
-        if (data != null) {
-          _selectedLayanan = List<Map<String, dynamic>>.from(data['layanan_servis'] ?? []);
-          _selectedProduk = List<Map<String, dynamic>>.from(data['detail_transaksi'] ?? []);
-        }
-        _isLoading = false;
-        _isModified = false;
-      });
+      if (mounted) {
+        setState(() {
+          _transaksi = data;
+          _idTeknisi = techProfile?['id_teknisi'];
+          
+          if (data != null) {
+            _selectedLayanan = List<Map<String, dynamic>>.from(data['layanan_servis'] ?? []);
+            _selectedProduk = List<Map<String, dynamic>>.from(data['detail_transaksi'] ?? []);
+          }
+          _isModified = false;
+          if (!silent) _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal memuat data: $e")));
+      if (mounted) {
+        setState(() { if (!silent) _isLoading = false; });
+        if (!silent) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal memuat data: $e")));
+        }
+      }
     }
   }
 
