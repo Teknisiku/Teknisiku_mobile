@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:teknisiku/pages/user/cabang_detail.dart';
 import 'package:teknisiku/service/teknisi_service.dart';
 
@@ -167,7 +170,7 @@ class TeknisiProfilePage extends StatelessWidget {
                         const SizedBox(height: 16),
 
                         // Deskripsi
-                        _buildDotSection(
+                        _buildSection(
                           'Deskripsi Saya',
                           deskripsi.isNotEmpty
                               ? Text(deskripsi,
@@ -181,7 +184,7 @@ class TeknisiProfilePage extends StatelessWidget {
                         const SizedBox(height: 16),
 
                         // Kontak
-                        _buildDotSection(
+                        _buildSection(
                           'Kontak Saya',
                           Column(
                             children: [
@@ -203,7 +206,7 @@ class TeknisiProfilePage extends StatelessWidget {
                         const SizedBox(height: 16),
 
                         // Tempat Kerja
-                        _buildDotSection(
+                        _buildSection(
                           'Tempat Saya Kerja',
                           Column(
                             children: [
@@ -247,7 +250,7 @@ class TeknisiProfilePage extends StatelessWidget {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            const Text('Toko Teknisi',
+                                            const Text('Toko Kerja',
                                                 style: TextStyle(
                                                     color: Colors.white70,
                                                     fontSize: 11)),
@@ -269,71 +272,8 @@ class TeknisiProfilePage extends StatelessWidget {
 
                               const SizedBox(height: 12),
 
-                              // 2. Jam Operasional Expandable
-                              Theme(
-                                data: Theme.of(context).copyWith(
-                                  dividerColor: Colors.transparent,
-                                  splashColor: Colors.transparent,
-                                  highlightColor: Colors.transparent,
-                                ),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF101D35),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: ExpansionTile(
-                                    iconColor: Colors.white54,
-                                    collapsedIconColor: Colors.white54,
-                                    tilePadding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 2),
-                                    leading: const Icon(
-                                        Icons.access_time_filled,
-                                        color: Colors.white54,
-                                        size: 16),
-                                    title: Transform.translate(
-                                      offset: const Offset(-16, 0),
-                                      child: const Text(
-                                        'Jam Operasional Toko',
-                                        style: TextStyle(
-                                            color: Colors.white38,
-                                            fontSize: 11),
-                                      ),
-                                    ),
-                                    subtitle: Transform.translate(
-                                      offset: const Offset(-16, 0),
-                                      child: Text(
-                                        jamOperasionalHariIni,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                            left: 14, right: 14, bottom: 12),
-                                        child: Column(
-                                          children: [
-                                            const Divider(
-                                                color: Colors.white12,
-                                                height: 1),
-                                            const SizedBox(height: 8),
-                                            _buildRowHari('Senin', mapJamKerja['senin'] ?? jamOperasionalHariIni),
-                                            _buildRowHari('Selasa', mapJamKerja['selasa'] ?? jamOperasionalHariIni),
-                                            _buildRowHari('Rabu', mapJamKerja['rabu'] ?? jamOperasionalHariIni),
-                                            _buildRowHari('Kamis', mapJamKerja['kamis'] ?? jamOperasionalHariIni),
-                                            _buildRowHari('Jumat', mapJamKerja['jumat'] ?? jamOperasionalHariIni),
-                                            _buildRowHari('Sabtu', mapJamKerja['sabtu'] ?? jamOperasionalHariIni),
-                                            _buildRowHari('Minggu', mapJamKerja['minggu'] ?? jamOperasionalHariIni),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                              // 2. Jam Operasional (Desain Cabang Detail)
+                              _buildExpansionJamOperasional(context, cabang, listJamRaw, jamOperasionalHariIni),
 
                               const SizedBox(height: 12),
 
@@ -354,7 +294,7 @@ class TeknisiProfilePage extends StatelessWidget {
                                     );
                                   },
                                   child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(12),
                                     child: Stack(
                                       children: [
                                         SizedBox(
@@ -364,6 +304,7 @@ class TeknisiProfilePage extends StatelessWidget {
                                               options: MapOptions(
                                                 initialCenter: LatLng(lat, lng),
                                                 initialZoom: 15,
+                                                interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
                                               ),
                                               children: [
                                                 TileLayer(
@@ -379,7 +320,7 @@ class TeknisiProfilePage extends StatelessWidget {
                                                       width: 36,
                                                       height: 36,
                                                       child: const Icon(
-                                                          Icons.location_pin,
+                                                          Icons.location_on,
                                                           color: Colors.red,
                                                           size: 36),
                                                     ),
@@ -427,14 +368,15 @@ class TeknisiProfilePage extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 14, vertical: 12),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF101D35),
-                                  borderRadius: BorderRadius.circular(10),
+                                  color: const Color(0xFF0A192F),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.white10),
                                 ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Icon(Icons.location_on,
-                                        color: Colors.white54, size: 16),
+                                        color: Colors.white38, size: 16),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
@@ -511,37 +453,18 @@ class TeknisiProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _buildDotSection(String title, Widget content) {
-    return Row(
+  Widget _buildSection(String title, Widget content) {
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
+        Text(title,
+            style: const TextStyle(
               color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  )),
-              const SizedBox(height: 4),
-              content,
-            ],
-          ),
-        ),
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            )),
+        const SizedBox(height: 8),
+        content,
       ],
     );
   }
@@ -585,10 +508,120 @@ class TeknisiProfilePage extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildExpansionJamOperasional(BuildContext context, Map<String, dynamic> cabang, List<dynamic> listJamRaw, String fallbackJam) {
+    final isOpen = cabang['is_open'] == true || (cabang['status']?.toString().toLowerCase() != 'tutup' && cabang['status']?.toString().toLowerCase() != 'libur');
+    final isLibur = cabang['is_libur'] == true || cabang['status']?.toString().toLowerCase() == 'libur';
+    final statusText = isLibur ? "Libur" : (isOpen ? "Buka" : "Tutup");
+    final statusColor = isLibur ? Colors.red : (isOpen ? Colors.green : Colors.red);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          dividerColor: Colors.transparent,
+          unselectedWidgetColor: Colors.white54,
+          iconTheme: const IconThemeData(color: Colors.white54),
+        ),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          leading: const Icon(Icons.access_time_filled, color: Colors.white54, size: 18),
+          title: Row(
+            children: [
+              const Text("Jam Buka Toko", style: TextStyle(color: Colors.white, fontSize: 13)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: statusColor.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                child: Text(statusText, style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          children: _buildJamOperasionalChildren(listJamRaw, fallbackJam),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildJamOperasionalChildren(List<dynamic> listJamRaw, String fallbackJam) {
+    const List<String> hariIndo = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+    final String todayHari = hariIndo[DateTime.now().weekday - 1];
+
+    return hariIndo.map((dayName) {
+      Map<String, dynamic>? dayData;
+      for (var element in listJamRaw) {
+        if (element is Map && element['hari']?.toString().toLowerCase() == dayName.toLowerCase()) {
+          dayData = Map<String, dynamic>.from(element);
+          break;
+        }
+      }
+
+      final bool isToday = dayName == todayHari;
+      bool isLiburHari = false;
+      String jamStr = fallbackJam;
+
+      if (dayData != null) {
+        isLiburHari = dayData['is_libur'] == true;
+        final String buka = dayData['jam_buka']?.toString() ?? "";
+        final String tutup = dayData['jam_tutup']?.toString() ?? "";
+        jamStr = isLiburHari
+            ? "Libur"
+            : "${buka.length >= 5 ? buka.substring(0, 5) : "--:--"}-"
+                "${tutup.length >= 5 ? tutup.substring(0, 5) : "--:--"}";
+      }
+
+      final Color dayColor = isLiburHari ? Colors.red : Colors.white;
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isToday ? Colors.white.withOpacity(0.08) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 65,
+              child: Text(
+                dayName,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: isToday ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ),
+            const Expanded(child: Divider(color: Colors.white10, thickness: 1, indent: 4, endIndent: 4)),
+            const SizedBox(width: 8),
+            Icon(isLiburHari ? Icons.block_rounded : Icons.access_time, color: dayColor, size: 13),
+            const SizedBox(width: 6),
+            Text(jamStr, style: TextStyle(color: dayColor, fontSize: 12)),
+            if (isToday) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(color: const Color(0xFFFF8C00).withOpacity(0.3), borderRadius: BorderRadius.circular(4)),
+                child: const Text("Hari ini", style: TextStyle(color: Color(0xFFFF8C00), fontSize: 9, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ],
+        ),
+      );
+    }).toList();
+  }
 }
 
+
 // ══════════════════════════════════════════════════════════════════════════════
-// HALAMAN FULL MAP
+// HALAMAN FULL MAP (Desain & Mekanisme disamakan dengan BranchMapPage)
 // ══════════════════════════════════════════════════════════════════════════════
 
 class _FullMapPage extends StatefulWidget {
@@ -610,193 +643,88 @@ class _FullMapPage extends StatefulWidget {
 
 class _FullMapPageState extends State<_FullMapPage> {
   final MapController _mapController = MapController();
+  List<LatLng> _routePoints = [];
+  bool _isLoadingRoute = false;
+  bool _isLoadingLocation = false;
 
-  // ── Buka Google Maps dengan rute ──────────────────────────────────────────
+  Future<void> _fetchRoute() async {
+    setState(() => _isLoadingRoute = true);
+    try {
+      Position position = await Geolocator.getCurrentPosition();
+      LatLng userLoc = LatLng(position.latitude, position.longitude);
+
+      final url = 'http://router.project-osrm.org/route/v1/driving/'
+          '${userLoc.longitude},${userLoc.latitude};'
+          '${widget.lng},${widget.lat}'
+          '?overview=full&geometries=geojson';
+
+      final response = await http.get(Uri.parse(url));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final List coords = data['routes'][0]['geometry']['coordinates'];
+
+        setState(() {
+          _routePoints = coords.map((c) => LatLng(c[1].toDouble(), c[0].toDouble())).toList();
+        });
+
+        if (_routePoints.isNotEmpty) {
+          _fitRoute();
+        }
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Gagal mengambil rute: $e")),
+      );
+    } finally {
+      setState(() => _isLoadingRoute = false);
+    }
+  }
+
+  void _fitRoute() {
+    if (_routePoints.isEmpty) return;
+    
+    var bounds = LatLngBounds.fromPoints(_routePoints);
+    _mapController.fitCamera(
+      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
+    );
+  }
+
+  Future<void> _goToMyLocation() async {
+    setState(() => _isLoadingLocation = true);
+    try {
+      Position position = await Geolocator.getCurrentPosition();
+      LatLng userLoc = LatLng(position.latitude, position.longitude);
+      _mapController.move(userLoc, 15);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Gagal mengambil lokasi: $e")),
+      );
+    } finally {
+      setState(() => _isLoadingLocation = false);
+    }
+  }
+
   Future<void> _bukaGoogleMaps() async {
-    // Coba buka app Google Maps langsung (intent Android)
-    final appUrl = Uri.parse(
-        'google.navigation:q=${widget.lat},${widget.lng}&mode=d');
-    final webUrl = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=${widget.lat},${widget.lng}&travelmode=driving');
-
-    if (await canLaunchUrl(appUrl)) {
-      await launchUrl(appUrl, mode: LaunchMode.externalApplication);
-    } else if (await canLaunchUrl(webUrl)) {
-      await launchUrl(webUrl, mode: LaunchMode.externalApplication);
+    final url = 'https://www.google.com/maps/dir/?api=1&destination=${widget.lat},${widget.lng}';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tidak bisa membuka Google Maps'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Gagal membuka Google Maps")),
+      );
     }
   }
 
-  // ── Buka Gojek dengan destinasi ───────────────────────────────────────────
-  Future<void> _bukaGojek() async {
-    // Deep link Gojek — langsung set destinasi GoCar/GoRide
-    final gojekUrl = Uri.parse(
-        'gojek://hahalolo?lat=${widget.lat}&long=${widget.lng}&name=${Uri.encodeComponent(widget.namaToko)}');
-    // Fallback: buka Play Store Gojek
-    final fallbackUrl = Uri.parse(
-        'https://play.google.com/store/apps/details?id=com.gojek.app');
-
-    if (await canLaunchUrl(gojekUrl)) {
-      await launchUrl(gojekUrl, mode: LaunchMode.externalApplication);
+  Future<void> _bukaBottomSheetPilihan() async {
+    final url = 'geo:${widget.lat},${widget.lng}?q=${widget.lat},${widget.lng}(${widget.namaToko})';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url));
     } else {
-      // Fallback: coba URL scheme lain yang lebih umum
-      final altUrl = Uri.parse(
-          'https://www.gojek.com/en-id/?utm_source=external&lat=${widget.lat}&lng=${widget.lng}');
-      if (await canLaunchUrl(altUrl)) {
-        await launchUrl(altUrl, mode: LaunchMode.externalApplication);
-      } else if (await canLaunchUrl(fallbackUrl)) {
-        await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Tidak ada aplikasi peta yang ditemukan")),
+      );
     }
-  }
-
-  // ── Bottom sheet pilihan ──────────────────────────────────────────────────
-  void _bukaBottomSheetPilihan() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF0A192F),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Handle bar
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const Text(
-                'Buka dengan aplikasi',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Google Maps option
-              _buildAppOption(
-                logoWidget: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    'https://upload.wikimedia.org/wikipedia/commons/thumb/b/bd/Google_Maps_Logo_2020.svg/512px-Google_Maps_Logo_2020.svg.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF4285F4),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.map, color: Colors.white, size: 22),
-                    ),
-                  ),
-                ),
-                label: 'Google Maps',
-                subtitle: 'Navigasi dengan rute terbaik',
-                onTap: () {
-                  Navigator.pop(context);
-                  _bukaGoogleMaps();
-                },
-              ),
-
-              const SizedBox(height: 4),
-
-              // Gojek option
-              _buildAppOption(
-                logoWidget: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    'https://upload.wikimedia.org/wikipedia/commons/thumb/3/30/Gojek_logo_2019.svg/512px-Gojek_logo_2019.svg.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF00AA13),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.motorcycle, color: Colors.white, size: 22),
-                    ),
-                  ),
-                ),
-                label: 'Gojek',
-                subtitle: 'Pesan GoRide / GoCar',
-                onTap: () {
-                  Navigator.pop(context);
-                  _bukaGojek();
-                },
-              ),
-
-              const SizedBox(height: 16),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildAppOption({
-    required Widget logoWidget,
-    required String label,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            logoWidget,
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600)),
-                  Text(subtitle,
-                      style: const TextStyle(
-                          color: Colors.white54, fontSize: 12)),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_ios,
-                color: Colors.white38, size: 14),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -805,9 +733,24 @@ class _FullMapPageState extends State<_FullMapPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF020C1B),
+        title: Text(widget.namaToko, style: const TextStyle(color: Colors.white, fontSize: 16)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          if (_routePoints.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.clear_all, color: Colors.white),
+              onPressed: () => setState(() => _routePoints = []),
+              tooltip: "Hapus Rute",
+            )
+        ],
+      ),
       body: Stack(
         children: [
-          // ── Full Screen Map ──────────────────────────────────────────
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
@@ -816,187 +759,94 @@ class _FullMapPageState extends State<_FullMapPage> {
             ),
             children: [
               TileLayer(
-                urlTemplate:
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.example.teknisiku',
               ),
+              if (_routePoints.isNotEmpty)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: _routePoints,
+                      strokeWidth: 5,
+                      color: const Color(0xFF1E6AFB),
+                    ),
+                  ],
+                ),
               MarkerLayer(
                 markers: [
                   Marker(
                     point: destination,
-                    width: 44,
-                    height: 44,
-                    child: const Icon(
-                      Icons.location_pin,
-                      color: Colors.red,
-                      size: 44,
-                    ),
+                    width: 50,
+                    height: 50,
+                    child: const Icon(Icons.location_on, color: Colors.red, size: 50),
                   ),
                 ],
               ),
             ],
           ),
-
-          // ── App Bar overlay ──────────────────────────────────────────
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF020C1B).withOpacity(0.85),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.arrow_back_ios_new,
-                          color: Colors.white, size: 15),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF020C1B).withOpacity(0.85),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.namaToko,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            widget.alamat,
-                            style: const TextStyle(
-                                color: Colors.white54, fontSize: 11),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // ── Tombol center ke marker ──────────────────────────────────
+          
+          // Route button in top right
           Positioned(
+            top: 16,
             right: 16,
-            bottom: 120,
-            child: GestureDetector(
-              onTap: () => _mapController.move(destination, 15),
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E6AFB),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
-                      blurRadius: 6,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.my_location,
-                    color: Colors.white, size: 22),
-              ),
+            child: FloatingActionButton.extended(
+              heroTag: "btn_rute_teknisi",
+              backgroundColor: const Color(0xFFFF8C00),
+              onPressed: _isLoadingRoute ? null : _fetchRoute,
+              label: _isLoadingRoute 
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text("Tampilkan Rute", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              icon: const Icon(Icons.navigation, color: Colors.white, size: 18),
             ),
           ),
 
-          // ── Bottom Buttons ───────────────────────────────────────────
+          // Current Location Button
           Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              decoration: BoxDecoration(
-                color: const Color(0xFF020C1B).withOpacity(0.92),
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Row(
-                children: [
-                  // Tombol Google Maps
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: _bukaGoogleMaps,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E6AFB),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.directions,
-                                color: Colors.white, size: 18),
-                            SizedBox(width: 8),
-                            Text(
-                              'Google Maps',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+            bottom: 110,
+            right: 16,
+            child: FloatingActionButton(
+              heroTag: "btn_myloc_teknisi",
+              backgroundColor: const Color(0xFF1E6AFB),
+              onPressed: _isLoadingLocation ? null : _goToMyLocation,
+              child: _isLoadingLocation 
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Icon(Icons.my_location, color: Colors.white),
+            ),
+          ),
+
+          // Action Buttons
+          Positioned(
+            bottom: 24,
+            left: 16,
+            right: 16,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _bukaGoogleMaps,
+                    icon: const Icon(Icons.directions, color: Colors.white, size: 18),
+                    label: const Text("Google Maps", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E6AFB),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  // Tombol Peta Lainnya
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: _bukaBottomSheetPilihan,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFF8C00),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.map_outlined,
-                                color: Colors.white, size: 18),
-                            SizedBox(width: 8),
-                            Text(
-                              'Peta Lainnya',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _bukaBottomSheetPilihan,
+                    icon: const Icon(Icons.map, color: Colors.white, size: 18),
+                    label: const Text("Peta Lainnya", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF8C00),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],

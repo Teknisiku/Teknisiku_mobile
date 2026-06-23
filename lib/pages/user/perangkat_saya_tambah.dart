@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/perangkat_service.dart';
@@ -58,15 +59,38 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
       context: context,
       backgroundColor: const Color(0xFF0A192F),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) {
         return SafeArea(
           child: Wrap(
             children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 10, bottom: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                child: Text(
+                  "Pilih Sumber Foto",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              const Divider(color: Colors.white10, height: 1),
               ListTile(
-                leading: const Icon(Icons.photo_library, color: Colors.white),
-                title: const Text("Galeri", style: TextStyle(color: Colors.white)),
+                leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF1E6AFB)),
+                title: const Text("Galeri Foto", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
                 onTap: () async {
                   Navigator.pop(context);
                   final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
@@ -81,8 +105,8 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.camera_alt, color: Colors.white),
-                title: const Text("Kamera", style: TextStyle(color: Colors.white)),
+                leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFFFF8C00)),
+                title: const Text("Kamera", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
                 onTap: () async {
                   Navigator.pop(context);
                   final XFile? pickedFile = await _picker.pickImage(source: ImageSource.camera);
@@ -98,8 +122,8 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
               ),
               if (_imageBytes != null || _networkImageUrl != null)
                 ListTile(
-                  leading: const Icon(Icons.delete, color: Colors.redAccent),
-                  title: const Text("Hapus Foto", style: TextStyle(color: Colors.redAccent)),
+                  leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                  title: const Text("Hapus Foto", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500)),
                   onTap: () {
                     Navigator.pop(context);
                     setState(() {
@@ -109,6 +133,7 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
                     });
                   },
                 ),
+              const SizedBox(height: 10),
             ],
           ),
         );
@@ -123,7 +148,7 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
         _merkController.text.isEmpty ||
         _modelController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Nama, Merk, dan Model wajib diisi")),
+        const SnackBar(content: Text("Nama, Merek, dan Model wajib diisi")),
       );
       return;
     }
@@ -179,16 +204,17 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF0A192F),
-        title: const Text("Hapus Perangkat", style: TextStyle(color: Colors.white)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text("Hapus Perangkat", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         content: const Text("Apakah Anda yakin ingin menghapus perangkat ini?",
             style: TextStyle(color: Colors.white70)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text("Batal")),
+              child: const Text("Batal", style: TextStyle(color: Colors.grey))),
           TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text("Hapus", style: TextStyle(color: Colors.redAccent))),
+              child: const Text("Hapus", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold))),
         ],
       ),
     );
@@ -216,23 +242,39 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF020B17),
+      backgroundColor: const Color(0xFF020C1B),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 22),
-          onPressed: () => Navigator.pop(context),
+        leadingWidth: 64,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 20, top: 8, bottom: 8),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white12),
+              color: const Color(0xFF0A192F),
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 14),
+              onPressed: () => Navigator.pop(context),
+              padding: EdgeInsets.zero,
+            ),
+          ),
         ),
         title: Text(
           _isEditMode ? 'Detail Perangkat' : 'Tambah Perangkat',
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
         ),
+        centerTitle: false,
         actions: [
           if (_isEditMode && _canEdit)
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-              onPressed: _isLoading ? null : _hapusPerangkat,
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 24),
+                onPressed: _isLoading ? null : _hapusPerangkat,
+              ),
             )
         ],
       ),
@@ -244,23 +286,24 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const SizedBox(height: 16),
                   if (!_canEdit)
                     Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 20),
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 24),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                        color: Colors.orange.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.orange.withOpacity(0.2)),
                       ),
                       child: const Row(
                         children: [
-                          Icon(Icons.info_outline, color: Colors.orange, size: 20),
-                          SizedBox(width: 10),
+                          Icon(Icons.info_outline_rounded, color: Color(0xFFFF9E22), size: 22),
+                          SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               "Perangkat sedang dalam proses perbaikan, data tidak dapat diubah.",
-                              style: TextStyle(color: Colors.orange, fontSize: 12),
+                              style: TextStyle(color: Color(0xFFFF9E22), fontSize: 12, height: 1.4),
                             ),
                           ),
                         ],
@@ -268,45 +311,119 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
                     ),
                   
                   _buildLabel("Foto Perangkat"),
+                  const SizedBox(height: 8),
                   Center(
                     child: GestureDetector(
                       onTap: _canEdit ? _pickImage : null,
-                      child: Container(
-                        height: 180,
-                        width: 180,
-                        decoration: BoxDecoration(
-                          color: Colors.white10,
-                          borderRadius: BorderRadius.circular(24),
-                          image: _imageBytes != null
-                              ? DecorationImage(image: MemoryImage(_imageBytes!), fit: BoxFit.cover)
-                              : (_networkImageUrl != null
-                                  ? DecorationImage(
-                                      image: NetworkImage(_networkImageUrl!),
-                                      fit: BoxFit.cover)
-                                  : null),
-                        ),
-                        child: (_imageBytes == null && _networkImageUrl == null)
-                            ? const Icon(Icons.add_a_photo_outlined, size: 50, color: Colors.grey)
-                            : null,
+                      child: Stack(
+                        children: [
+                          CustomPaint(
+                            painter: DashedBorderPainter(
+                              color: const Color(0xFF1E6AFB).withOpacity(0.3),
+                              borderRadius: 24,
+                              strokeWidth: 1.5,
+                            ),
+                            child: Container(
+                              height: 180,
+                              width: 180,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0A192F),
+                                borderRadius: BorderRadius.circular(24),
+                                image: _imageBytes != null
+                                    ? DecorationImage(image: MemoryImage(_imageBytes!), fit: BoxFit.cover)
+                                    : (_networkImageUrl != null
+                                        ? DecorationImage(
+                                            image: NetworkImage(_networkImageUrl!),
+                                            fit: BoxFit.cover)
+                                        : null),
+                              ),
+                              child: (_imageBytes == null && _networkImageUrl == null)
+                                  ? Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.add_a_photo_outlined,
+                                          size: 40,
+                                          color: const Color(0xFFFF8C00).withOpacity(0.8),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        const Text(
+                                          "Unggah Foto",
+                                          style: TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          if (_canEdit && (_imageBytes != null || _networkImageUrl != null))
+                            Positioned(
+                              bottom: 8,
+                              right: 8,
+                              child: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1E6AFB),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: const Color(0xFF020C1B), width: 2),
+                                ),
+                                child: const Icon(
+                                  Icons.edit_rounded,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
 
                   _buildLabel("Nama Perangkat"),
-                  _buildTextField("Contoh: Laptop Kantor", controller: _namaController, enabled: _canEdit),
+                  _buildTextField(
+                    "Contoh: Laptop Kantor",
+                    controller: _namaController,
+                    enabled: _canEdit,
+                    icon: Icons.devices_rounded,
+                  ),
 
                   _buildLabel("Merek Perangkat"),
-                  _buildTextField("Contoh: ASUS / Apple / Dell", controller: _merkController, enabled: _canEdit),
+                  _buildTextField(
+                    "Contoh: ASUS / Apple / Dell",
+                    controller: _merkController,
+                    enabled: _canEdit,
+                    icon: Icons.branding_watermark_rounded,
+                  ),
 
                   _buildLabel("Model Perangkat"),
-                  _buildTextField("Contoh: ROG Zephyrus G14", controller: _modelController, enabled: _canEdit),
+                  _buildTextField(
+                    "Contoh: ROG Zephyrus G14",
+                    controller: _modelController,
+                    enabled: _canEdit,
+                    icon: Icons.model_training_rounded,
+                  ),
 
                   _buildLabel("Serial Number (S/N)"),
-                  _buildTextField("Masukkan nomor seri perangkat", controller: _snController, enabled: _canEdit),
+                  _buildTextField(
+                    "Masukkan nomor seri perangkat",
+                    controller: _snController,
+                    enabled: _canEdit,
+                    icon: Icons.qr_code_rounded,
+                  ),
 
                   _buildLabel("Deskripsi / Spesifikasi"),
-                  _buildTextField("Berikan detail spesifikasi perangkat...", maxLines: 4, controller: _deskripsiController, enabled: _canEdit),
+                  _buildTextField(
+                    "Berikan detail spesifikasi perangkat...",
+                    maxLines: 4,
+                    controller: _deskripsiController,
+                    enabled: _canEdit,
+                    icon: Icons.description_rounded,
+                  ),
                   const SizedBox(height: 40),
                 ],
               ),
@@ -318,19 +435,19 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
               padding: const EdgeInsets.all(24.0),
               child: SizedBox(
                 width: double.infinity,
-                height: 55,
+                height: 52,
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _simpanPerangkat,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2196F3),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    backgroundColor: const Color(0xFF1E6AFB),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     elevation: 0,
                   ),
                   child: _isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
                       : Text(
-                          _isEditMode ? "Simpan Perubahan" : "Simpan",
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                          _isEditMode ? "Simpan Perubahan" : "Simpan Perangkat",
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
                 ),
               ),
@@ -342,12 +459,25 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
 
   Widget _buildLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, top: 16),
-      child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+      padding: const EdgeInsets.only(bottom: 8, top: 18),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
-  Widget _buildTextField(String hint, {int maxLines = 1, TextEditingController? controller, bool enabled = true}) {
+  Widget _buildTextField(
+    String hint, {
+    int maxLines = 1,
+    TextEditingController? controller,
+    bool enabled = true,
+    required IconData icon,
+  }) {
     return TextField(
       controller: controller,
       maxLines: maxLines,
@@ -356,16 +486,81 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
+        prefixIcon: Icon(icon, color: const Color(0xFFFF8C00).withOpacity(0.7), size: 18),
         filled: true,
-        fillColor: const Color(0xFF0D1B2E),
+        fillColor: const Color(0xFF0A192F),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-        disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Colors.white10),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Colors.white10),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF2196F3), width: 1.5),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFF1E6AFB), width: 1.5),
         ),
       ),
     );
   }
 }
+
+class DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final double gap;
+  final double dash;
+  final double borderRadius;
+
+  DashedBorderPainter({
+    required this.color,
+    this.strokeWidth = 1.5,
+    this.gap = 4.0,
+    this.dash = 6.0,
+    this.borderRadius = 16.0,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke;
+
+    final RRect rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      Radius.circular(borderRadius),
+    );
+
+    final Path path = Path()..addRRect(rrect);
+    final Path dashPath = Path();
+
+    for (final PathMetric metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        dashPath.addPath(
+          metric.extractPath(distance, distance + dash),
+          Offset.zero,
+        );
+        distance += dash + gap;
+      }
+    }
+    canvas.drawPath(dashPath, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant DashedBorderPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.gap != gap ||
+        oldDelegate.dash != dash ||
+        oldDelegate.borderRadius != borderRadius;
+  }
+}
+
