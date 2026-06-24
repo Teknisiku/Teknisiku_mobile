@@ -36,34 +36,43 @@ class CabangDetailService {
     if (token == null) return null;
     try {
       final cleanToken = token.replaceAll('"', '').trim();
-      final response = await http.get(Uri.parse("$gatewayUrl/cabang/$idCabang/detail"), headers: {'Authorization': 'Bearer $cleanToken'});
-      if (response.statusCode == 200) return json.decode(response.body);
-    } catch (e) { debugPrint("DEBUG ERROR getDetailCabang: $e"); }
+      final response = await http.get(
+        Uri.parse("$gatewayUrl/cabang/$idCabang/detail"),
+        headers: {'Authorization': 'Bearer $cleanToken'},
+      );
+      if (response.statusCode == 200) {
+        return json.decode(response.body) as Map<String, dynamic>;
+      }
+      debugPrint("DEBUG getDetailCabang status: ${response.statusCode} | ${response.body}");
+    } catch (e) {
+      debugPrint("DEBUG ERROR getDetailCabang: $e");
+    }
     return null;
   }
-// Update status toko - PERBAIKAN: Menggunakan POST dan path /update/
+
+  // Update status toko - Menggunakan POST dan path /update/
   Future<bool> updateStatusToko(String idCabang, bool status) async {
     final token = AuthService.accessToken;
     if (token == null) return false;
     try {
       final cleanToken = token.replaceAll('"', '').trim();
-      
+
       // Sesuai dengan rute di backend: router.post("/update/:id")
       final response = await http.post(
         Uri.parse("$gatewayUrl/cabang/update/$idCabang"),
         headers: {
-          'Authorization': 'Bearer $cleanToken', 
-          'Content-Type': 'application/json'
+          'Authorization': 'Bearer $cleanToken',
+          'Content-Type': 'application/json',
         },
         body: json.encode({'status_toko': status}),
       );
 
       debugPrint("DEBUG RESPONSE CODE: ${response.statusCode}");
       debugPrint("DEBUG RESPONSE BODY: ${response.body}");
-      
+
       return response.statusCode == 200;
-    } catch (e) { 
-      debugPrint("DEBUG ERROR updateStatusToko: $e"); 
+    } catch (e) {
+      debugPrint("DEBUG ERROR updateStatusToko: $e");
     }
     return false;
   }
