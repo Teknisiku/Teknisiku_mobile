@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import '../../service/konfigurasi_pengguna_service.dart';
 
@@ -22,6 +23,11 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
   
   bool _isLoading = true; 
   bool _isSaving = false; 
+
+  bool get _isGoogleUser {
+    final user = Supabase.instance.client.auth.currentUser;
+    return user?.appMetadata['provider'] == 'google';
+  }
 
   static const Color _bgColor = Color(0xFF020C1B);
   static const Color _inputBgColor = Color(0xFF0A192F); 
@@ -60,7 +66,7 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
     final String oldNoTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
     
     bool hasTelpChange = newNoTelp != oldNoTelp;
-    bool hasPasswordChange = _passwordController.text.isNotEmpty;
+    bool hasPasswordChange = _passwordController.text.isNotEmpty && !_isGoogleUser;
 
     if (!hasTelpChange && !hasPasswordChange) {
       _showSnackBar('Tidak ada perubahan yang dilakukan.', Colors.orange);
@@ -161,27 +167,54 @@ class _KonfigurasiPenggunaPageState extends State<KonfigurasiPenggunaPage> {
                 
                 const SizedBox(height: 24),
 
-                _buildLabel('Password Baru'),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: _buildTextField(controller: _passwordController, icon: Icons.lock_outline, hintText: '********', isPassword: true, obscureText: _obscurePassword)),
-                    const SizedBox(width: 12),
-                    _buildEyeButton(obscure: _obscurePassword, onToggle: () => setState(() => _obscurePassword = !_obscurePassword)),
-                  ],
-                ),
-                
-                const SizedBox(height: 24),
 
-                _buildLabel('Konfirmasi password'),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: _buildTextField(controller: _confirmPasswordController, icon: Icons.lock_outline, hintText: '********', isPassword: true, obscureText: _obscureConfirmPassword)),
-                    const SizedBox(width: 12),
-                    _buildEyeButton(obscure: _obscureConfirmPassword, onToggle: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword)),
-                  ],
-                ),
+                if (_isGoogleUser)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A192F),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline, color: Colors.orange, size: 20),
+                        const SizedBox(width: 12),
+                        const Flexible(
+                          child: Text(
+                            'Akun terdaftar dengan Google. Tidak dapat mengubah password.',
+                            style: TextStyle(color: Colors.white70, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 24),
+
+                  _buildLabel('Password Baru'),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: _buildTextField(controller: _passwordController, icon: Icons.lock_outline, hintText: '********', isPassword: true, obscureText: _obscurePassword)),
+                      const SizedBox(width: 12),
+                      _buildEyeButton(obscure: _obscurePassword, onToggle: () => setState(() => _obscurePassword = !_obscurePassword)),
+                    ],
+                  ),
+                  
+                  const SizedBox(height: 24),
+
+                  _buildLabel('Konfirmasi password'),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: _buildTextField(controller: _confirmPasswordController, icon: Icons.lock_outline, hintText: '********', isPassword: true, obscureText: _obscureConfirmPassword)),
+                      const SizedBox(width: 12),
+                      _buildEyeButton(obscure: _obscureConfirmPassword, onToggle: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword)),
+                    ],
+                  ),
+                ],
                 
                 const SizedBox(height: 40),
 

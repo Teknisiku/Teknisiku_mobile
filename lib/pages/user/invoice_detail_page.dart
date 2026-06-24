@@ -1,15 +1,18 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show File;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image/image.dart' as img;
 import 'package:teknisiku/service/detail_invoice_service.dart';
 import 'package:teknisiku/service/teknisi_transaksi_service.dart';
 import 'package:teknisiku/pages/user/teknisi_profile_page.dart';
 import 'package:teknisiku/pages/user/cabang_detail.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -104,20 +107,24 @@ class _CabangMapPageState extends State<CabangMapPage> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final coords =
-            data['routes']?[0]?['geometry']?['coordinates'] as List?;
+        final coords = data['routes']?[0]?['geometry']?['coordinates'] as List?;
 
         if (coords != null) {
           final points = coords
-              .map((c) =>
-                  LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+              .map(
+                (c) =>
+                    LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+              )
               .toList();
           if (mounted) setState(() => _routePoints = points);
 
           // Fit bounds ke seluruh rute
           if (_userLocation != null && mounted) {
-            final bounds = LatLngBounds.fromPoints(
-                [_userLocation!, LatLng(widget.destLat, widget.destLng), ...points]);
+            final bounds = LatLngBounds.fromPoints([
+              _userLocation!,
+              LatLng(widget.destLat, widget.destLng),
+              ...points,
+            ]);
             _mapController.fitCamera(
               CameraFit.bounds(
                 bounds: bounds,
@@ -136,7 +143,8 @@ class _CabangMapPageState extends State<CabangMapPage> {
 
   Future<void> _bukaGoogleMaps() async {
     final uri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=${widget.destLat},${widget.destLng}&travelmode=driving');
+      'https://www.google.com/maps/dir/?api=1&destination=${widget.destLat},${widget.destLng}&travelmode=driving',
+    );
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -144,12 +152,14 @@ class _CabangMapPageState extends State<CabangMapPage> {
 
   Future<void> _bukaPetaLain() async {
     final uri = Uri.parse(
-        'geo:${widget.destLat},${widget.destLng}?q=${widget.destLat},${widget.destLng}(${widget.namaCabang})');
+      'geo:${widget.destLat},${widget.destLng}?q=${widget.destLat},${widget.destLng}(${widget.namaCabang})',
+    );
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
       final fallback = Uri.parse(
-          'https://www.openstreetmap.org/?mlat=${widget.destLat}&mlon=${widget.destLng}#map=17/${widget.destLat}/${widget.destLng}');
+        'https://www.openstreetmap.org/?mlat=${widget.destLat}&mlon=${widget.destLng}#map=17/${widget.destLat}/${widget.destLng}',
+      );
       await launchUrl(fallback, mode: LaunchMode.externalApplication);
     }
   }
@@ -177,10 +187,7 @@ class _CabangMapPageState extends State<CabangMapPage> {
           // ── Peta Full ─────────────────────────────────────────────────
           FlutterMap(
             mapController: _mapController,
-            options: MapOptions(
-              initialCenter: destination,
-              initialZoom: 15,
-            ),
+            options: MapOptions(initialCenter: destination, initialZoom: 15),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -246,7 +253,9 @@ class _CabangMapPageState extends State<CabangMapPage> {
                 onTap: _loadingRoute ? null : _fetchRoute,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12),
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFF8C00),
                     borderRadius: BorderRadius.circular(30),
@@ -266,27 +275,38 @@ class _CabangMapPageState extends State<CabangMapPage> {
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             ),
                             SizedBox(width: 8),
-                            Text("Memuat rute...",
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14)),
+                            Text(
+                              "Memuat rute...",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
                           ],
                         )
                       : const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.navigation,
-                                color: Colors.white, size: 18),
+                            Icon(
+                              Icons.navigation,
+                              color: Colors.white,
+                              size: 18,
+                            ),
                             SizedBox(width: 8),
-                            Text("Tampilkan Rute",
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14)),
+                            Text(
+                              "Tampilkan Rute",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
                           ],
                         ),
                 ),
@@ -310,59 +330,73 @@ class _CabangMapPageState extends State<CabangMapPage> {
             left: 16,
             right: 16,
             bottom: 16,
-            child: Row(children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: _bukaGoogleMaps,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1A73E8),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.assistant_navigation,
-                            color: Colors.white, size: 18),
-                        SizedBox(width: 8),
-                        Text("Google Maps",
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: _bukaGoogleMaps,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1A73E8),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.assistant_navigation,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            "Google Maps",
                             style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13)),
-                      ],
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: GestureDetector(
-                  onTap: _bukaPetaLain,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF8C00),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.map_outlined,
-                            color: Colors.white, size: 18),
-                        SizedBox(width: 8),
-                        Text("Peta Lainnya",
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: _bukaPetaLain,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF8C00),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.map_outlined,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            "Peta Lainnya",
                             style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13)),
-                      ],
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ]),
+              ],
+            ),
           ),
         ],
       ),
@@ -383,27 +417,70 @@ class InvoiceDetailPage extends StatefulWidget {
 
 class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   late Future<Map<String, dynamic>?> _detailFuture;
+  StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
 
   @override
   void initState() {
     super.initState();
     _refreshDetail();
+    _setupRealtime();
+  }
+
+  @override
+  void dispose() {
+    _transaksiSub?.cancel();
+    super.dispose();
+  }
+
+  void _setupRealtime() {
+    try {
+      _transaksiSub = Supabase.instance.client
+          .from('transaksi')
+          .stream(primaryKey: ['id_transaksi'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) {
+            if (mounted) _refreshDetail();
+          });
+    } catch (e) {
+      debugPrint('Realtime stream transaksi tidak tersedia: $e');
+    }
   }
 
   void _refreshDetail() {
     setState(() {
-      _detailFuture = DetailInvoiceService().getDetailInvoice(widget.idTransaksi);
+      _detailFuture = DetailInvoiceService().getDetailInvoice(
+        widget.idTransaksi,
+      );
     });
   }
 
   static const List<Map<String, String>> _statusSteps = [
-    {'key': 'menunggu',                  'label': 'Menunggu konfirmasi teknisi'},
-    {'key': 'menunggu verifikasi',       'label': 'Menunggu persetujuan pengguna'},
-    {'key': 'dalam antrian',             'label': 'Dalam antrian'},
-    {'key': 'dikerjakan',                'label': 'Sedang dikerjakan teknisi'},
-    {'key': 'menunggu pembayaran',       'label': 'Menunggu pembayaran'},
-    {'key': 'selesai',                   'label': 'Selesai'},
+    {'key': 'menunggu', 'label': 'Menunggu konfirmasi teknisi'},
+    {'key': 'menunggu verifikasi', 'label': 'Menunggu persetujuan pengguna'},
+    {'key': 'dalam antrian', 'label': 'Dalam antrian'},
+    {'key': 'dikerjakan', 'label': 'Sedang dikerjakan teknisi'},
+    {'key': 'menunggu pembayaran', 'label': 'Menunggu pembayaran'},
+    {'key': 'selesai', 'label': 'Selesai'},
   ];
+
+  static const Map<String, String> _statusDescriptions = {
+    'menunggu': 'Pesanan Anda sedang menunggu konfirmasi dari teknisi',
+    'menunggu verifikasi':
+        'Teknisi telah mengajukan penawaran biaya. Silakan periksa dan setujui untuk melanjutkan.',
+    'dalam antrian': 'Pesanan Anda telah masuk dalam antrian pengerjaan',
+    'dikerjakan': 'Teknisi sedang mengerjakan perangkat Anda',
+    'verifikasi_perubahan':
+        'Teknisi mengajukan perubahan biaya. Silakan periksa dan setujui.',
+    'menunggu pembayaran':
+        'Pengerjaan selesai! Silakan lakukan pembayaran untuk menyelesaikan pesanan.',
+    'selesai':
+        'Pesanan telah selesai. Terima kasih telah menggunakan jasa kami.',
+    'dibatalkan': 'Pesanan telah dibatalkan',
+  };
+
+  String _getStatusDescription(String status) {
+    return _statusDescriptions[status] ?? 'Status tidak dikenal';
+  }
 
   bool _isUpdating = false;
   bool _isProcessingPayment = false;
@@ -419,18 +496,24 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         final token = AuthService.accessToken?.replaceAll('"', '').trim();
         if (token == null) throw Exception('Token tidak ditemukan');
 
-        final uri = Uri.parse('${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}');
-        final resp = await http.patch(
-          uri,
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-          body: json.encode({'status_servis': statusBaru}),
-        ).timeout(const Duration(seconds: 10));
+        final uri = Uri.parse(
+          '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}',
+        );
+        final resp = await http
+            .patch(
+              uri,
+              headers: {
+                'Authorization': 'Bearer $token',
+                'Content-Type': 'application/json',
+              },
+              body: json.encode({'status_servis': statusBaru}),
+            )
+            .timeout(const Duration(seconds: 10));
 
         if (resp.statusCode != 200) {
-          final err = resp.body.isNotEmpty ? resp.body : 'HTTP ${resp.statusCode}';
+          final err = resp.body.isNotEmpty
+              ? resp.body
+              : 'HTTP ${resp.statusCode}';
           throw Exception('Gagal membatalkan transaksi: $err');
         }
 
@@ -453,9 +536,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                'Penawaran berhasil disetujui',
-              ),
+              content: Text('Penawaran berhasil disetujui'),
               backgroundColor: Colors.green,
             ),
           );
@@ -476,12 +557,69 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     }
   }
 
+  // ── Update tipe antrian (Regular / Express) via API gateway
+  Future<void> _updateTipeAntrian(String tipeBaru) async {
+    if (_isUpdating) return;
+    setState(() => _isUpdating = true);
+
+    try {
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      if (token == null) throw Exception('Token tidak ditemukan');
+
+      final uri = Uri.parse(
+        '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}',
+      );
+      final resp = await http
+          .patch(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({'tipe_antrian': tipeBaru}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200) {
+        final err = resp.body.isNotEmpty
+            ? resp.body
+            : 'HTTP ${resp.statusCode}';
+        throw Exception('Gagal mengubah tipe antrian: $err');
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Antrian diubah ke ${tipeBaru == 'express' ? 'Express' : 'Regular'}',
+            ),
+            backgroundColor: const Color(0xFF1E6AFB),
+          ),
+        );
+      }
+      _refreshDetail();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengubah tipe antrian: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUpdating = false);
+    }
+  }
+
   // ── Aksi setujui penawaran via API gateway (untuk status menunggu verifikasi)
   Future<void> _setujuiPenawaranVerifikasi() async {
     if (_isUpdating) return;
     setState(() => _isUpdating = true);
     try {
-      final success = await TeknisiTransaksiService().lanjutkanStep(widget.idTransaksi);
+      final success = await TeknisiTransaksiService().lanjutkanStep(
+        widget.idTransaksi,
+      );
       if (success) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -513,7 +651,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   Future<void> _showUserPaymentMethods(Map<String, dynamic> data) async {
     final String? idToko = data['cabang']?['id_toko']?.toString();
     if (idToko == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("ID Toko tidak ditemukan")));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("ID Toko tidak ditemukan")));
       return;
     }
 
@@ -524,14 +664,18 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     if (!mounted) return;
 
     if (methods.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tidak ada metode pembayaran tersedia")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Tidak ada metode pembayaran tersedia")),
+      );
       return;
     }
 
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       backgroundColor: const Color(0xFF0A192F),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) {
         return Container(
           padding: const EdgeInsets.all(24),
@@ -539,22 +683,45 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text("Pilih Metode Pembayaran", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text(
+                "Pilih Metode Pembayaran",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               const SizedBox(height: 8),
-              const Text("Pilih metode pembayaran yang tersedia", style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const Text(
+                "Pilih metode pembayaran yang tersedia",
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
               const SizedBox(height: 20),
               ...methods.map((m) {
                 IconData icon = Icons.payments_rounded;
-                String label = "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
-                if (m['jenis_pembayaran'] == 'QRIS') icon = Icons.qr_code_scanner_rounded;
-                if (m['jenis_pembayaran'] == 'VA') icon = Icons.account_balance_rounded;
+                String label =
+                    "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
+                if (m['jenis_pembayaran'] == 'QRIS')
+                  icon = Icons.qr_code_scanner_rounded;
+                if (m['jenis_pembayaran'] == 'VA')
+                  icon = Icons.account_balance_rounded;
 
                 return ListTile(
                   leading: Icon(icon, color: const Color(0xFFFF8C00)),
-                  title: Text(label, style: const TextStyle(color: Colors.white)),
-                  subtitle: Text(m['jenis_pembayaran'] == 'Cash' ? "Bayar langsung di toko" : "Pembayaran online", style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                  title: Text(
+                    label,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    m['jenis_pembayaran'] == 'Cash'
+                        ? "Bayar langsung di toko"
+                        : "Pembayaran online",
+                    style: const TextStyle(color: Colors.white38, fontSize: 11),
+                  ),
                   onTap: () => Navigator.pop(context, m),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 );
               }),
               const SizedBox(height: 8),
@@ -581,7 +748,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Silakan bayar tunai di toko. Teknisi akan mengonfirmasi pembayaran."),
+          content: Text(
+            "Silakan bayar tunai di toko. Teknisi akan mengonfirmasi pembayaran.",
+          ),
           backgroundColor: Color(0xFFFF8C00),
         ),
       );
@@ -610,7 +779,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
           'id': 'biaya_service',
           'price': total,
           'quantity': 1,
-          'name': 'Biaya Servis'
+          'name': 'Biaya Servis',
         },
       ],
     );
@@ -623,13 +792,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         await launchUrl(url, mode: LaunchMode.externalApplication);
       } else {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tidak dapat membuka URL pembayaran")));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Tidak dapat membuka URL pembayaran")),
+          );
         }
       }
       if (mounted) _refreshDetail();
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal membuat transaksi pembayaran")));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Gagal membuat transaksi pembayaran")),
+        );
       }
     }
   }
@@ -647,23 +820,29 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF101D35),
-        title: Text(title,
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold)),
-        content: Text(message,
-            style: const TextStyle(color: Colors.white70)),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(message, style: const TextStyle(color: Colors.white70)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal',
-                style: TextStyle(color: Colors.grey)),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: confirmColor),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(confirmLabel,
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+            child: Text(
+              confirmLabel,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -707,15 +886,19 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                 child: SizedBox(
                   height: 300,
                   child: Center(
-                    child: Text("Data tidak ditemukan",
-                        style: TextStyle(color: Colors.white)),
+                    child: Text(
+                      "Data tidak ditemukan",
+                      style: TextStyle(color: Colors.white),
+                    ),
                   ),
                 ),
               );
             }
 
-            final String statusServis =
-                (data['status_servis'] ?? '').toString().toLowerCase().trim();
+            final String statusServis = (data['status_servis'] ?? '')
+                .toString()
+                .toLowerCase()
+                .trim();
             final List detailList = data['detail_list'] ?? [];
 
             // ── Parse koordinat_gps dari cabang
@@ -732,460 +915,618 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             return SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-
-                // ── 1. TEKNISI ────────────────────────────────────────────
-                _buildSectionTitle("Teknisi yang mengerjakan"),
-                _buildCard([
-                  if (data['teknisi'] != null)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      onTap: () {
-                        final idTeknisi =
-                            data['teknisi']?['id_teknisi'] ??
-                            data['teknisi']?['id'] ??
-                            data['teknisi']?['id_user'] ??
-                            data['id_teknisi'];
-                        if (idTeknisi != null &&
-                            idTeknisi.toString().trim().toLowerCase() != 'null' &&
-                            idTeknisi.toString().trim().isNotEmpty) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TeknisiProfilePage(
-                                  idTeknisi: idTeknisi.toString()),
-                            ),
-                          );
-                        }
-                      },
-                      leading: CircleAvatar(
-                        backgroundImage: NetworkImage(
-                          data['teknisi']?['pengguna']?['gambar_profile'] ?? '',
-                        ),
-                        onBackgroundImageError: (_, __) {},
-                        child: data['teknisi']?['pengguna']?['gambar_profile'] ==
-                                null
-                            ? const Icon(Icons.person, color: Colors.white)
-                            : null,
-                      ),
-                      title: Text(
-                        data['teknisi']?['pengguna']?['nama'] ?? 'Teknisi',
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        data['teknisi']?['cabang']?['nama_cabang'] ?? '-',
-                        style: const TextStyle(color: Colors.grey),
-                      ),
-                      trailing: GestureDetector(
-                        onTap: () async {
-                          // Ambil data teknisi
-                          dynamic teknisiData = data['teknisi'];
-                          String? phone;
-                          
-                          if (teknisiData != null) {
-                            dynamic penggunaData = teknisiData['pengguna'];
-                            if (penggunaData is List && penggunaData.isNotEmpty) {
-                              phone = penggunaData[0]['no_telp']?.toString();
-                            } else if (penggunaData is Map) {
-                              phone = penggunaData['no_telp']?.toString();
-                            }
-                            
-                            // Cadangan jika no_telp kosong
-                            phone ??= teknisiData['cabang']?['no_telp_cabang']?.toString();
-                          }
-
-                          if (phone == null || phone.isEmpty) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Nomor telepon teknisi tidak tersedia")),
-                              );
-                            }
-                            return;
-                          }
-
-                          String formattedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
-                          if (formattedPhone.startsWith('0')) {
-                            formattedPhone = '62${formattedPhone.substring(1)}';
-                          }
-                          
-                          final url = "https://wa.me/$formattedPhone";
-                          final uri = Uri.parse(url);
-                          
-                          try {
-                            if (await canLaunchUrl(uri)) {
-                              await launchUrl(uri, mode: LaunchMode.externalApplication);
-                            } else {
-                              await launchUrl(uri, mode: LaunchMode.externalApplication);
-                            }
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Gagal membuka WhatsApp: $e")),
-                              );
-                            }
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── 1. TEKNISI ────────────────────────────────────────────
+                  _buildSectionTitle("Teknisi yang mengerjakan"),
+                  _buildCard([
+                    if (data['teknisi'] != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        onTap: () {
+                          final idTeknisi =
+                              data['teknisi']?['id_teknisi'] ??
+                              data['teknisi']?['id'] ??
+                              data['teknisi']?['id_user'] ??
+                              data['id_teknisi'];
+                          if (idTeknisi != null &&
+                              idTeknisi.toString().trim().toLowerCase() !=
+                                  'null' &&
+                              idTeknisi.toString().trim().isNotEmpty) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => TeknisiProfilePage(
+                                  idTeknisi: idTeknisi.toString(),
+                                ),
+                              ),
+                            );
                           }
                         },
-                        behavior: HitTestBehavior.opaque,
-                        child: const Padding(
-                          padding: EdgeInsets.all(8.0),
-                          child: Icon(Icons.chat, color: Colors.green),
+                        leading: CircleAvatar(
+                          backgroundImage: NetworkImage(
+                            data['teknisi']?['pengguna']?['gambar_profile'] ??
+                                '',
+                          ),
+                          onBackgroundImageError: (_, __) {},
+                          child:
+                              data['teknisi']?['pengguna']?['gambar_profile'] ==
+                                  null
+                              ? const Icon(Icons.person, color: Colors.white)
+                              : null,
                         ),
-                      ),
-                    )
-                  else
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Column(
-                        children: [
-                          Icon(Icons.hourglass_empty,
-                              color: Colors.orange, size: 30),
-                          SizedBox(height: 7),
-                          Text("Menunggu Teknisi",
+                        title: Text(
+                          data['teknisi']?['pengguna']?['nama'] ?? 'Teknisi',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(
+                          data['teknisi']?['cabang']?['nama_cabang'] ?? '-',
+                          style: const TextStyle(color: Colors.grey),
+                        ),
+                        trailing: GestureDetector(
+                          onTap: () async {
+                            // Ambil data teknisi
+                            dynamic teknisiData = data['teknisi'];
+                            String? phone;
+
+                            if (teknisiData != null) {
+                              dynamic penggunaData = teknisiData['pengguna'];
+                              if (penggunaData is List &&
+                                  penggunaData.isNotEmpty) {
+                                phone = penggunaData[0]['no_telp']?.toString();
+                              } else if (penggunaData is Map) {
+                                phone = penggunaData['no_telp']?.toString();
+                              }
+
+                              // Cadangan jika no_telp kosong
+                              phone ??= teknisiData['cabang']?['no_telp_cabang']
+                                  ?.toString();
+                            }
+
+                            if (phone == null || phone.isEmpty) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      "Nomor telepon teknisi tidak tersedia",
+                                    ),
+                                  ),
+                                );
+                              }
+                              return;
+                            }
+
+                            String formattedPhone = phone.replaceAll(
+                              RegExp(r'[^0-9]'),
+                              '',
+                            );
+                            if (formattedPhone.startsWith('0')) {
+                              formattedPhone =
+                                  '62${formattedPhone.substring(1)}';
+                            }
+
+                            final url = "https://wa.me/$formattedPhone";
+                            final uri = Uri.parse(url);
+
+                            try {
+                              if (await canLaunchUrl(uri)) {
+                                await launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              } else {
+                                await launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text("Gagal membuka WhatsApp: $e"),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          behavior: HitTestBehavior.opaque,
+                          child: const Padding(
+                            padding: EdgeInsets.all(8.0),
+                            child: Icon(Icons.chat, color: Colors.green),
+                          ),
+                        ),
+                      )
+                    else
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.hourglass_empty,
+                              color: Colors.orange,
+                              size: 30,
+                            ),
+                            SizedBox(height: 7),
+                            Text(
+                              "Menunggu Teknisi",
                               style: TextStyle(
-                                  color: Colors.white70,
-                                  fontWeight: FontWeight.bold)),
-                          SizedBox(height: 4),
-                          Text(
-                            "Pesanan Anda sedang menunggu persetujuan teknisi",
-                            textAlign: TextAlign.center,
-                            style:
-                                TextStyle(color: Colors.white38, fontSize: 11),
-                          ),
-                        ],
+                                color: Colors.white70,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              "Pesanan Anda sedang menunggu persetujuan teknisi",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white38,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                ]),
+                  ]),
 
-                // ── 2. QR CODE ────────────────────────────────────────────
-                const SizedBox(height: 20),
-                Center(
-                  child: Column(children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      color: Colors.white,
-                      child: QrImageView(data: widget.idTransaksi, size: 180),
-                    ),
-                    const SizedBox(height: 15),
-                    Text(
-                      "Kode Invoice : ${widget.idTransaksi.length >= 8 ? widget.idTransaksi.substring(0, 8).toUpperCase() : widget.idTransaksi.toUpperCase()}",
-                      style: const TextStyle(
+                  // ── 2. QR CODE ────────────────────────────────────────────
+                  const SizedBox(height: 20),
+                  Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
                           color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 15),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF101D35),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Row(children: [
-                        Icon(Icons.warning_amber_rounded, color: Colors.orange),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            "Tolong berikan kode ini kepada teknisi ketika menyerahkan dan mengambil komponen",
-                            style:
-                                TextStyle(color: Colors.white70, fontSize: 12),
+                          child: QrImageView(
+                            data: widget.idTransaksi,
+                            size: 180,
                           ),
                         ),
-                      ]),
-                    ),
-                  ]),
-                ),
-
-                // ── 3. STATUS PESANAN ─────────────────────────────────────
-                _buildSectionTitle("Status Pesanan"),
-                _buildCard([
-                  if (statusServis == 'dibatalkan')
-                    _buildStatusItem("Pesanan dibatalkan", true, isError: true)
-                  else if (statusServis == 'verifikasi_perubahan')
-                    _buildStatusItem("Teknisi mengajukan perubahan biaya", true, isCurrent: true)
-                  else
-                    ..._buildStatusStepWidgets(statusServis),
-                ]),
-                if (statusServis == 'verifikasi_perubahan')
-                  Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF8C00).withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFF8C00).withOpacity(0.3)),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.info_outline_rounded, color: Color(0xFFFF8C00), size: 18),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            "Teknisi mengubah rincian biaya. Silakan periksa dan setujui atau tolak perubahan.",
-                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                        const SizedBox(height: 15),
+                        Text(
+                          "Kode Invoice : ${widget.idTransaksi.length >= 8 ? widget.idTransaksi.substring(0, 8).toUpperCase() : widget.idTransaksi.toUpperCase()}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF101D35),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                color: Colors.orange,
+                              ),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  "Tolong berikan kode ini kepada teknisi ketika menyerahkan dan mengambil komponen",
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
 
-                // ── 4. PERANGKAT ──────────────────────────────────────────
-                _buildSectionTitle("Perangkat yang digunakan"),
-                _buildCard([
-                  Row(children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: data['perangkat']?['foto_perangkat'] != null
-                          ? Image.network(
-                              data['perangkat']['foto_perangkat'],
-                              width: 60,
-                              height: 60,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.devices,
-                                  color: Colors.white54,
-                                  size: 60),
-                            )
-                          : const Icon(Icons.devices,
-                              color: Colors.white54, size: 60),
-                    ),
-                    const SizedBox(width: 15),
-                    Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildDeviceStatusBadge(data['perangkat']?['status'] ?? 'normal'),
-                            const SizedBox(height: 8),
-                            Text(
-                              data['perangkat']?['nama'] ?? '-',
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                            Text(
-                              "${data['perangkat']?['merk'] ?? ''} ${data['perangkat']?['model'] ?? ''}"
-                                  .trim(),
-                              style: const TextStyle(color: Colors.grey),
-                            ),
-                          ]),
-                    ),
+                  // ── 3. STATUS PESANAN ─────────────────────────────────────
+                  _buildSectionTitle("Status Pesanan"),
+                  _buildCard([
+                    if (statusServis == 'dibatalkan')
+                      _buildStatusItem(
+                        "Pesanan dibatalkan",
+                        true,
+                        isError: true,
+                      )
+                    else if (statusServis == 'verifikasi_perubahan')
+                      _buildStatusItem(
+                        "Teknisi mengajukan perubahan biaya",
+                        true,
+                        isCurrent: true,
+                      )
+                    else
+                      ..._buildStatusStepWidgets(statusServis),
                   ]),
-                ]),
-
-                // ── 5. MENU ANTRIAN ───────────────────────────────────────
-                _buildSectionTitle("Menu Antrian"),
-                Row(children: [
-                  Expanded(
-                    child: _buildAntrianCard(
-                      "Regular", 
-                      _formatRupiah(data['antrian_settings']?['harga_regular'] ?? 0), 
-                      data['antrian_settings']?['estimasi_regular'] ?? "1 - 2 Hari",
-                      data['tipe_antrian']?.toString().toLowerCase() == 'regular',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildAntrianCard(
-                      "Express", 
-                      _formatRupiah(data['antrian_settings']?['harga_express'] ?? 25000), 
-                      data['antrian_settings']?['estimasi_express'] ?? "< 1 Hari",
-                      data['tipe_antrian']?.toString().toLowerCase() == 'express',
-                    ),
-                  ),
-                ]),
-
-                // ── 6. RINCIAN JASA ───────────────────────────────────────
-                _buildSectionTitle("Rincian Jasa"),
-                _buildCard([
-                  // BIAYA ANTRIAN (REGULAR/EXPRESS)
-                  if (data['tipe_antrian'] != null) ...[
-                    _buildRincianRow(
-                      "Biaya Antrian (${data['tipe_antrian'].toString().toUpperCase()})", 
-                      "Rp ${_formatRupiah(data['tipe_antrian'].toString().toLowerCase() == 'express' 
-                        ? (data['antrian_settings']?['harga_express'] ?? 25000) 
-                        : (data['antrian_settings']?['harga_regular'] ?? 0))}"
-                    ),
-                    const Divider(color: Colors.white10, height: 16),
-                  ],
-
-                  if (detailList.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        "Belum ada rincian jasa / produk",
-                        style: TextStyle(color: Colors.white54, fontSize: 13),
-                      ),
-                    )
-                  else
-                    ...detailList.map((item) {
-                      final String nama =
-                          item['nama']?.toString() ?? 'Layanan';
-                      final String tipe = item['tipe']?.toString() ?? '';
-                      final String harga = _formatRupiah(item['harga']);
-                      final String label =
-                          tipe == 'produk' ? "$nama (produk)" : nama;
-                      return _buildRincianRow(label, "Rp $harga");
-                    }),
-                  const Divider(color: Colors.white24, height: 24),
-                  
-                  // HITUNG TOTAL AKHIR (Termasuk Biaya Antrian)
-                  _buildTotalRow(data, detailList),
-                ]),
-
-                // ── 7. CABANG TOKO ────────────────────────────────────────
-                _buildSectionTitle("Tujuan Cabang"),
-                GestureDetector(
-                  onTap: () {
-                    final idCabang = data['id_cabang']?.toString();
-                    if (idCabang != null && idCabang.isNotEmpty) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              CabangDetailPage(idCabang: idCabang),
-                        ),
-                      );
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF8C00),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(children: [
-                      const Icon(Icons.home_work_outlined,
-                          color: Colors.white, size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Lokasi Servis',
-                                  style: TextStyle(
-                                      color: Colors.white70, fontSize: 11)),
-                              Text(
-                                namaCabang,
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14),
-                              ),
-                            ]),
-                      ),
-                      const Icon(Icons.arrow_forward_ios,
-                          color: Colors.white, size: 14),
-                    ]),
-                  ),
-                ),
-
-                // ── 8. ALAMAT TOKO + PETA ─────────────────────────────────
-                _buildSectionTitle("Alamat toko"),
-                _buildCard([
-                  if (lat != null && lng != null) ...[
-                    // ── Static map preview — klik buka CabangMapPage ──────
-                    _buildStaticMapPreview(context, lat, lng, namaCabang),
-                    const SizedBox(height: 12),
-                  ] else ...[
+                  if (statusServis == 'verifikasi_perubahan')
                     Container(
-                      height: 100,
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade800,
-                        borderRadius: BorderRadius.circular(10),
+                        color: const Color(0xFFFF8C00).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0xFFFF8C00).withOpacity(0.3),
+                        ),
                       ),
-                      child: const Center(
-                        child: Text("Koordinat lokasi belum tersedia",
-                            style: TextStyle(color: Colors.white54)),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  Row(children: [
-                    const Icon(Icons.location_on,
-                        color: Color(0xFFFF8C00), size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(alamatCabang,
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 13)),
-                    ),
-                  ]),
-                ]),
-
-                // ── 9. FOTO KERUSAKAN ─────────────────────────────────────
-                if (data['gambar_konsultasi'] != null &&
-                    (data['gambar_konsultasi'] as List).isNotEmpty) ...[
-                  _buildSectionTitle("Foto Kerusakan"),
-                  SizedBox(
-                    height: 150,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount:
-                          (data['gambar_konsultasi'] as List).length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(width: 12),
-                      itemBuilder: (context, index) {
-                        final img = data['gambar_konsultasi'][index];
-                        return ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.network(
-                            img['url_gambar'] ?? '',
-                            width: 200,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              width: 200,
-                              color: Colors.white10,
-                              child: const Icon(Icons.broken_image,
-                                  color: Colors.white24),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: Color(0xFFFF8C00),
+                            size: 18,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              "Teknisi mengubah rincian biaya. Silakan periksa dan setujui atau tolak perubahan.",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
-                        );
-                      },
+                        ],
+                      ),
+                    ),
+
+                  // ── Deskripsi status ────────────────────────────────────────
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E6AFB).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF1E6AFB).withOpacity(0.3),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.info_outline_rounded,
+                          color: Color(0xFF1E6AFB),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _getStatusDescription(statusServis),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+
+                  // ── 4. PERANGKAT ──────────────────────────────────────────
+                  _buildSectionTitle("Perangkat yang digunakan"),
+                  _buildCard([
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: data['perangkat']?['foto_perangkat'] != null
+                              ? Image.network(
+                                  data['perangkat']['foto_perangkat'],
+                                  width: 60,
+                                  height: 60,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.devices,
+                                    color: Colors.white54,
+                                    size: 60,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.devices,
+                                  color: Colors.white54,
+                                  size: 60,
+                                ),
+                        ),
+                        const SizedBox(width: 15),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildDeviceStatusBadge(
+                                data['perangkat']?['status'] ?? 'normal',
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                data['perangkat']?['nama'] ?? '-',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                "${data['perangkat']?['merk'] ?? ''} ${data['perangkat']?['model'] ?? ''}"
+                                    .trim(),
+                                style: const TextStyle(color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ]),
+
+                  // ── 5. MENU ANTRIAN ───────────────────────────────────────
+                  _buildSectionTitle("Menu Antrian"),
+                  if (statusServis == 'menunggu')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        "Ketuk untuk memilih jenis antrian",
+                        style: TextStyle(color: Colors.white38, fontSize: 11),
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildAntrianCard(
+                          "Regular",
+                          _formatRupiah(
+                            data['antrian_settings']?['harga_regular'] ?? 0,
+                          ),
+                          data['antrian_settings']?['estimasi_regular'] ??
+                              "1 - 2 Hari",
+                          data['tipe_antrian']?.toString().toLowerCase() ==
+                              'regular',
+                          onTap: statusServis == 'menunggu'
+                              ? () => _updateTipeAntrian('regular')
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildAntrianCard(
+                          "Express",
+                          _formatRupiah(
+                            data['antrian_settings']?['harga_express'] ?? 25000,
+                          ),
+                          data['antrian_settings']?['estimasi_express'] ??
+                              "< 1 Hari",
+                          data['tipe_antrian']?.toString().toLowerCase() ==
+                              'express',
+                          onTap: statusServis == 'menunggu'
+                              ? () => _updateTipeAntrian('express')
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // ── 6. RINCIAN JASA ───────────────────────────────────────
+                  _buildSectionTitle("Rincian Jasa"),
+                  _buildCard([
+                    // BIAYA ANTRIAN (REGULAR/EXPRESS)
+                    if (data['tipe_antrian'] != null) ...[
+                      _buildRincianRow(
+                        "Biaya Antrian (${data['tipe_antrian'].toString().toUpperCase()})",
+                        "Rp ${_formatRupiah(data['tipe_antrian'].toString().toLowerCase() == 'express' ? (data['antrian_settings']?['harga_express'] ?? 25000) : (data['antrian_settings']?['harga_regular'] ?? 0))}",
+                      ),
+                      const Divider(color: Colors.white10, height: 16),
+                    ],
+
+                    if (detailList.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          "Belum ada rincian jasa / produk",
+                          style: TextStyle(color: Colors.white54, fontSize: 13),
+                        ),
+                      )
+                    else
+                      ...detailList.map((item) {
+                        final String nama =
+                            item['nama']?.toString() ?? 'Layanan';
+                        final String tipe = item['tipe']?.toString() ?? '';
+                        final String harga = _formatRupiah(item['harga']);
+                        final String label = tipe == 'produk'
+                            ? "$nama (produk)"
+                            : nama;
+                        return _buildRincianRow(label, "Rp $harga");
+                      }),
+                    const Divider(color: Colors.white24, height: 24),
+
+                    // HITUNG TOTAL AKHIR (Termasuk Biaya Antrian)
+                    _buildTotalRow(data, detailList),
+                  ]),
+
+                  // ── 7. CABANG TOKO ────────────────────────────────────────
+                  _buildSectionTitle("Tujuan Cabang"),
+                  GestureDetector(
+                    onTap: () {
+                      final idCabang = data['id_cabang']?.toString();
+                      if (idCabang != null && idCabang.isNotEmpty) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                CabangDetailPage(idCabang: idCabang),
+                          ),
+                        );
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF8C00),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.home_work_outlined,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Lokasi Servis',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                Text(
+                                  namaCabang,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.arrow_forward_ios,
+                            color: Colors.white,
+                            size: 14,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // ── 8. ALAMAT TOKO + PETA ─────────────────────────────────
+                  _buildSectionTitle("Alamat toko"),
+                  _buildCard([
+                    if (lat != null && lng != null) ...[
+                      // ── Static map preview — klik buka CabangMapPage ──────
+                      _buildStaticMapPreview(context, lat, lng, namaCabang),
+                      const SizedBox(height: 12),
+                    ] else ...[
+                      Container(
+                        height: 100,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade800,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            "Koordinat lokasi belum tersedia",
+                            style: TextStyle(color: Colors.white54),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on,
+                          color: Color(0xFFFF8C00),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            alamatCabang,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ]),
+
+                  // ── 9. FOTO KERUSAKAN ─────────────────────────────────────
+                  if (data['gambar_konsultasi'] != null &&
+                      (data['gambar_konsultasi'] as List).isNotEmpty) ...[
+                    _buildSectionTitle("Foto Kerusakan"),
+                    SizedBox(
+                      height: 150,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: (data['gambar_konsultasi'] as List).length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) {
+                          final img = data['gambar_konsultasi'][index];
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              img['url_gambar'] ?? '',
+                              width: 200,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 200,
+                                color: Colors.white10,
+                                child: const Icon(
+                                  Icons.broken_image,
+                                  color: Colors.white24,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // ── 10. DESKRIPSI KONSULTASI ──────────────────────────────
+                  _buildSectionTitle("Deskripsi Konsultasi"),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101D35),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    child: Text(
+                      (data['deskripsi_konsultasi'] != null &&
+                              data['deskripsi_konsultasi']
+                                  .toString()
+                                  .isNotEmpty)
+                          ? data['deskripsi_konsultasi']
+                          : "Tidak ada deskripsi konsultasi",
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+
+                  // ── 11. ULASAN (hanya jika status selesai) ────────────────
+                  if (statusServis == 'selesai') ...[
+                    const SizedBox(height: 20),
+                    _buildReviewSection(data),
+                  ],
+
+                  // ── 12. TOMBOL AKSI ───────────────────────────────────────
+                  const SizedBox(height: 30),
+                  _buildActionButtons(context, statusServis, data),
                   const SizedBox(height: 20),
                 ],
-
-                // ── 10. DESKRIPSI KONSULTASI ──────────────────────────────
-                _buildSectionTitle("Deskripsi Konsultasi"),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF101D35),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white10),
-                  ),
-                  child: Text(
-                    (data['deskripsi_konsultasi'] != null &&
-                            data['deskripsi_konsultasi']
-                                .toString()
-                                .isNotEmpty)
-                        ? data['deskripsi_konsultasi']
-                        : "Tidak ada deskripsi konsultasi",
-                    style: const TextStyle(
-                        color: Colors.white70, fontSize: 14),
-                  ),
-                ),
-
-                // ── 11. ULASAN (hanya jika status selesai) ────────────────
-                if (statusServis == 'selesai') ...[
-                  const SizedBox(height: 20),
-                  _buildReviewSection(data),
-                ],
-
-                // ── 12. TOMBOL AKSI ───────────────────────────────────────
-                const SizedBox(height: 30),
-                _buildActionButtons(context, statusServis, data),
-                const SizedBox(height: 20),
-              ],
-            ),
-          );
-        },
-      ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1194,16 +1535,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   // STATIC MAP PREVIEW — non-interaktif, klik buka CabangMapPage
   // ═══════════════════════════════════════════════════════════════════════════
   Widget _buildStaticMapPreview(
-      BuildContext context, double lat, double lng, String namaCabang) {
+    BuildContext context,
+    double lat,
+    double lng,
+    String namaCabang,
+  ) {
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => CabangMapPage(
-            destLat: lat,
-            destLng: lng,
-            namaCabang: namaCabang,
-          ),
+          builder: (_) =>
+              CabangMapPage(destLat: lat, destLng: lng, namaCabang: namaCabang),
         ),
       ),
       child: ClipRRect(
@@ -1222,8 +1564,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
               ),
               children: [
                 TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.teknisiku.app',
                 ),
                 MarkerLayer(
@@ -1251,11 +1592,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   // ═════════════════════════════════════════════════════════════════════════
   // TOMBOL AKSI KONDISIONAL
   // ═════════════════════════════════════════════════════════════════════════
-  Widget _buildActionButtons(BuildContext context, String statusServis, Map<String, dynamic> data) {
-    final bool bisaBatalkan = statusServis == 'menunggu' ||
+  Widget _buildActionButtons(
+    BuildContext context,
+    String statusServis,
+    Map<String, dynamic> data,
+  ) {
+    final bool bisaBatalkan =
+        statusServis == 'menunggu' ||
         statusServis == 'menunggu verifikasi' ||
         statusServis == 'menunggu aproval pengguna';
-    final bool bisaSetujui = statusServis == 'menunggu verifikasi' ||
+    final bool bisaSetujui =
+        statusServis == 'menunggu verifikasi' ||
         statusServis == 'menunggu aproval pengguna';
 
     // ── KHUSUS: Menunggu Pembayaran (Pengguna memilih metode & bayar) ──
@@ -1266,12 +1613,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [const Color(0xFFFF8C00).withValues(alpha: 0.2), const Color(0xFFFF8C00).withValues(alpha: 0.05)],
+                colors: [
+                  const Color(0xFFFF8C00).withValues(alpha: 0.2),
+                  const Color(0xFFFF8C00).withValues(alpha: 0.05),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFFF8C00).withValues(alpha: 0.3)),
+              border: Border.all(
+                color: const Color(0xFFFF8C00).withValues(alpha: 0.3),
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1279,14 +1631,24 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                 const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text("Total Pembayaran", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(
+                      "Total Pembayaran",
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
                     SizedBox(height: 4),
-                    Text("Pilih metode pembayaran", style: TextStyle(color: Colors.white38, fontSize: 11)),
+                    Text(
+                      "Pilih metode pembayaran",
+                      style: TextStyle(color: Colors.white38, fontSize: 11),
+                    ),
                   ],
                 ),
                 Text(
                   "Rp ${_formatRupiah(data['total_bayar'] ?? 0)}",
-                  style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 22, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: Color(0xFFFF8C00),
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -1298,12 +1660,21 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF1E6AFB),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
-              onPressed: _isUpdating || _isProcessingPayment ? null : () => _showUserPaymentMethods(data),
+              onPressed: _isUpdating || _isProcessingPayment
+                  ? null
+                  : () => _showUserPaymentMethods(data),
               icon: const Icon(Icons.payment_rounded, color: Colors.white),
-              label: const Text("Pilih Metode Pembayaran",
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              label: const Text(
+                "Pilih Metode Pembayaran",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
         ],
@@ -1312,19 +1683,21 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
     // ── KHUSUS: Verifikasi Perubahan (teknisi mengubah saat dikerjakan) ──
     if (statusServis == 'verifikasi_perubahan') {
-      return Column(children: [
-        SizedBox(
-          width: double.infinity,
-          height: 55,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1A8C4E),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: _isUpdating
-                ? null
-                : () => _showConfirmDialog(
+      return Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            height: 55,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1A8C4E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _isUpdating
+                  ? null
+                  : () => _showConfirmDialog(
                       title: 'Setujui Perubahan',
                       message:
                           'Setujui perubahan biaya yang diajukan teknisi? Teknisi akan melanjutkan pengerjaan.',
@@ -1333,25 +1706,30 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       confirmLabel: 'Setujui',
                       isVerifikasi: true,
                     ),
-            icon: const Icon(Icons.check_circle_outline, color: Colors.white),
-            label: const Text("Setujui Perubahan",
+              icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+              label: const Text(
+                "Setujui Perubahan",
                 style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          height: 55,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE53935),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-            onPressed: _isUpdating
-                ? null
-                : () => _showConfirmDialog(
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 55,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFE53935),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _isUpdating
+                  ? null
+                  : () => _showConfirmDialog(
                       title: 'Tolak Perubahan',
                       message:
                           'Tolak perubahan biaya yang diajukan teknisi? Biaya akan kembali ke rincian sebelumnya.',
@@ -1359,31 +1737,38 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       confirmColor: const Color(0xFFE53935),
                       confirmLabel: 'Ya, Tolak',
                     ),
-            icon: const Icon(Icons.close_rounded, color: Colors.white),
-            label: const Text("Tolak Perubahan",
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              label: const Text(
+                "Tolak Perubahan",
                 style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ),
-        ),
-      ]);
+        ],
+      );
     }
 
     if (!bisaBatalkan) return const SizedBox.shrink();
 
-    return Column(children: [
-      if (bisaSetujui) ...[
-        SizedBox(
-          width: double.infinity,
-          height: 55,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1A8C4E),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: _isUpdating
-                ? null
-                : () => _showConfirmDialog(
+    return Column(
+      children: [
+        if (bisaSetujui) ...[
+          SizedBox(
+            width: double.infinity,
+            height: 55,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1A8C4E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _isUpdating
+                  ? null
+                  : () => _showConfirmDialog(
                       title: 'Setujui Penawaran',
                       message:
                           'Apakah Anda yakin ingin menyetujui penawaran ini? Pesanan akan masuk ke antrian.',
@@ -1392,26 +1777,31 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       confirmLabel: 'Setujui',
                       isVerifikasi: statusServis == 'menunggu verifikasi',
                     ),
-            icon: const Icon(Icons.check_circle_outline, color: Colors.white),
-            label: const Text("Setujui Penawaran",
+              icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+              label: const Text(
+                "Setujui Penawaran",
                 style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
-      ],
-      SizedBox(
-        width: double.infinity,
-        height: 55,
-        child: ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE53935),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8)),
-          ),
-          onPressed: _isUpdating
-              ? null
-              : () => _showConfirmDialog(
+          const SizedBox(height: 10),
+        ],
+        SizedBox(
+          width: double.infinity,
+          height: 55,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE53935),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: _isUpdating
+                ? null
+                : () => _showConfirmDialog(
                     title: 'Batalkan Pesanan',
                     message:
                         'Apakah Anda yakin ingin membatalkan pesanan ini? Tindakan ini tidak dapat dibatalkan.',
@@ -1419,13 +1809,18 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                     confirmColor: const Color(0xFFE53935),
                     confirmLabel: 'Ya, Batalkan',
                   ),
-          icon: const Icon(Icons.cancel_outlined, color: Colors.white),
-          label: const Text("Batalkan Pesanan",
+            icon: const Icon(Icons.cancel_outlined, color: Colors.white),
+            label: const Text(
+              "Batalkan Pesanan",
               style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold)),
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -1439,7 +1834,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
     if (hasReview) {
       final bool canEdit = _isWithinThreeDays(
-          data['updated_at']?.toString() ?? data['created_at']?.toString());
+        data['updated_at']?.toString() ?? data['created_at']?.toString(),
+      );
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1458,20 +1854,25 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             ),
             if (komentarReview != null && komentarReview.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text(komentarReview,
-                  style:
-                      const TextStyle(color: Colors.white70, fontSize: 13)),
+              Text(
+                komentarReview,
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
             ],
             if (gambarReview != null && gambarReview.isNotEmpty) ...[
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  gambarReview,
-                  height: 150,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              Align(
+                alignment: Alignment
+                    .centerLeft, // <-- Mengatur posisi objek ke kiri rata
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    gambarReview,
+                    height: 150,
+                    width: 150,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ],
@@ -1485,7 +1886,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                         foregroundColor: const Color(0xFFFF8C00),
                         side: const BorderSide(color: Color(0xFFFF8C00)),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                       onPressed: () => _showReviewBottomSheet(data),
                       icon: const Icon(Icons.edit_outlined, size: 16),
@@ -1499,22 +1901,30 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                         foregroundColor: Colors.red,
                         side: const BorderSide(color: Colors.red),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                       onPressed: _deleteReview,
                       icon: const Icon(Icons.delete_outline, size: 16),
-                      label: const Text("Hapus", style: TextStyle(fontSize: 12)),
+                      label: const Text(
+                        "Hapus",
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              const Text("Ulasan dapat diubah/dihapus dalam 3 hari",
-                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+              const Text(
+                "Ulasan dapat diubah/dihapus dalam 3 hari",
+                style: TextStyle(color: Colors.white38, fontSize: 11),
+              ),
             ] else ...[
               const SizedBox(height: 8),
-              const Text("Batas waktu edit ulasan telah berakhir",
-                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+              const Text(
+                "Batas waktu edit ulasan telah berakhir",
+                style: TextStyle(color: Colors.white38, fontSize: 11),
+              ),
             ],
           ]),
         ],
@@ -1532,14 +1942,18 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFFF8C00),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () => _showReviewBottomSheet(data),
-            icon:
-                const Icon(Icons.rate_review_outlined, color: Colors.white),
-            label: const Text("Beri Ulasan",
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.rate_review_outlined, color: Colors.white),
+            label: const Text(
+              "Beri Ulasan",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ),
       ],
@@ -1555,8 +1969,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
   Future<void> _showReviewBottomSheet(Map<String, dynamic> data) async {
     final bool isEdit = data['skor_review'] != null;
-    int rating =
-        isEdit ? (int.tryParse(data['skor_review'].toString()) ?? 0) : 0;
+    int rating = isEdit
+        ? (int.tryParse(data['skor_review'].toString()) ?? 0)
+        : 0;
     final commentController = TextEditingController(
       text: isEdit ? (data['komentar_review']?.toString() ?? '') : '',
     );
@@ -1569,7 +1984,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       isScrollControlled: true,
       backgroundColor: const Color(0xFF0A192F),
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -1587,13 +2003,16 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                   Text(
                     isEdit ? "Ubah Ulasan" : "Beri Ulasan",
                     style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold),
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 16),
-                  const Text("Rating",
-                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const Text(
+                    "Rating",
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1606,14 +2025,15 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                         ),
                         onPressed: isSubmitting
                             ? null
-                            : () =>
-                                setSheetState(() => rating = i + 1),
+                            : () => setSheetState(() => rating = i + 1),
                       );
                     }),
                   ),
                   const SizedBox(height: 16),
-                  const Text("Komentar",
-                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const Text(
+                    "Komentar",
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: commentController,
@@ -1626,26 +2046,30 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       filled: true,
                       fillColor: const Color(0xFF101D35),
                       border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none),
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Text("Foto",
-                          style: TextStyle(
-                              color: Colors.white70, fontSize: 13)),
+                      const Text(
+                        "Foto",
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
                       const Spacer(),
                       if (imageUrl != null)
                         Stack(
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: Image.network(imageUrl!,
-                                  height: 60,
-                                  width: 60,
-                                  fit: BoxFit.cover),
+                              child: Image.network(
+                                imageUrl!,
+                                height: 60,
+                                width: 60,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                             Positioned(
                               top: -4,
@@ -1653,13 +2077,16 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                               child: GestureDetector(
                                 onTap: isSubmitting
                                     ? null
-                                    : () => setSheetState(
-                                        () => imageUrl = null),
+                                    : () =>
+                                          setSheetState(() => imageUrl = null),
                                 child: const CircleAvatar(
                                   radius: 10,
                                   backgroundColor: Colors.red,
-                                  child: Icon(Icons.close,
-                                      size: 12, color: Colors.white),
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 12,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1670,27 +2097,118 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                           onTap: isSubmitting || isUploading
                               ? null
                               : () async {
-                                  final picker = ImagePicker();
-                                  final picked = await picker.pickImage(
-                                    source: ImageSource.gallery,
-                                    maxWidth: 1200,
-                                    imageQuality: 80,
+                                  // Show modal to choose gallery/camera
+                                  showModalBottomSheet(
+                                    context: context,
+                                    backgroundColor: const Color(0xFF0A192F),
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(16),
+                                      ),
+                                    ),
+                                    builder: (ctx2) {
+                                      return SafeArea(
+                                        child: Wrap(
+                                          children: [
+                                            ListTile(
+                                              leading: const Icon(
+                                                Icons.photo_library,
+                                                color: Colors.white,
+                                              ),
+                                              title: const Text(
+                                                "Galeri",
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              onTap: () async {
+                                                Navigator.pop(ctx2);
+                                                setSheetState(
+                                                  () => isUploading = true,
+                                                );
+                                                final picker = ImagePicker();
+                                                final picked = await picker
+                                                    .pickImage(
+                                                      source:
+                                                          ImageSource.gallery,
+                                                      maxWidth: 1200,
+                                                      imageQuality: 80,
+                                                    );
+                                                if (picked == null) {
+                                                  setSheetState(
+                                                    () => isUploading = false,
+                                                  );
+                                                  return;
+                                                }
+                                                try {
+                                                  final uploadedUrl =
+                                                      await _uploadReviewImage(
+                                                        picked.path,
+                                                      );
+                                                  if (uploadedUrl != null)
+                                                    setSheetState(
+                                                      () => imageUrl =
+                                                          uploadedUrl,
+                                                    );
+                                                } finally {
+                                                  setSheetState(
+                                                    () => isUploading = false,
+                                                  );
+                                                }
+                                              },
+                                            ),
+                                            ListTile(
+                                              leading: const Icon(
+                                                Icons.camera_alt,
+                                                color: Colors.white,
+                                              ),
+                                              title: const Text(
+                                                "Kamera",
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              onTap: () async {
+                                                Navigator.pop(ctx2);
+                                                setSheetState(
+                                                  () => isUploading = true,
+                                                );
+                                                final picker = ImagePicker();
+                                                final picked = await picker
+                                                    .pickImage(
+                                                      source:
+                                                          ImageSource.camera,
+                                                      maxWidth: 1200,
+                                                      imageQuality: 80,
+                                                    );
+                                                if (picked == null) {
+                                                  setSheetState(
+                                                    () => isUploading = false,
+                                                  );
+                                                  return;
+                                                }
+                                                try {
+                                                  final uploadedUrl =
+                                                      await _uploadReviewImage(
+                                                        picked.path,
+                                                      );
+                                                  if (uploadedUrl != null)
+                                                    setSheetState(
+                                                      () => imageUrl =
+                                                          uploadedUrl,
+                                                    );
+                                                } finally {
+                                                  setSheetState(
+                                                    () => isUploading = false,
+                                                  );
+                                                }
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
                                   );
-                                  if (picked == null) return;
-                                  setSheetState(
-                                      () => isUploading = true);
-                                  try {
-                                    final uploadedUrl =
-                                        await _uploadReviewImage(
-                                            picked.path);
-                                    if (uploadedUrl != null) {
-                                      setSheetState(() =>
-                                          imageUrl = uploadedUrl);
-                                    }
-                                  } finally {
-                                    setSheetState(
-                                        () => isUploading = false);
-                                  }
                                 },
                           child: Container(
                             height: 60,
@@ -1703,13 +2221,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                             child: isUploading
                                 ? const Center(
                                     child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2)),
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
                                   )
-                                : const Icon(Icons.camera_alt_outlined,
-                                    color: Colors.white38),
+                                : const Icon(
+                                    Icons.camera_alt_outlined,
+                                    color: Colors.white38,
+                                  ),
                           ),
                         ),
                     ],
@@ -1724,7 +2246,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                             ? Colors.grey
                             : const Color(0xFFFF8C00),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: (rating == 0 || isSubmitting)
                           ? null
@@ -1740,18 +2263,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                                 _refreshDetail();
                               } catch (e) {
                                 if (mounted) {
-                                  ScaffoldMessenger.of(context)
-                                      .showSnackBar(
+                                  ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                          'Gagal menyimpan ulasan: $e'),
+                                        'Gagal menyimpan ulasan: $e',
+                                      ),
                                       backgroundColor: Colors.red,
                                     ),
                                   );
                                 }
                               } finally {
-                                setSheetState(
-                                    () => isSubmitting = false);
+                                setSheetState(() => isSubmitting = false);
                               }
                             },
                       icon: isSubmitting
@@ -1759,17 +2281,19 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
-                          : const Icon(Icons.send_rounded,
-                              color: Colors.white),
+                          : const Icon(Icons.send_rounded, color: Colors.white),
                       label: Text(
                         isSubmitting
                             ? "Menyimpan..."
                             : (isEdit ? "Simpan Perubahan" : "Kirim Ulasan"),
                         style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold),
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -1783,22 +2307,45 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   }
 
   Future<String?> _uploadReviewImage(String filePath) async {
-    final token =
-        AuthService.accessToken?.replaceAll('"', '').trim();
+    final token = AuthService.accessToken?.replaceAll('"', '').trim();
     if (token == null) return null;
 
+    // ── Kompres gambar jika > 2 MB ─────────────────────────────────
+    final file = File(filePath);
+    final fileSize = await file.length();
+    List<int> imageBytes;
+    if (fileSize > 2 * 1024 * 1024) {
+      final decoded = img.decodeImage(await file.readAsBytes());
+      if (decoded != null) {
+        final resized = img.copyResize(decoded, width: 1200);
+        imageBytes = img.encodeJpg(resized, quality: 70);
+        debugPrint(
+          "Gambar dikompres dari ${fileSize ~/ 1024} KB menjadi ${imageBytes.length ~/ 1024} KB",
+        );
+      } else {
+        imageBytes = await file.readAsBytes();
+      }
+    } else {
+      imageBytes = await file.readAsBytes();
+    }
+
     final uri = Uri.parse(
-        '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/upload-review-gambar');
+      '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/upload-review-gambar',
+    );
     final request = http.MultipartRequest('POST', uri);
     request.headers['Authorization'] = 'Bearer $token';
-    request.files
-        .add(await http.MultipartFile.fromPath('gambar', filePath));
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'gambar',
+        imageBytes,
+        filename: 'review.jpg',
+      ),
+    );
 
     try {
       final response = await request.send();
       if (response.statusCode == 200) {
-        final body =
-            json.decode(await response.stream.bytesToString());
+        final body = json.decode(await response.stream.bytesToString());
         return body['url'] as String?;
       }
     } catch (e) {
@@ -1808,9 +2355,11 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   }
 
   Future<void> _submitReview(
-      int rating, String comment, String? gambarUrl) async {
-    final token =
-        AuthService.accessToken?.replaceAll('"', '').trim();
+    int rating,
+    String comment,
+    String? gambarUrl,
+  ) async {
+    final token = AuthService.accessToken?.replaceAll('"', '').trim();
     if (token == null) throw Exception("Token tidak ditemukan");
 
     final body = <String, dynamic>{
@@ -1823,7 +2372,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
     final response = await http.patch(
       Uri.parse(
-          '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/review'),
+        '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/review',
+      ),
       headers: {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json',
@@ -1841,26 +2391,29 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF101D35),
-        title: const Text('Hapus Ulasan',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Hapus Ulasan',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         content: const Text(
-            'Apakah Anda yakin ingin menghapus ulasan ini?',
-            style: TextStyle(color: Colors.white70)),
+          'Apakah Anda yakin ingin menghapus ulasan ini?',
+          style: TextStyle(color: Colors.white70),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child:
-                const Text('Batal', style: TextStyle(color: Colors.grey)),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Hapus',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -1869,13 +2422,13 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     if (confirm != true) return;
 
     try {
-      final token =
-          AuthService.accessToken?.replaceAll('"', '').trim();
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
       if (token == null) throw Exception("Token tidak ditemukan");
 
       final response = await http.delete(
         Uri.parse(
-            '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/review'),
+          '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}/review',
+        ),
         headers: {'Authorization': 'Bearer $token'},
       );
 
@@ -1883,22 +2436,23 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Ulasan berhasil dihapus'),
-                backgroundColor: Colors.green),
+              content: Text('Ulasan berhasil dihapus'),
+              backgroundColor: Colors.green,
+            ),
           );
         }
         _refreshDetail();
       } else {
         final errBody = json.decode(response.body);
-        throw Exception(
-            errBody['message'] ?? 'Gagal menghapus ulasan');
+        throw Exception(errBody['message'] ?? 'Gagal menghapus ulasan');
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Gagal menghapus ulasan: $e'),
-              backgroundColor: Colors.red),
+            content: Text('Gagal menghapus ulasan: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }
@@ -1908,8 +2462,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   // STATUS STEP BUILDER
   // ═════════════════════════════════════════════════════════════════════════
   List<Widget> _buildStatusStepWidgets(String statusServis) {
-    final int currentIdx =
-        _statusSteps.indexWhere((s) => s['key'] == statusServis);
+    final int currentIdx = _statusSteps.indexWhere(
+      (s) => s['key'] == statusServis,
+    );
     return _statusSteps.asMap().entries.map((entry) {
       final int idx = entry.key;
       final Map<String, String> step = entry.value;
@@ -1923,100 +2478,128 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   // HELPER WIDGETS
   // ═════════════════════════════════════════════════════════════════════════
   Widget _buildSectionTitle(String title) => Padding(
-        padding: const EdgeInsets.only(top: 20, bottom: 10),
-        child: Text(title,
-            style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 14)),
-      );
+    padding: const EdgeInsets.only(top: 20, bottom: 10),
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: Colors.white,
+        fontWeight: FontWeight.bold,
+        fontSize: 14,
+      ),
+    ),
+  );
 
   Widget _buildCard(List<Widget> children) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: const Color(0xFF101D35),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: children),
-      );
+    width: double.infinity,
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(
+      color: const Color(0xFF101D35),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    ),
+  );
 
-  Widget _buildStatusItem(String text, bool active,
-      {bool isCurrent = false, bool isError = false}) {
-    final Color color =
-        isError ? Colors.red : (active ? Colors.blue : Colors.grey.shade600);
+  Widget _buildStatusItem(
+    String text,
+    bool active, {
+    bool isCurrent = false,
+    bool isError = false,
+  }) {
+    final Color color = isError
+        ? Colors.red
+        : (active ? Colors.blue : Colors.grey.shade600);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        Icon(
-          isError
-              ? Icons.cancel
-              : (active
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked),
-          color: color,
-          size: 18,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              color:
-                  isError ? Colors.red : (active ? Colors.white : Colors.grey),
-              fontWeight:
-                  isCurrent ? FontWeight.bold : FontWeight.normal,
-              fontSize: 13,
+      child: Row(
+        children: [
+          Icon(
+            isError
+                ? Icons.cancel
+                : (active
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked),
+            color: color,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: isError
+                    ? Colors.red
+                    : (active ? Colors.white : Colors.grey),
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                fontSize: 13,
+              ),
             ),
           ),
-        ),
-        if (isCurrent && !isError)
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: Colors.blue.withOpacity(0.4)),
+          if (isCurrent && !isError)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.blue.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.blue.withOpacity(0.4)),
+              ),
+              child: const Text(
+                "Saat ini",
+                style: TextStyle(color: Colors.blue, fontSize: 10),
+              ),
             ),
-            child: const Text("Saat ini",
-                style: TextStyle(color: Colors.blue, fontSize: 10)),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 
   Widget _buildAntrianCard(
-          String title, String price, String time, bool active) {
+    String title,
+    String price,
+    String time,
+    bool active, {
+    VoidCallback? onTap,
+  }) {
     final String priceDisplay = (price == '0') ? "Gratis" : "Rp $price";
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: active
-            ? const Color(0xFF101D35)
-            : const Color(0xFF1A1A2E),
-        border: active
-            ? Border.all(color: Colors.blue, width: 1.5)
-            : null,
-        borderRadius: BorderRadius.circular(8),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF101D35) : const Color(0xFF1A1A2E),
+          border: active
+              ? Border.all(color: const Color(0xFF1E6AFB), width: 1.5)
+              : null,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              priceDisplay,
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              "Estimasi",
+              style: TextStyle(color: Colors.grey, fontSize: 10),
+            ),
+            Text(
+              time,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ],
+        ),
       ),
-      child: Column(children: [
-        Text(title,
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        Text(priceDisplay,
-            style:
-                const TextStyle(color: Colors.white70, fontSize: 13)),
-        const SizedBox(height: 5),
-        const Text("Estimasi",
-            style: TextStyle(color: Colors.grey, fontSize: 10)),
-        Text(time,
-            style:
-                const TextStyle(color: Colors.white, fontSize: 13)),
-      ]),
     );
   }
 
@@ -2027,11 +2610,15 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     }
 
     double feeAntrian = 0;
-    final String tipe = data['tipe_antrian']?.toString().toLowerCase() ?? 'regular';
+    final String tipe =
+        data['tipe_antrian']?.toString().toLowerCase() ?? 'regular';
     if (tipe == 'express') {
-      feeAntrian = (data['antrian_settings']?['harga_express'] as num?)?.toDouble() ?? 25000;
+      feeAntrian =
+          (data['antrian_settings']?['harga_express'] as num?)?.toDouble() ??
+          25000;
     } else {
-      feeAntrian = (data['antrian_settings']?['harga_regular'] as num?)?.toDouble() ?? 0;
+      feeAntrian =
+          (data['antrian_settings']?['harga_regular'] as num?)?.toDouble() ?? 0;
     }
 
     final double totalAkhir = totalDetail + feeAntrian;
@@ -2043,28 +2630,29 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     );
   }
 
-  Widget _buildRincianRow(String title, String val,
-          {bool isBold = false}) =>
+  Widget _buildRincianRow(String title, String val, {bool isBold = false}) =>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                  child: Text(title,
-                      style: const TextStyle(
-                          color: Colors.white70, fontSize: 13))),
-              const SizedBox(width: 12),
-              Text(
-                val,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight:
-                      isBold ? FontWeight.bold : FontWeight.normal,
-                  fontSize: isBold ? 15 : 13,
-                ),
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
               ),
-            ]),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              val,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+                fontSize: isBold ? 15 : 13,
+              ),
+            ),
+          ],
+        ),
       );
 
   String _formatRupiah(dynamic value) {

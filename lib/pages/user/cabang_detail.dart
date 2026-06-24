@@ -13,6 +13,7 @@ import 'package:teknisiku/pages/user/konsultasi.dart';
 import 'package:teknisiku/pages/user/detail_toko_page.dart';
 import 'package:teknisiku/service/cabangdetail_service.dart';
 import 'package:teknisiku/service/favorit_service.dart';
+import 'package:teknisiku/service/auth_service.dart';
 
 class CabangDetailPage extends StatefulWidget {
   final String idCabang;
@@ -941,6 +942,11 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           height: 50,
           child: ElevatedButton.icon(
             onPressed: () {
+              final noTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
+              if (noTelp.trim().isEmpty) {
+                _showNoTelpWarning();
+                return;
+              }
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -962,6 +968,33 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showNoTelpWarning() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.phone_missed, color: Color(0xFFFF8C00), size: 24),
+            SizedBox(width: 12),
+            Expanded(child: Text("Nomor Telepon Diperlukan", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16))),
+          ],
+        ),
+        content: const Text(
+          "Anda harus memiliki nomor telepon yang terdaftar sebelum dapat melakukan konsultasi.\n\nSilakan perbarui profil Anda untuk menambahkan nomor telepon.",
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("MENGERTI", style: TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
     );
   }
 
