@@ -58,33 +58,43 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
     try {
       final results = await Future.wait([
         _service.getProdukByCabang(_cleanIdCabang),
-        _detailService.getTotalTerjual(_cleanIdKatalog),
-        _detailService.getTransaksiProduk(_cleanIdKatalog),
+        _service.getTransaksiByProduk(_cleanIdKatalog),
       ]);
 
       if (!mounted) return;
 
       final listProduk = results[0] as List<Map<String, dynamic>>;
-      final totalTerjual = results[1] as int;
-      final transaksiList = results[2] as List<Map<String, dynamic>>;
+      final transaksiList = results[1] as List<Map<String, dynamic>>;
 
-      final matched = listProduk.where((p) =>
-          (p['id_katalog_produk'] ?? '')
-              .toString()
-              .replaceAll('"', '')
-              .trim() ==
-          _cleanIdKatalog).toList();
+      final matched = listProduk
+          .where(
+            (p) =>
+                (p['id_katalog_produk'] ?? '')
+                    .toString()
+                    .replaceAll('"', '')
+                    .trim() ==
+                _cleanIdKatalog,
+          )
+          .toList();
 
       final produkData = matched.isNotEmpty ? matched.first : null;
+
+      // Hitung total terjual dari transaksi yang sudah selesai
+      int totalTerjual = 0;
+      for (final item in transaksiList) {
+        final transaksi = item['transaksi'] as Map<String, dynamic>? ?? {};
+        final status = transaksi['status_servis']?.toString() ?? '';
+        if (status.toLowerCase() == 'selesai') {
+          totalTerjual += (item['jumlah'] as int? ?? 0);
+        }
+      }
 
       final Set<String> gambarSet = {};
 
       if (produkData != null) {
-        // 1. Gambar utama dari kolom 'gambar' — PASTI ada
         final gambarUtama = (produkData['gambar'] ?? '').toString().trim();
         if (gambarUtama.isNotEmpty) gambarSet.add(gambarUtama);
 
-        // 2. Sub-gambar dari field JSON kalau ada
         final subGambar = produkData['sub_gambar'];
         if (subGambar is List) {
           for (final e in subGambar) {
@@ -93,15 +103,14 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
           }
         }
 
-        // 3. Fetch dari tabel katalog_produk_gambar pakai id ini
         final gambarById = await _service.getGambarProduk(_cleanIdKatalog);
         debugPrint('🔍 gambarById count: ${gambarById.length}');
         gambarSet.addAll(gambarById);
 
-        // 4. Fetch semua id produk satu toko (id_toko/id_cabang parent)
-        // lalu ambil gambarnya — bypass masalah RLS ilike
-        final gambarCrossId = await _service
-            .getGambarProdukByIdList(_cleanIdKatalog, _cleanIdCabang);
+        final gambarCrossId = await _service.getGambarProdukByIdList(
+          _cleanIdKatalog,
+          _cleanIdCabang,
+        );
         debugPrint('🔍 gambarCrossId count: ${gambarCrossId.length}');
         gambarSet.addAll(gambarCrossId);
       }
@@ -223,9 +232,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     children: [
                       GestureDetector(
                         onTap: () {
-                          if (stokSaat > 0) {
-                            setSheet(() => stokSaat--);
-                          }
+                          if (stokSaat > 0) setSheet(() => stokSaat--);
                         },
                         child: Container(
                           width: 50,
@@ -312,9 +319,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                                   ? 'Stok berhasil diperbarui'
                                   : 'Gagal memperbarui stok',
                             ),
-                            backgroundColor: ok
-                                ? const Color(0xFFE8A020)
-                                : Colors.redAccent,
+                            backgroundColor:
+                                ok ? const Color(0xFFE8A020) : Colors.redAccent,
                           ),
                         );
                       },
@@ -380,7 +386,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
           bottom: 16,
           right: 16,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: Colors.black.withOpacity(0.6),
               borderRadius: BorderRadius.circular(20),
@@ -444,7 +451,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(color: Colors.white38, fontSize: 11),
+                  style:
+                      const TextStyle(color: Colors.white38, fontSize: 11),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -464,15 +472,13 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
     );
   }
 
+  // ── Kartu transaksi — tanpa review, fokus data penjualan ──────
   Widget _buildTransaksiCard(Map<String, dynamic> item) {
     final transaksi = item['transaksi'] as Map<String, dynamic>? ?? {};
     final jumlah = item['jumlah'] as int? ?? 0;
     final harga = (item['harga_produk'] as num?)?.toDouble() ?? 0;
     final status = transaksi['status_servis']?.toString() ?? '-';
     final tanggal = _formatTanggal(transaksi['tanggal_order']?.toString());
-    final skor = transaksi['skor_review'] as int?;
-    final komentar = transaksi['komentar_review']?.toString();
-    final gambarReview = transaksi['gambar_review']?.toString();
     final totalBayar = (transaksi['total_bayar'] as num?)?.toDouble() ?? 0;
 
     Color statusColor;
@@ -503,18 +509,45 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
         color: const Color(0xFF1A2236),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Kiri: tanggal + jumlah unit
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 tanggal,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                style:
+                    const TextStyle(color: Colors.white54, fontSize: 12),
               ),
+              const SizedBox(height: 6),
+              Text(
+                '$jumlah unit × ${fmt.format(harga)}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          // Kanan: total bayar + badge status
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                fmt.format(totalBayar),
+                style: const TextStyle(
+                  color: Color(0xFFE8A020),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: statusColor.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20),
@@ -531,78 +564,6 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '$jumlah unit × ${fmt.format(harga)}',
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
-              Text(
-                fmt.format(totalBayar),
-                style: const TextStyle(
-                  color: Color(0xFFE8A020),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-          if (skor != null) ...[
-            const SizedBox(height: 12),
-            const Divider(color: Colors.white12),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Row(
-                  children: List.generate(
-                    5,
-                    (i) => Icon(
-                      i < skor ? Icons.star : Icons.star_border,
-                      color: const Color(0xFFE8A020),
-                      size: 16,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '$skor/5',
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-              ],
-            ),
-            if (komentar != null && komentar.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                '"$komentar"',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 13,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-            if (gambarReview != null && gambarReview.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  gambarReview,
-                  height: 100,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ],
-          ] else ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Belum ada review',
-              style: TextStyle(color: Colors.white24, fontSize: 12),
-            ),
-          ],
         ],
       ),
     );
@@ -642,7 +603,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
           ),
           title: const Text(
             'Detail Produk',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold),
           ),
         ),
         body: const Center(
@@ -655,7 +617,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
     }
 
     final nama = (_produk!['nama_produk'] ?? '-').toString();
-    final harga = _formatHarga(_produk!['estimasi_harga'] ?? _produk!['harga']);
+    final harga =
+        _formatHarga(_produk!['estimasi_harga'] ?? _produk!['harga']);
     final stok = int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
     final garansi = (_produk!['garansi'] ?? '-').toString();
     final deskripsi = (_produk!['deskripsi'] ?? '-').toString();
@@ -685,7 +648,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
         ),
         title: const Text(
           'Detail Produk',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style:
+              TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         actions: [
           PopupMenuButton<String>(
@@ -703,9 +667,11 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                 value: 'edit_stok',
                 child: Row(
                   children: [
-                    Icon(Icons.edit_note, color: Color(0xFFE8A020), size: 18),
+                    Icon(Icons.edit_note,
+                        color: Color(0xFFE8A020), size: 18),
                     SizedBox(width: 8),
-                    Text('Edit Stok', style: TextStyle(color: Colors.white)),
+                    Text('Edit Stok',
+                        style: TextStyle(color: Colors.white)),
                   ],
                 ),
               ),
@@ -723,6 +689,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Nama + badge status
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -765,6 +732,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
+
+                  // Harga
                   Text(
                     harga,
                     style: const TextStyle(
@@ -774,20 +743,22 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ),
                   ),
                   const SizedBox(height: 20),
+
+                  // Toggle Status
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
+                        horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
                       color: const Color(0xFF1A2236),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment:
+                          MainAxisAlignment.spaceBetween,
                       children: [
                         Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
                           children: [
                             const Text(
                               'Status Produk (Cabang Ini)',
@@ -828,6 +799,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ),
                   ),
                   const SizedBox(height: 20),
+
+                  // Stok + Garansi
                   Row(
                     children: [
                       Expanded(
@@ -848,6 +821,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
+
+                  // Total Terjual
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
@@ -864,7 +839,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                         ),
                         const SizedBox(width: 10),
                         Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
                           children: [
                             const Text(
                               'Total Terjual',
@@ -888,6 +864,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ),
                   ),
                   const SizedBox(height: 20),
+
+                  // Deskripsi
                   const Text(
                     'Deskripsi',
                     style: TextStyle(
@@ -905,7 +883,9 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      deskripsi.isNotEmpty ? deskripsi : 'Belum ada deskripsi.',
+                      deskripsi.isNotEmpty
+                          ? deskripsi
+                          : 'Belum ada deskripsi.',
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 14,
@@ -914,6 +894,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
+
+                  // Spesifikasi
                   if (spesifikasi.isNotEmpty) ...[
                     const Text(
                       'Spesifikasi',
@@ -943,11 +925,13 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     const SizedBox(height: 24),
                   ] else
                     const SizedBox(height: 8),
+
+                  // Riwayat Transaksi (tanpa review)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Riwayat Transaksi & Review',
+                        'Riwayat Transaksi',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 16,
@@ -956,11 +940,10 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE8A020).withOpacity(0.15),
+                          color: const Color(0xFFE8A020)
+                              .withOpacity(0.15),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -974,6 +957,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
+
                   _transaksiList.isEmpty
                       ? Container(
                           width: double.infinity,
@@ -985,17 +969,20 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                           child: const Center(
                             child: Text(
                               'Belum ada transaksi untuk produk ini',
-                              style: TextStyle(color: Colors.white38),
+                              style:
+                                  TextStyle(color: Colors.white38),
                             ),
                           ),
                         )
                       : ListView.builder(
                           shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
+                          physics:
+                              const NeverScrollableScrollPhysics(),
                           itemCount: _transaksiList.length,
                           itemBuilder: (_, i) =>
                               _buildTransaksiCard(_transaksiList[i]),
                         ),
+
                   const SizedBox(height: 30),
                 ],
               ),

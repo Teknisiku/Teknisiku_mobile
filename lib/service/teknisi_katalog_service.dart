@@ -127,34 +127,25 @@ class TeknisiKatalogService {
   }
 
   // ── Ambil gambar lintas cabang berdasarkan nama produk ────────
-  // Dipakai di teknisi karena gambar bisa tersimpan dengan
-  // id_katalog_produk milik cabang lain (misal cabang owner).
   Future<List<String>> getGambarProdukByNama(String namaProduk) async {
     try {
       if (namaProduk.trim().isEmpty) return [];
 
       final Set<String> gambarSet = {};
 
-      // ── Langkah 1: ambil gambar dari kolom 'gambar' di katalog_produk
-      // untuk semua cabang yang punya nama produk sama.
-      // Ini sebagai fallback utama karena RLS mungkin memblokir
-      // akses ke tabel katalog_produk_gambar untuk role teknisi.
       final List<dynamic> produkList = await _supabase
           .from('katalog_produk')
           .select('id_katalog_produk, gambar')
           .ilike('nama_produk', namaProduk.trim());
-      // pakai ilike agar tidak sensitif terhadap trailing space
 
       debugPrint(
         '🔍 getGambarProdukByNama: ${produkList.length} produk ditemukan untuk "$namaProduk"',
       );
 
       for (final p in produkList) {
-        // Gambar utama dari kolom 'gambar'
         final gambarUtama = p['gambar']?.toString().trim() ?? '';
         if (gambarUtama.isNotEmpty) gambarSet.add(gambarUtama);
 
-        // ── Langkah 2: coba ambil dari tabel relasi katalog_produk_gambar
         final id = p['id_katalog_produk']?.toString().trim() ?? '';
         if (id.isNotEmpty) {
           debugPrint('🔍 Fetching katalog_produk_gambar untuk id: "$id"');
@@ -178,7 +169,6 @@ class TeknisiKatalogService {
               if (url.isNotEmpty) gambarSet.add(url);
             }
           } catch (e) {
-            // RLS memblokir — tidak apa-apa, tetap lanjut dengan gambar utama
             debugPrint(
               '⚠️ katalog_produk_gambar diblokir RLS untuk id $id: $e',
             );
@@ -197,14 +187,9 @@ class TeknisiKatalogService {
   }
 
   // Fetch gambar dari semua cabang satu toko berdasarkan id_cabang teknisi
-  // Menggunakan join ke tabel cabang untuk dapat id_toko, 
-  // lalu ambil semua id_katalog_produk satu toko
   Future<List<String>> getGambarProdukByIdList(
       String idKatalogProduk, String idCabang) async {
     try {
-      // Ambil semua produk dari cabang teknisi ini dulu
-      // lalu cari gambar berdasarkan id yang sama persis
-      // (tidak pakai nama agar tidak kena masalah RLS/ilike)
       final List<dynamic> semuaProdukCabang = await _supabase
           .from('katalog_produk')
           .select('id_katalog_produk')
@@ -218,7 +203,6 @@ class TeknisiKatalogService {
         final id = p['id_katalog_produk']?.toString().trim() ?? '';
         if (id.isEmpty || id != idKatalogProduk) continue;
 
-        // Hanya fetch untuk id yang matching
         final List<dynamic> gambar = await _supabase
             .from('katalog_produk_gambar')
             .select('url_gambar')
@@ -308,6 +292,38 @@ class TeknisiKatalogService {
     } catch (e) {
       debugPrint('ERROR updateStatusProduk: $e');
       return false;
+    }
+  }
+
+  // ── Ambil Riwayat Transaksi Menggunakan Join Relasi Supabase ──
+  Future<List<Map<String, dynamic>>> getTransaksiByProduk(String idKatalogProduk) async {
+    try {
+      final cleanId = idKatalogProduk.replaceAll('"', '').trim();
+
+      // Melakukan join ke tabel transaksi untuk mengambil ulasan dan metadata order terkait
+      final List<dynamic> response = await _supabase
+          .from('detail_transaksi')
+          .select('''
+            id_detail_transaksi,
+            harga_produk,
+            jumlah,
+            created_at,
+            transaksi:id_transaksi (
+              tanggal_order,
+              status_servis,
+              total_bayar,
+              skor_review,
+              komentar_review,
+              gambar_review
+            )
+          ''')
+          .eq('id_katalog_produk', cleanId)
+          .order('created_at', ascending: false);
+
+      return response.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (e) {
+      debugPrint('ERROR getTransaksiByProduk: $e');
+      return [];
     }
   }
 }
