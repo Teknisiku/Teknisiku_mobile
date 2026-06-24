@@ -34,12 +34,19 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
   StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
   StreamSubscription<List<Map<String, dynamic>>>? _layananSub;
   StreamSubscription<List<Map<String, dynamic>>>? _produkSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _notifSub;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
     _fetchData();
     _setupRealtime();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && !_isSaving && !_isModified) {
+        _fetchData(silent: true);
+      }
+    });
   }
 
   @override
@@ -47,18 +54,40 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     _transaksiSub?.cancel();
     _layananSub?.cancel();
     _produkSub?.cancel();
+    _notifSub?.cancel();
+    _pollingTimer?.cancel();
+    _debounceTimer?.cancel();
     super.dispose();
   }
 
+  Timer? _debounceTimer;
+
   void _setupRealtime() {
+    void onRealtimeUpdate(String source) {
+      if (!mounted) return;
+      if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted && !_isLoading) {
+          _fetchData(silent: true);
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Memperbarui data pesanan...'),
+              backgroundColor: Color(0xFFFF8C00),
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
+    }
+
     try {
       _transaksiSub = Supabase.instance.client
           .from('transaksi')
           .stream(primaryKey: ['id_transaksi'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _fetchData(silent: true);
-          });
+          .listen((_) => onRealtimeUpdate('transaksi'));
     } catch (e) {
       debugPrint('Realtime stream transaksi tidak tersedia: $e');
     }
@@ -68,9 +97,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           .from('layanan_servis')
           .stream(primaryKey: ['id'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _fetchData(silent: true);
-          });
+          .listen((_) => onRealtimeUpdate('layanan'));
     } catch (e) {
       debugPrint('Realtime stream layanan_servis tidak tersedia: $e');
     }
@@ -80,11 +107,22 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           .from('detail_transaksi')
           .stream(primaryKey: ['id'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _fetchData(silent: true);
-          });
+          .listen((_) => onRealtimeUpdate('produk'));
     } catch (e) {
       debugPrint('Realtime stream detail_transaksi tidak tersedia: $e');
+    }
+
+    try {
+      final userId = AuthService.currentUserProfile?['id_user']?.toString();
+      if (userId != null) {
+        _notifSub = Supabase.instance.client
+            .from('notifikasi')
+            .stream(primaryKey: ['id'])
+            .eq('id_user', userId)
+            .listen((_) => onRealtimeUpdate('notifikasi'));
+      }
+    } catch (e) {
+      debugPrint('Realtime stream notifikasi tidak tersedia: $e');
     }
   }
 
@@ -560,7 +598,8 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF8C00), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
             onPressed: () {
-              final double? val = double.tryParse(controller.text);
+              final String cleanedText = controller.text.replaceAll(RegExp(r'[^0-9]'), '');
+              final double? val = double.tryParse(cleanedText);
               if (val != null) {
                 onUpdate(val);
               }
@@ -872,7 +911,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
               () {
                 setState(() { _selectedLayanan.remove(l); _isModified = true; });
               },
-              onUpdatePrice: (status == 'dikerjakan') ? (newPrice) {
+              onUpdatePrice: canEdit ? (newPrice) {
                 setState(() {
                   l['harga_jasa'] = newPrice;
                   _isModified = true;

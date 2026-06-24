@@ -295,6 +295,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: _buildInvoiceCard(
+                  context: context,
                   invoiceCode: 'INV-$invoiceId',
                   storeName: storeName,
                   storeLocation: storeLocation,
@@ -305,6 +306,9 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                   noTelpTeknisi: noTelp,
                   idCabang: item['id_cabang']?.toString() ?? '',
                   createdAt: createdAt,
+                  skorReview: item['skor_review'],
+                  komentarReview: item['komentar_review'],
+                  gambarReview: item['gambar_review'],
                 ),
               );
             }).toList(),
@@ -315,6 +319,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
   }
 
   Widget _buildInvoiceCard({
+    required BuildContext context,
     required String invoiceCode,
     required String storeName,
     required String storeLocation,
@@ -325,6 +330,9 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
     String? noTelpTeknisi,
     String idCabang = '',
     String createdAt = '',
+    dynamic skorReview,
+    dynamic komentarReview,
+    dynamic gambarReview,
   }) {
     final color = _statusColor(status);
     final icon = _statusIcon(status);
@@ -339,6 +347,9 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
         formattedDate = createdAt;
       }
     }
+    
+    bool isSelesai = status.toLowerCase() == 'selesai';
+    bool hasReviewed = skorReview != null || (komentarReview != null && komentarReview.toString().isNotEmpty) || (gambarReview != null && gambarReview.toString().isNotEmpty);
 
     return Container(
       decoration: BoxDecoration(
@@ -409,24 +420,49 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: color.withValues(alpha: 0.25)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 14, color: color),
-                  const SizedBox(width: 6),
-                  Text(
-                    status,
-                    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: color.withValues(alpha: 0.25)),
                   ),
-                ],
-              ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 14, color: color),
+                      const SizedBox(width: 6),
+                      Text(
+                        status,
+                        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isSelesai)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: hasReviewed ? Colors.green.withValues(alpha: 0.12) : const Color(0xFFFF8C00).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: hasReviewed ? Colors.green.withValues(alpha: 0.25) : const Color(0xFFFF8C00).withValues(alpha: 0.25)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(hasReviewed ? Icons.check_circle : Icons.star_border, size: 14, color: hasReviewed ? Colors.green : const Color(0xFFFF8C00)),
+                        const SizedBox(width: 6),
+                        Text(
+                          hasReviewed ? "Telah Direview" : "Belum Direview",
+                          style: TextStyle(color: hasReviewed ? Colors.green : const Color(0xFFFF8C00), fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -452,7 +488,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
               ],
             ),
           ),
-            const SizedBox(height: 16),
+          const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
             child: Row(
@@ -480,7 +516,34 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                     ),
                   ),
                 ),
-                if (noTelpTeknisi != null) ...[
+                if (isSelesai && !hasReviewed) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 40,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          // Arahkan ke halaman detail untuk melakukan review
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => InvoiceDetailPage(idTransaksi: idTransaksi),
+                            ),
+                          );
+                          if (mounted) _refreshInvoices();
+                        },
+                        icon: const Icon(Icons.rate_review_outlined, size: 16),
+                        label: const Text("Beri Ulasan", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFF8C00),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (!isSelesai && noTelpTeknisi != null) ...[
                   const SizedBox(width: 10),
                   SizedBox(
                     height: 40,
@@ -496,7 +559,7 @@ class _DaftarInvoicePageState extends State<DaftarInvoicePage> {
                     ),
                   ),
                 ],
-                if (idCabang.isNotEmpty) ...[
+                if (!isSelesai && idCabang.isNotEmpty) ...[
                   const SizedBox(width: 10),
                   SizedBox(
                     height: 40,

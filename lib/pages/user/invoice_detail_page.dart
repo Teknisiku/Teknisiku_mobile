@@ -416,42 +416,111 @@ class InvoiceDetailPage extends StatefulWidget {
 }
 
 class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
-  late Future<Map<String, dynamic>?> _detailFuture;
+  Map<String, dynamic>? _transaksiData;
+  bool _isLoading = true;
   StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _layananSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _produkSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _notifSub;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
     _refreshDetail();
     _setupRealtime();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && !_isUpdating && !_isProcessingPayment) {
+        _refreshDetail(silent: true);
+      }
+    });
   }
 
   @override
   void dispose() {
     _transaksiSub?.cancel();
+    _layananSub?.cancel();
+    _produkSub?.cancel();
+    _notifSub?.cancel();
+    _pollingTimer?.cancel();
     super.dispose();
   }
 
   void _setupRealtime() {
+    // Fungsi bantuan untuk refresh & memunculkan snackbar (debounce sederhana bisa ditambahkan jika perlu)
+    void onRealtimeUpdate(String source) {
+      if (mounted) {
+        _refreshDetail();
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Memperbarui data pesanan...'),
+            backgroundColor: const Color(0xFFFF8C00),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+
     try {
       _transaksiSub = Supabase.instance.client
           .from('transaksi')
           .stream(primaryKey: ['id_transaksi'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _refreshDetail();
-          });
+          .listen((_) => onRealtimeUpdate('transaksi'));
     } catch (e) {
       debugPrint('Realtime stream transaksi tidak tersedia: $e');
     }
+
+    try {
+      _layananSub = Supabase.instance.client
+          .from('layanan_servis')
+          .stream(primaryKey: ['id'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) => onRealtimeUpdate('layanan'));
+    } catch (e) {
+      debugPrint('Realtime stream layanan_servis tidak tersedia: $e');
+    }
+
+    try {
+      _produkSub = Supabase.instance.client
+          .from('detail_transaksi')
+          .stream(primaryKey: ['id'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) => onRealtimeUpdate('produk'));
+    } catch (e) {
+      debugPrint('Realtime stream detail_transaksi tidak tersedia: $e');
+    }
+
+    // Mendengarkan juga dari tabel notifikasi sebagai trigger backup realtime
+    try {
+      final userId = AuthService.currentUserProfile?['id_user']?.toString();
+      if (userId != null) {
+        _notifSub = Supabase.instance.client
+            .from('notifikasi')
+            .stream(primaryKey: ['id'])
+            .eq('id_user', userId)
+            .listen((_) => onRealtimeUpdate('notifikasi'));
+      }
+    } catch (e) {
+      debugPrint('Realtime stream notifikasi tidak tersedia: $e');
+    }
   }
 
-  void _refreshDetail() {
-    setState(() {
-      _detailFuture = DetailInvoiceService().getDetailInvoice(
-        widget.idTransaksi,
-      );
-    });
+  Future<void> _refreshDetail({bool silent = false}) async {
+    if (!silent && _transaksiData == null) {
+      if (mounted) setState(() => _isLoading = true);
+    }
+    final data = await DetailInvoiceService().getDetailInvoice(
+      widget.idTransaksi,
+    );
+    if (mounted) {
+      setState(() {
+        _transaksiData = data;
+        _isLoading = false;
+      });
+    }
   }
 
   static const List<Map<String, String>> _statusSteps = [
@@ -628,7 +697,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
               backgroundColor: Colors.green,
             ),
           );
-          Navigator.pop(context, true);
+          _refreshDetail();
         }
       } else {
         throw Exception("Gagal menghubungi server");
@@ -902,16 +971,13 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         color: const Color(0xFFFF8C00),
         backgroundColor: const Color(0xFF020C1B),
         onRefresh: () async {
-          _refreshDetail();
-          await _detailFuture;
+          await _refreshDetail(silent: false);
         },
-        child: FutureBuilder<Map<String, dynamic>?>(
-          future: _detailFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final data = snapshot.data;
+        child: _isLoading && _transaksiData == null
+            ? const Center(child: CircularProgressIndicator())
+            : Builder(
+                builder: (context) {
+                  final data = _transaksiData;
             if (data == null) {
               return const SingleChildScrollView(
                 physics: AlwaysScrollableScrollPhysics(),
