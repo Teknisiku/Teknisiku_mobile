@@ -11,9 +11,9 @@ class TokoLengkapService {
   final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
   static const List<String> filterOptions = [
-    'Terdekat',
     'Populer',
     'Terbaik',
+    'Terlengkap',
   ];
 
   Future<List<Map<String, dynamic>>> getPlatforms() async {
@@ -107,7 +107,10 @@ class TokoLengkapService {
           return rb.compareTo(ra);
         });
         break;
-      case 'Terdekat':
+      case 'Terlengkap':
+        sorted.sort((a, b) =>
+            (b['total_layanan'] as int? ?? 0).compareTo(a['total_layanan'] as int? ?? 0));
+        break;
       default:
         break;
     }
