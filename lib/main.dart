@@ -31,18 +31,25 @@ void main() async {
 
   // 1. Inisialisasi Firebase (Pastikan google-services.json sudah ada untuk Android)
   try {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: FirebaseOptions(
-          apiKey: dotenv.env['FIREBASE_API_KEY'] ?? "AIzaSyDphQ8sYR8v4JUOvYXONOBqqbbLkF-vrjA",
-          appId: dotenv.env['FIREBASE_APP_ID'] ?? "1:508920383588:android:1afd367dedcf795ecdb771",
-          messagingSenderId: "508920383588",
-          projectId: "teknisiku-db8d8",
-          storageBucket: "teknisiku-db8d8.firebasestorage.app",
-        ),
-      );
+    final apiKey = dotenv.env['FIREBASE_API_KEY'];
+    final appId = dotenv.env['FIREBASE_APP_ID'];
+    
+    if (apiKey != null && apiKey.isNotEmpty && appId != null && appId.isNotEmpty) {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: FirebaseOptions(
+            apiKey: apiKey,
+            appId: appId,
+            messagingSenderId: "508920383588",
+            projectId: "teknisiku-db8d8",
+            storageBucket: "teknisiku-db8d8.firebasestorage.app",
+          ),
+        );
+      }
+      await PushNotificationService.initialize();
+    } else {
+      print("Firebase tidak diinisialisasi karena FIREBASE_API_KEY atau FIREBASE_APP_ID kosong di .env");
     }
-    await PushNotificationService.initialize();
   } catch (e) {
     print("Firebase initialization error: $e");
     print("Pastikan anda sudah setup Firebase di Firebase Console dan menambahkan google-services.json");

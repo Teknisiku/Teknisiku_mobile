@@ -91,7 +91,7 @@ class DashboardService {
   /// ─── Fungsi: Mengambil Semua Data Cabang (Grid Bawah "Untuk Anda") ───
   /// Memuat murni data tabel cabang yang sudah difilter status_approval='aktif' & status_toko=true
   /// Serta sudah menyertakan rating asli dari transaksi
-  Future<List<Map<String, dynamic>>> getNearbyBranches({String? filter}) async {
+  Future<List<Map<String, dynamic>>> getNearbyBranches({String? filter, String? searchQuery}) async {
     try {
       final headers = _authHeaders();
       if (headers == null) return [];
@@ -100,6 +100,11 @@ class DashboardService {
       // Filter parameter dikirim ke backend untuk sorting
       if (filter != null && filter.isNotEmpty) {
         urlString = "$urlString?filter=${filter.toLowerCase()}";
+      }
+
+      if (searchQuery != null && searchQuery.isNotEmpty) {
+        final separator = urlString.contains('?') ? '&' : '?';
+        urlString = "$urlString${separator}search=$searchQuery";
       }
 
       final response = await http.get(Uri.parse(urlString), headers: headers);

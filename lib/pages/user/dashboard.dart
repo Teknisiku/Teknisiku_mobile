@@ -86,7 +86,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<List<Map<String, dynamic>>> _fetchAndProcessBranches() async {
-    List<Map<String, dynamic>> branches = await _dashboardService.getNearbyBranches(filter: _selectedFilter);
+    List<Map<String, dynamic>> branches = await _dashboardService.getNearbyBranches(filter: _selectedFilter, searchQuery: _searchQuery);
     
     // Ambil status buka/tutup untuk semua cabang
     final statusMap = await _dashboardService.getBranchStatusMap();
@@ -142,15 +142,30 @@ class _DashboardPageState extends State<DashboardPage> {
     LocationPermission permission;
 
     serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return null;
+    if (!serviceEnabled) {
+      if (mounted && _selectedFilter == "Terdekat") {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Harap aktifkan GPS untuk fitur Terdekat')));
+      }
+      return null;
+    }
 
     permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return null;
+      if (permission == LocationPermission.denied) {
+        if (mounted && _selectedFilter == "Terdekat") {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Izin lokasi ditolak, filter Terdekat tidak optimal')));
+        }
+        return null;
+      }
     }
 
-    if (permission == LocationPermission.deniedForever) return null;
+    if (permission == LocationPermission.deniedForever) {
+      if (mounted && _selectedFilter == "Terdekat") {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Izin lokasi diblokir permanen')));
+      }
+      return null;
+    }
 
     return await Geolocator.getCurrentPosition();
   }
@@ -311,7 +326,10 @@ Widget _buildHeader() {
           onChanged: (value) {
             _debounceTimer?.cancel();
             _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-              setState(() => _searchQuery = value);
+              setState(() {
+                _searchQuery = value;
+                _branchesFuture = _fetchAndProcessBranches();
+              });
             });
           },
         ),
@@ -423,10 +441,13 @@ Widget _buildHeader() {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           shape: BoxShape.rectangle,
-          image: DecorationImage(
-            image: NetworkImage(bgImage.isNotEmpty ? bgImage : 'https://sscqrvgfszvahkexzfeh.supabase.co/storage/v1/object/public/teknisiku_storage/gambar/cabang_gambar/1779112457910-xiaomi-service-center-1.jpg'),
-            fit: BoxFit.cover,
-          ),
+          color: bgImage.isEmpty ? const Color(0xFF0A192F) : null,
+          image: bgImage.isNotEmpty
+              ? DecorationImage(
+                  image: NetworkImage(bgImage),
+                  fit: BoxFit.cover,
+                )
+              : null,
         ),
         child: Container(
           decoration: BoxDecoration(
@@ -518,14 +539,7 @@ Widget _buildHeader() {
           }
 
           final branches = snapshot.data ?? [];
-          final filteredBranches = _searchQuery.isEmpty
-              ? branches
-              : branches.where((b) {
-                  final nama = (b['nama_cabang'] ?? '').toString().toLowerCase();
-                  final alamat = (b['alamat_lengkap'] ?? '').toString().toLowerCase();
-                  final q = _searchQuery.toLowerCase();
-                  return nama.contains(q) || alamat.contains(q);
-                }).toList();
+          final filteredBranches = branches;
 
           if (filteredBranches.isEmpty) {
             return const Center(child: Text("Tidak ada toko ditemukan", style: TextStyle(color: Colors.white60, fontSize: 13)));

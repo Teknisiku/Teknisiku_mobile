@@ -679,53 +679,55 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       builder: (context) {
         return Container(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "Pilih Metode Pembayaran",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  "Pilih Metode Pembayaran",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                "Pilih metode pembayaran yang tersedia",
-                style: TextStyle(color: Colors.white54, fontSize: 12),
-              ),
-              const SizedBox(height: 20),
-              ...methods.map((m) {
-                IconData icon = Icons.payments_rounded;
-                String label =
-                    "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
-                if (m['jenis_pembayaran'] == 'QRIS')
-                  icon = Icons.qr_code_scanner_rounded;
-                if (m['jenis_pembayaran'] == 'VA')
-                  icon = Icons.account_balance_rounded;
+                const SizedBox(height: 8),
+                const Text(
+                  "Pilih metode pembayaran yang tersedia",
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                ...methods.map((m) {
+                  IconData icon = Icons.payments_rounded;
+                  String label =
+                      "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
+                  if (m['jenis_pembayaran'] == 'QRIS')
+                    icon = Icons.qr_code_scanner_rounded;
+                  if (m['jenis_pembayaran'] == 'VA')
+                    icon = Icons.account_balance_rounded;
 
-                return ListTile(
-                  leading: Icon(icon, color: const Color(0xFFFF8C00)),
-                  title: Text(
-                    label,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  subtitle: Text(
-                    m['jenis_pembayaran'] == 'Cash'
-                        ? "Bayar langsung di toko"
-                        : "Pembayaran online",
-                    style: const TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                  onTap: () => Navigator.pop(context, m),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                );
-              }),
-              const SizedBox(height: 8),
-            ],
+                  return ListTile(
+                    leading: Icon(icon, color: const Color(0xFFFF8C00)),
+                    title: Text(
+                      label,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      m['jenis_pembayaran'] == 'Cash'
+                          ? "Bayar langsung di toko"
+                          : "Pembayaran online",
+                      style: const TextStyle(color: Colors.white38, fontSize: 11),
+                    ),
+                    onTap: () => Navigator.pop(context, m),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         );
       },
@@ -742,7 +744,17 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
           .from('transaksi')
           .update({'metode_bayar': '$jenis - $penyedia'})
           .eq('id_transaksi', widget.idTransaksi);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Gagal menyimpan metode pembayaran: $e"),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
 
     if (jenis == 'Cash' || penyedia == 'Cash') {
       if (!mounted) return;
@@ -2037,10 +2049,11 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                 top: 12,
                 bottom: MediaQuery.of(context).viewInsets.bottom + 24,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   // Drag Handle Indicator
                   Center(
                     child: Container(
@@ -2376,6 +2389,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                     ),
                   ),
                 ],
+              ),
               ),
             );
           },

@@ -69,6 +69,36 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
+  Future<bool> _checkActiveTransaction() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      // Cek Transaksi Aktif
+      final trxResponse = await _authService.supabase
+          .from('transaksi')
+          .select('id_transaksi')
+          .eq('id_user', userId)
+          .not('status_servis', 'in', '("selesai","dibatalkan","ditolak")')
+          .limit(1)
+          .maybeSingle();
+          
+      // Cek Perangkat Aktif (selain normal, selesai, dibatalkan)
+      final deviceResponse = await _authService.supabase
+          .from('perangkat')
+          .select('id_perangkat')
+          .eq('id_user', userId)
+          .not('status', 'in', '("normal","selesai","dibatalkan")')
+          .limit(1)
+          .maybeSingle();
+      
+      return trxResponse != null || deviceResponse != null;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkActiveTransaction: $e");
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -239,13 +269,38 @@ class _SettingPageState extends State<SettingPage> {
                     icon: Icons.handshake_rounded,
                     title: "Ajukan Kemitraan",
                     subtitle: "Gabung sebagai Owner Toko atau Teknisi",
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const AjuanPartnershipPage(),
+                    onTap: () async {
+                      showDialog(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (context) => const Center(
+                          child: CircularProgressIndicator(
+                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8C00)),
+                          ),
                         ),
                       );
+
+                      final hasActiveTransaction = await _checkActiveTransaction();
+
+                      if (context.mounted) {
+                        Navigator.pop(context); // Tutup loading
+
+                        if (hasActiveTransaction) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Akses ditolak. Pastikan Anda tidak memiliki pesanan (invoice) atau perangkat yang belum selesai diservis!"),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const AjuanPartnershipPage(),
+                            ),
+                          );
+                        }
+                      }
                     },
                   ),
                   const SizedBox(height: 24),
