@@ -1377,18 +1377,9 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     }
 
     if (status == 'menunggu pembayaran') {
-      final String metodeBayar = _transaksi?['metode_bayar']?.toString().toLowerCase() ?? 'cash';
+      final String? metodeBayar = _transaksi?['metode_bayar']?.toString().toLowerCase();
 
-      if (metodeBayar == 'cash') {
-        // Teknisi: konfirmasi pembayaran tunai
-        return _buildPrimaryButton(
-          "KONFIRMASI PEMBAYARAN TUNAI",
-          Colors.green,
-          () => _confirmNextStep("Konfirmasi Pembayaran", status),
-          icon: Icons.verified_rounded,
-        );
-      } else {
-        // Online payment (Midtrans, dll) — menunggu pembayaran dari pengguna
+      if (metodeBayar == null || metodeBayar.isEmpty) {
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -1399,7 +1390,45 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           child: const Row(
             children: [
               Icon(Icons.hourglass_empty_rounded, color: Color(0xFF1E6AFB), size: 24),
-              SizedBox(width: 14),
+              SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Menunggu Pemilihan Metode Pembayaran",
+                      style: TextStyle(color: Color(0xFF1E6AFB), fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      "Pelanggan sedang memilih metode pembayaran. Tombol konfirmasi akan muncul setelah metode pembayaran dipilih.",
+                      style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      } else if (metodeBayar.contains('cash') || metodeBayar.contains('tunai')) {
+        return _buildPrimaryButton(
+          "KONFIRMASI PEMBAYARAN TUNAI",
+          Colors.green,
+          () => _confirmNextStep("Konfirmasi Pembayaran", status),
+          icon: Icons.verified_rounded,
+        );
+      } else {
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E6AFB).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.3)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.hourglass_empty_rounded, color: Color(0xFF1E6AFB), size: 24),
+              SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

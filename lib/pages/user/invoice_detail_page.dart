@@ -806,12 +806,24 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     final String jenis = selected['jenis_pembayaran']?.toString() ?? '';
     final String penyedia = selected['nama_penyedia']?.toString() ?? '';
 
-    // Update metode_bayar di database
+    // Update metode_bayar di database menggunakan API Gateway
     try {
-      await Supabase.instance.client
-          .from('transaksi')
-          .update({'metode_bayar': '$jenis - $penyedia'})
-          .eq('id_transaksi', widget.idTransaksi);
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      if (token == null) throw Exception('Token tidak ditemukan');
+
+      final uri = Uri.parse('${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}');
+      final resp = await http.patch(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({'metode_bayar': '$jenis - $penyedia'}),
+      ).timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200) {
+        throw Exception("Server mengembalikan status ${resp.statusCode}: ${resp.body}");
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1705,6 +1717,36 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
     // ── KHUSUS: Menunggu Pembayaran (Pengguna memilih metode & bayar) ──
     if (statusServis == 'menunggu pembayaran') {
+      final String? currentMetodeBayar = data['metode_bayar']?.toString().toLowerCase();
+      
+      if (currentMetodeBayar != null && (currentMetodeBayar.contains('cash') || currentMetodeBayar.contains('tunai'))) {
+        return Container(
+          padding: const EdgeInsets.all(20),
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFF8C00).withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFFF8C00).withValues(alpha: 0.3)),
+          ),
+          child: const Column(
+            children: [
+              Icon(Icons.access_time_filled, color: Color(0xFFFF8C00), size: 40),
+              SizedBox(height: 12),
+              Text(
+                "Menunggu Konfirmasi Teknisi",
+                style: TextStyle(color: Color(0xFFFF8C00), fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 8),
+              Text(
+                "Anda telah memilih pembayaran Tunai (Cash). Silakan lakukan pembayaran di toko. Teknisi akan mengonfirmasi pembayaran Anda.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+              ),
+            ],
+          ),
+        );
+      }
+
       return Column(
         children: [
           Container(
