@@ -225,9 +225,6 @@ class _LoginPageState extends State<LoginPage> {
 
     if (mounted) {
       if (nextRoute == '/customize-profile' || nextRoute == '/dashboard') {
-        // Update FCM Token setelah login berhasil
-        PushNotificationService.updateToken();
-
         if (nextRoute == '/customize-profile') {
           Navigator.pushReplacement(
             context,
@@ -260,9 +257,6 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     if (success && mounted) {
-      // Update FCM Token setelah login berhasil
-      PushNotificationService.updateToken();
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const MainScreen()),

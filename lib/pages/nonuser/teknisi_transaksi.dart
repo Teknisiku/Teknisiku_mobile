@@ -24,6 +24,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
   String? _idTeknisi;
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isAktif = true;
 
   List<Map<String, dynamic>> _selectedLayanan = [];
   List<Map<String, dynamic>> _selectedProduk = [];
@@ -139,12 +140,12 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         setState(() {
           _transaksi = data;
           _idTeknisi = techProfile?['id_teknisi'];
+          _isAktif = techProfile?['status_aktif'] == true;
           
-          if (data != null) {
+          if (data != null && !_isModified) {
             _selectedLayanan = List<Map<String, dynamic>>.from(data['layanan_servis'] ?? []);
             _selectedProduk = List<Map<String, dynamic>>.from(data['detail_transaksi'] ?? []);
           }
-          _isModified = false;
           if (!silent) _isLoading = false;
         });
       }
@@ -222,6 +223,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     final success = await action();
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMsg)));
+      setState(() => _isModified = false);
       await _fetchData();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal melakukan aksi")));
@@ -251,9 +253,9 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     final isAssignedToMe = _idTeknisi != null && idTeknisiTrx == _idTeknisi;
     final isNotTaken = idTeknisiTrx.isEmpty || idTeknisiTrx == "null";
     
-    bool canChangeItems = (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'dikerjakan') && status != 'verifikasi_perubahan' && isAssignedToMe;
+    bool canChangeItems = (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'dikerjakan') && status != 'verifikasi_perubahan' && isAssignedToMe && _isAktif;
     bool canExitOrCancel = (status == 'menunggu'); 
-    bool isReadOnly = (status == 'selesai' || status == 'dibatalkan');
+    bool isReadOnly = (status == 'selesai' || status == 'dibatalkan' || !_isAktif);
 
     final String noTelpPelanggan = _transaksi?['pengguna']?['no_telp']?.toString() ?? '';
 
@@ -296,9 +298,30 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
             // STATUS HEADER
             _buildStatusHeader(status, idTrxDisplay),
             const SizedBox(height: 24),
-            
-            // TAKE/EXIT BUTTONS (Main Body)
-            if (canExitOrCancel && status == 'menunggu') ...[
+
+            if (!_isAktif) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.redAccent.withOpacity(0.3)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.block, color: Colors.redAccent),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        "Akun teknisi Anda sedang dinonaktifkan. Anda tidak dapat melakukan perubahan pada pesanan ini.",
+                        style: TextStyle(color: Colors.redAccent, fontSize: 13, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+            ] else if (canExitOrCancel && status == 'menunggu') ...[
               if (isAssignedToMe)
                 _buildBodyButton(
                   "KELUAR DARI PESANAN INI", 
@@ -904,6 +927,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           ..._selectedLayanan.map((l) {
             final harga = _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']);
             final nama = (l['katalog_jasa']?['nama_layanan'] ?? l['katalog_jasa']?['nama_jasa'])?.toString() ?? "Layanan Jasa";
+            final bool? isVerify = l['is_verify'] != null ? l['is_verify'] as bool : null;
             return _buildItemRow(
               nama, 
               harga, 
@@ -917,6 +941,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
                   _isModified = true;
                 });
               } : null,
+              isVerify: isVerify,
             );
           }),
 
@@ -924,11 +949,12 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
             final hargaSatuan = _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']);
             final qty = p['jumlah'] ?? 1;
             final nama = p['katalog_produk']?['nama_produk']?.toString() ?? "Komponen/Produk";
+            final bool? isVerify = p['is_verify'] != null ? p['is_verify'] as bool : null;
             return _buildItemRow("$nama", hargaSatuan * qty, canEdit, () {
                setState(() { _selectedProduk.remove(p); _isModified = true; });
             }, onUpdateQty: (val) {
               setState(() { p['jumlah'] = val; _isModified = true; });
-            }, currentQty: qty);
+            }, currentQty: qty, isVerify: isVerify);
           }),
 
           if (canEdit) 
@@ -967,6 +993,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     Function(int)? onUpdateQty, 
     int? currentQty,
     Function(double)? onUpdatePrice,
+    bool? isVerify,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -979,7 +1006,34 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                    ),
+                    if (isVerify != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isVerify ? Colors.green.withOpacity(0.15) : Colors.orange.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: isVerify ? Colors.green.withOpacity(0.4) : Colors.orange.withOpacity(0.4),
+                          ),
+                        ),
+                        child: Text(
+                          isVerify ? 'Disetujui' : 'Belum Disetujui',
+                          style: TextStyle(
+                            color: isVerify ? Colors.greenAccent : Colors.orangeAccent,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 6),
                 Row(
                   children: [

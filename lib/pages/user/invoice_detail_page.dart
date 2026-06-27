@@ -560,56 +560,55 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     setState(() => _isUpdating = true);
 
     try {
-      // Jika pembatalan, panggil API Gateway supaya backend dapat mereset status perangkat/pengguna
-      if (statusBaru == 'dibatalkan') {
-        final token = AuthService.accessToken?.replaceAll('"', '').trim();
-        if (token == null) throw Exception('Token tidak ditemukan');
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      if (token == null) throw Exception('Token tidak ditemukan');
 
-        final uri = Uri.parse(
-          '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}',
+      final uri = Uri.parse(
+        '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}',
+      );
+      final resp = await http
+          .patch(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({'status_servis': statusBaru}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200) {
+        final err = resp.body.isNotEmpty
+            ? resp.body
+            : 'HTTP ${resp.statusCode}';
+        throw Exception('Gagal mengupdate transaksi: $err');
+      }
+
+      if (mounted) {
+        String pesan = 'Status berhasil diperbarui';
+        Color warna = Colors.green;
+        
+        if (statusBaru == 'dibatalkan') {
+          pesan = 'Pesanan berhasil dibatalkan';
+          warna = Colors.red;
+        } else if (statusBaru == 'dikerjakan') {
+          pesan = 'Perubahan biaya ditolak';
+          warna = const Color(0xFFE53935);
+        } else if (statusBaru == 'dalam antrian') {
+          pesan = 'Penawaran berhasil disetujui';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(pesan),
+            backgroundColor: warna,
+          ),
         );
-        final resp = await http
-            .patch(
-              uri,
-              headers: {
-                'Authorization': 'Bearer $token',
-                'Content-Type': 'application/json',
-              },
-              body: json.encode({'status_servis': statusBaru}),
-            )
-            .timeout(const Duration(seconds: 10));
-
-        if (resp.statusCode != 200) {
-          final err = resp.body.isNotEmpty
-              ? resp.body
-              : 'HTTP ${resp.statusCode}';
-          throw Exception('Gagal membatalkan transaksi: $err');
-        }
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Pesanan berhasil dibatalkan'),
-              backgroundColor: Colors.red,
-            ),
-          );
+        
+        if (statusBaru == 'dibatalkan') {
           Navigator.pop(context, true);
-        }
-      } else {
-        // Untuk update lain tetap pakai Supabase langsung
-        await Supabase.instance.client
-            .from('transaksi')
-            .update({'status_servis': statusBaru})
-            .eq('id_transaksi', widget.idTransaksi);
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Penawaran berhasil disetujui'),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context, true);
+        } else {
+          _refreshDetail();
         }
       }
     } catch (e) {
@@ -1433,10 +1432,11 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                             item['nama']?.toString() ?? 'Layanan';
                         final String tipe = item['tipe']?.toString() ?? '';
                         final String harga = _formatRupiah(item['harga']);
+                        final bool? isVerify = item['is_verify'] != null ? item['is_verify'] as bool : null;
                         final String label = tipe == 'produk'
                             ? "$nama (produk)"
                             : nama;
-                        return _buildRincianRow(label, "Rp $harga");
+                        return _buildRincianRow(label, "Rp $harga", isVerify: isVerify);
                       }),
                     const Divider(color: Colors.white24, height: 24),
 
@@ -2791,16 +2791,44 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     );
   }
 
-  Widget _buildRincianRow(String title, String val, {bool isBold = false}) =>
+  Widget _buildRincianRow(String title, String val, {bool isBold = false, bool? isVerify}) =>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (isVerify != null) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isVerify ? Colors.green.withOpacity(0.15) : Colors.orange.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: isVerify ? Colors.green.withOpacity(0.4) : Colors.orange.withOpacity(0.4),
+                        ),
+                      ),
+                      child: Text(
+                        isVerify ? 'Disetujui' : 'Belum Disetujui',
+                        style: TextStyle(
+                          color: isVerify ? Colors.greenAccent : Colors.orangeAccent,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(width: 12),
