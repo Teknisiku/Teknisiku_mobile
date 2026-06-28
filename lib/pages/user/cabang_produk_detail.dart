@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/cabang_service.dart';
+import 'package:teknisiku/service/katalog_produk_detail_service.dart';
 
 class CabangProdukDetailPage extends StatefulWidget {
   final Map<String, dynamic> produk;
@@ -12,7 +13,11 @@ class CabangProdukDetailPage extends StatefulWidget {
 
 class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
   final CabangService _cabangService = CabangService();
+  final KatalogProdukDetailService _detailService = KatalogProdukDetailService();
+  
   late Future<Map<String, dynamic>?> _futureProduk;
+  List<Map<String, dynamic>> _transaksiList = [];
+  bool _loadingReviews = true;
 
   @override
   void initState() {
@@ -21,6 +26,28 @@ class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
     _futureProduk = idProduk == null
         ? Future.value(widget.produk)
         : _cabangService.getKatalogProdukDetail(idProduk);
+    
+    if (idProduk != null) {
+      _loadReviews(idProduk);
+    } else {
+      _loadingReviews = false;
+    }
+  }
+
+  Future<void> _loadReviews(String idProduk) async {
+    try {
+      final list = await _detailService.getTransaksiProduk(idProduk);
+      if (mounted) {
+        setState(() {
+          _transaksiList = list;
+          _loadingReviews = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loadingReviews = false);
+      }
+    }
   }
 
   @override
@@ -62,6 +89,24 @@ class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
     final String garansi = produk['garansi'] ?? '-';
     final String? imageUrl = produk['gambar'];
     final String createdAt = _formatTanggal(produk['created_at']?.toString());
+
+    final List<Map<String, dynamic>> _onlyReviewsList = _transaksiList.where((item) {
+      final transaksi = item['transaksi'] as Map?;
+      if (transaksi == null) return false;
+      final skor = int.tryParse(transaksi['skor_review']?.toString() ?? '0') ?? 0;
+      return skor > 0;
+    }).toList();
+
+    double _avgRating = 0;
+    if (_onlyReviewsList.isNotEmpty) {
+      double sum = 0;
+      for (var r in _onlyReviewsList) {
+        final t = r['transaksi'] as Map;
+        sum += int.tryParse(t['skor_review']?.toString() ?? '0') ?? 0;
+      }
+      _avgRating = sum / _onlyReviewsList.length;
+    }
+    final String _avgRatingDisplay = _avgRating.toStringAsFixed(1);
 
     return SingleChildScrollView(
       child: Column(
@@ -179,9 +224,140 @@ class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 40),
+
+                // ── Ulasan Section ──
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      "Ulasan Produk",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (_onlyReviewsList.isNotEmpty)
+                      Row(
+                        children: [
+                          const Icon(Icons.star_rounded, color: accentOrange, size: 18),
+                          const SizedBox(width: 4),
+                          Text(
+                            _avgRatingDisplay,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            "(${_onlyReviewsList.length})",
+                            style: const TextStyle(color: Colors.white38, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _loadingReviews
+                    ? const Center(child: CircularProgressIndicator(color: accentOrange))
+                    : _onlyReviewsList.isEmpty
+                        ? Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Center(
+                              child: Text(
+                                "Belum ada ulasan untuk produk ini",
+                                style: TextStyle(color: Colors.white38),
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: _onlyReviewsList.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final item = _onlyReviewsList[index];
+                              return _buildReviewCard(item, accentOrange);
+                            },
+                          ),
+                const SizedBox(height: 100),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReviewCard(Map<String, dynamic> item, Color accentOrange) {
+    final transaksi = item['transaksi'] as Map<String, dynamic>? ?? {};
+    final pengguna = transaksi['pengguna'] as Map?;
+    final namaUser = pengguna?['nama']?.toString() ?? 'Pengguna';
+    final fotoUser = pengguna?['gambar_profile']?.toString() ?? '';
+    final skor = int.tryParse(transaksi['skor_review']?.toString() ?? '0') ?? 0;
+    final komentar = transaksi['komentar_review']?.toString() ?? '';
+    final gambarReview = transaksi['gambar_review']?.toString() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: Colors.black45,
+                backgroundImage: fotoUser.isNotEmpty ? NetworkImage(fotoUser) : null,
+                child: fotoUser.isEmpty ? const Icon(Icons.person, color: Colors.white38, size: 20) : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  namaUser,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(5, (i) {
+                  return Icon(
+                    i < skor ? Icons.star : Icons.star_border,
+                    color: accentOrange,
+                    size: 16,
+                  );
+                }),
+              ),
+            ],
+          ),
+          if (komentar.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              komentar,
+              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+            ),
+          ],
+          if (gambarReview.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                gambarReview,
+                height: 100,
+                width: 100,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ],
         ],
       ),
     );

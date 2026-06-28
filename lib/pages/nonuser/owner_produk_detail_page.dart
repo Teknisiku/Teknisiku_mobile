@@ -355,6 +355,9 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
   Widget _buildTransaksiCard(Map<String, dynamic> item, int index) {
     final transaksi =
         item['transaksi'] as Map<String, dynamic>? ?? {};
+    final pengguna = transaksi['pengguna'] as Map<String, dynamic>?;
+    final String namaUser = pengguna?['nama']?.toString() ?? 'Pengguna';
+    final String fotoUser = pengguna?['gambar_profile']?.toString() ?? '';
     final jumlah = item['jumlah'] as int? ?? 0;
     final harga =
         (item['harga_produk'] as num?)?.toDouble() ?? 0;
@@ -451,6 +454,19 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
             const SizedBox(height: 8),
             Row(
               children: [
+                CircleAvatar(
+                  radius: 12,
+                  backgroundColor: Colors.black26,
+                  backgroundImage: fotoUser.isNotEmpty ? NetworkImage(fotoUser) : null,
+                  child: fotoUser.isEmpty ? const Icon(Icons.person, color: Colors.white38, size: 12) : null,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    namaUser,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                ),
                 Row(
                   children: List.generate(
                     5,

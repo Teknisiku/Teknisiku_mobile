@@ -61,7 +61,11 @@ class KatalogProdukDetailService {
               total_bayar,
               skor_review,
               komentar_review,
-              gambar_review
+              gambar_review,
+              pengguna:id_user (
+                nama,
+                gambar_profile
+              )
             )
           ''')
           .eq('id_katalog_produk', idKatalogProduk)
