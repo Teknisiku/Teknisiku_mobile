@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../service/toko_lengkap_service.dart'; // <-- Ini path import yang sudah diperbaiki
+import '../../service/toko_lengkap_service.dart';
+import 'detail_toko_page.dart';
 
 class TokoLengkapPage extends StatefulWidget {
   const TokoLengkapPage({super.key});
@@ -12,18 +13,18 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
   final TokoLengkapService _service = TokoLengkapService();
   final TextEditingController _searchController = TextEditingController();
 
-  List<Map<String, dynamic>> _brands = [];
-  List<Map<String, dynamic>> _tokoList = [];
+  List<Map<String, dynamic>> _allToko = [];
+  List<Map<String, dynamic>> _displayedToko = [];
   bool _isLoading = true;
-  String _activeFilter = 'Terdekat';
-  String? _selectedBrandId;
+  
+  String _activeFilter = 'Populer'; 
+  String _searchQuery = '';
 
-  // ─── WARNA UTAMA APLIKASI ─────────────────────────────────────────────────
-  static const Color _bgColor = Color(0xFF0F1923);
-  static const Color _cardColor = Color(0xFF1A2535);
-  static const Color _accentBlue = Color(0xFF2196F3);
-  static const Color _textPrimary = Colors.white;
-  static const Color _textSecondary = Color(0xFFB0BEC5);
+  static const Color _bgColor = Color(0xFF020C1B);
+  static const Color _cardColor = Color(0xFF0A192F);
+  static const Color _accentBlue = Color(0xFF1E6AFB);
+  static const Color _textSecondary = Color(0xFF94A3B8);
+  static const Color _borderColor = Color(0xFF1E3A5F);
 
   @override
   void initState() {
@@ -40,399 +41,344 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    final brandsData = await _service.getBrands();
-    final tokoData = await _service.getTokoFiltered(_activeFilter, brandId: _selectedBrandId);
-    
-    if (mounted) {
-      setState(() {
-        _brands = brandsData;
-        _tokoList = tokoData;
-        _isLoading = false;
-      });
-    }
+    final results = await _service.getTokoList();
+    if (!mounted) return;
+    setState(() {
+      _allToko = List<Map<String, dynamic>>.from(results);
+      _applyFilters();
+      _isLoading = false;
+    });
   }
 
-  Future<void> _loadTokoOnly() async {
-    final data = await _service.getTokoFiltered(_activeFilter, brandId: _selectedBrandId);
-    if (mounted) setState(() => _tokoList = data);
-  }
-
-  void _onSearchChanged() async {
-    final query = _searchController.text;
-    final data = await _service.searchToko(query);
-    if (mounted) setState(() => _tokoList = data);
+  void _onSearchChanged() {
+    _searchQuery = _searchController.text;
+    _applyFilters();
   }
 
   void _onFilterTap(String filter) {
-    setState(() => _activeFilter = filter);
-    _loadTokoOnly();
-  }
-
-  void _onBrandTap(String brandId) {
     setState(() {
-      if (_selectedBrandId == brandId) {
-        _selectedBrandId = null; 
-      } else {
-        _selectedBrandId = brandId;
-      }
+      _activeFilter = filter;
     });
-    _loadTokoOnly();
+    _applyFilters();
   }
 
-  // ─── BUILD UTAMA ──────────────────────────────────────────────────────────
+  void _applyFilters() {
+    setState(() {
+      var list = _service.searchTokoLocally(_allToko, _searchQuery);
+      list = _service.filterByPlatform(list, null);
+      _displayedToko = _service.sortToko(list, _activeFilter);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final filterOptions = TokoLengkapService.filterOptions;
+
     return Scaffold(
       backgroundColor: _bgColor,
-      
-      // ─── APPBAR DENGAN TOMBOL BACK LINGKARAN ───
       appBar: AppBar(
         backgroundColor: _bgColor,
         elevation: 0,
         leadingWidth: 64,
         leading: Padding(
-          padding: const EdgeInsets.only(left: 20.0),
+          padding: const EdgeInsets.only(left: 20),
           child: GestureDetector(
             onTap: () => Navigator.pop(context),
             child: Container(
               margin: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white54, width: 1.2),
+                border: Border.all(color: Colors.white38, width: 1.2),
               ),
-              child: const Icon(
-                Icons.arrow_back_ios_new, 
-                color: Colors.white, 
-                size: 16,
-              ),
+              child: const Icon(Icons.arrow_back_ios_new,
+                  color: Colors.white, size: 16),
             ),
           ),
         ),
-        title: const Text(
-          'Halaman Toko',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
+        title: const Text('Toko',
+            style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18)),
       ),
-
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _loadData,
-          color: _accentBlue,
-          backgroundColor: _cardColor,
-          child: CustomScrollView(
-            slivers: [
-              // Judul: Cari Brand Laptop
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 20, 20, 16),
-                  child: Text(
-                    'Cari brand laptop anda',
-                    style: TextStyle(
-                      color: _textPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+      body: RefreshIndicator(
+        onRefresh: _loadData,
+        color: _accentBlue,
+        backgroundColor: _cardColor,
+        child: CustomScrollView(
+          slivers: [
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            
+            // 1. SEARCH BAR
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Container(
+                  height: 45,
+                  decoration: BoxDecoration(
+                    color: _cardColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: 'Cari cabang brand atau lokasi service...',
+                      hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
+                      prefixIcon: const Icon(Icons.search, color: Colors.grey, size: 20),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, color: Colors.grey, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
                 ),
               ),
-              
-              // Grid Brand Laptop
-              _isLoading && _brands.isEmpty
-                  ? const SliverToBoxAdapter(
-                      child: Center(child: CircularProgressIndicator(color: _accentBlue)))
-                  : SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverGrid(
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 16,
-                          crossAxisSpacing: 16,
-                          childAspectRatio: 0.85,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            if (index == 8) return _buildBrandLainnya();
-                            if (index < _brands.length) {
-                              return _buildBrandCard(_brands[index]);
-                            }
-                            return const SizedBox.shrink();
-                          },
-                          childCount: _brands.length > 8 ? 9 : _brands.length + 1,
-                        ),
-                      ),
-                    ),
-
-              // Search Bar
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: _cardColor,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      style: const TextStyle(color: _textPrimary),
-                      decoration: const InputDecoration(
-                        hintText: 'Cari toko disini atau toko disini',
-                        hintStyle: TextStyle(color: _textSecondary, fontSize: 13),
-                        prefixIcon: Icon(Icons.search, color: _textSecondary),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(vertical: 14),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Filter Chips (Terdekat, Populer, dll)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.sort, color: _textPrimary, size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: TokoLengkapService.filterOptions.map((filter) {
-                              final isActive = _activeFilter == filter;
-                              return GestureDetector(
-                                onTap: () => _onFilterTap(filter),
-                                child: Container(
-                                  margin: const EdgeInsets.only(right: 8),
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: isActive ? _accentBlue : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: isActive ? _accentBlue : _textSecondary.withOpacity(0.5),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    filter,
-                                    style: TextStyle(
-                                      color: isActive ? Colors.white : _textSecondary,
-                                      fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Judul: Daftar Toko
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-                  child: Text(
-                    'Daftar Toko',
-                    style: TextStyle(
-                      color: _textPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
-                ),
-              ),
-
-              // List Daftar Toko (Card Besar)
-              _isLoading
-                  ? const SliverToBoxAdapter(
-                      child: Center(child: CircularProgressIndicator(color: _accentBlue)))
-                  : _tokoList.isEmpty
-                      ? const SliverToBoxAdapter(
-                          child: Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(32.0),
-                              child: Text('Toko tidak ditemukan', style: TextStyle(color: _textSecondary)),
+            ),
+            
+            // 2. FILTER SECTION
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: SizedBox(
+                  height: 38,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: filterOptions.length,
+                    itemBuilder: (context, index) {
+                      final filter = filterOptions[index];
+                      bool isSelected = _activeFilter == filter;
+                      
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: InkWell(
+                          onTap: () => _onFilterTap(filter),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: isSelected ? _accentBlue : _cardColor,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSelected ? Colors.transparent : Colors.white12,
+                              ),
+                            ),
+                            child: Text(
+                              filter,
+                              style: TextStyle(
+                                color: isSelected ? Colors.white : Colors.grey,
+                                fontSize: 12,
+                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                              ),
                             ),
                           ),
-                        )
-                      : SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                                child: _buildTokoCard(_tokoList[index]),
-                              );
-                            },
-                            childCount: _tokoList.length,
-                          ),
                         ),
-              
-              const SliverToBoxAdapter(child: SizedBox(height: 40)), 
-            ],
-          ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+            
+            // 3. LIST TOKO
+            _buildStoreSection(),
+            const SliverToBoxAdapter(child: SizedBox(height: 40)),
+          ],
         ),
       ),
     );
   }
 
-  // ─── SUB-WIDGET COMPONENTS ────────────────────────────────────────────────
-
-  Widget _buildBrandCard(Map<String, dynamic> brand) {
-    final isSelected = _selectedBrandId == brand['id'];
-    
-    return GestureDetector(
-      onTap: () => _onBrandTap(brand['id']),
-      child: Column(
-        children: [
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: _cardColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isSelected ? _accentBlue : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-              child: Center(
-                child: Container(
-                  width: 50,
-                  height: 50,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Text(
-                      brand['nama'],
-                      style: const TextStyle(
-                        color: Colors.red,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            brand['nama'],
-            style: const TextStyle(color: _textSecondary, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBrandLainnya() {
-    return Column(
-      children: [
-        Expanded(
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _accentBlue.withOpacity(0.5)),
-            ),
-            child: const Center(
-              child: Text(
-                'Lainnya...',
-                style: TextStyle(color: _textPrimary, fontSize: 12),
-              ),
+  Widget _buildStoreSection() {
+    if (_isLoading) {
+      return const SliverToBoxAdapter(
+        child: Center(child: CircularProgressIndicator(color: _accentBlue)),
+      );
+    }
+    if (_displayedToko.isEmpty) {
+      return const SliverToBoxAdapter(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(40),
+            child: Column(
+              children: [
+                Icon(Icons.store_mall_directory_outlined, color: _textSecondary, size: 48),
+                SizedBox(height: 12),
+                Text('Toko tidak ditemukan', style: TextStyle(color: _textSecondary, fontSize: 14)),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        const Text('', style: TextStyle(fontSize: 12)),
-      ],
+      );
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          childAspectRatio: 0.65,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            return _buildTokoCard(_displayedToko[index]);
+          },
+          childCount: _displayedToko.length,
+        ),
+      ),
     );
   }
 
   Widget _buildTokoCard(Map<String, dynamic> toko) {
-    final hasImage = toko['foto_url'] != null && toko['foto_url'].toString().isNotEmpty;
+    final idToko = (toko['id_toko'] ?? '').toString();
+    final namaToko = (toko['nama_toko'] ?? 'Toko').toString();
+    final logoUrl = (toko['logo_toko'] ?? '').toString();
+    final deskripsi = (toko['deskripsi'] ?? '').toString();
+    final ratingVal = toko['rating'];
+    final ratingStr = ratingVal != null && ratingVal.toString() != '0' && ratingVal.toString() != '0.0' ? ratingVal.toString() : '-';
+    final reviewCount = toko['review_count'] as int? ?? 0;
+    final totalCabang = toko['total_cabang'] as int? ?? 0;
+    final isOpen = toko['is_open'] == true;
+    final totalLayanan = toko['total_layanan'] as int? ?? 0;
 
-    return Container(
-      height: 180,
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(16),
-        image: DecorationImage(
-          image: NetworkImage(hasImage 
-              ? toko['foto_url'] 
-              : 'https://via.placeholder.com/400x200/1A2535/ffffff?text=No+Image'),
-          fit: BoxFit.cover,
-          colorFilter: const ColorFilter.mode(Colors.black54, BlendMode.darken),
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DetailTokoPage(
+              idToko: idToko,
+              namaToko: namaToko,
+              logoUrl: logoUrl,
+              deskripsi: deskripsi,
+            ),
+          ),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: _cardColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: isOpen ? Colors.white10 : Colors.red.withOpacity(0.2)),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Ikon Jenis Perangkat/Brand
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white10,
+                          image: logoUrl.isNotEmpty ? DecorationImage(image: NetworkImage(logoUrl), fit: BoxFit.cover) : null,
+                        ),
+                        child: logoUrl.isEmpty ? const Icon(Icons.store, color: Colors.grey, size: 40) : null,
+                      ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isOpen ? Colors.green.withOpacity(0.9) : Colors.red.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isOpen ? Icons.check_circle_rounded : Icons.block_rounded,
+                              size: 10,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              isOpen ? "Buka" : "Tutup",
+                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _accentBlue.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.storefront, color: Colors.white, size: 10),
+                            const SizedBox(width: 3),
+                            Text(
+                              "$totalCabang Cabang",
+                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: const Icon(Icons.laptop_mac, size: 20, color: Colors.black),
             ),
-            const Spacer(),
-            Text(
-              toko['nama'],
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(Icons.star, color: Colors.amber, size: 14),
-                const SizedBox(width: 4),
-                Text(
-                  '${toko['rating']} (${toko['review_count']} Review)',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('|', style: TextStyle(color: Colors.white70)),
-                ),
-                const Icon(Icons.location_on, color: Colors.white, size: 14),
-                const SizedBox(width: 4),
-                Text(
-                  '${toko['toko_tersedia']} Toko Tersedia',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {},
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _accentBlue,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 10, bottom: 12, top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(namaToko, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.category, color: Colors.grey, size: 12),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text("Jasa & Produk: $totalLayanan", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 10)),
+                      ),
+                    ],
                   ),
-                ),
-                child: const Text('Pelajari lebih lanjut', style: TextStyle(color: Colors.white)),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: 36,
+                    child: Text(
+                      deskripsi.isNotEmpty ? deskripsi : '',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white60, fontSize: 9),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 15),
+                      Text(" $ratingStr", style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      Text(reviewCount > 0 ? " ($reviewCount ulasan)" : "", style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -440,4 +386,5 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
       ),
     );
   }
+
 }

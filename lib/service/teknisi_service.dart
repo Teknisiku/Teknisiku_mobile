@@ -160,47 +160,79 @@ class TeknisiService {
         }
       }
 
-      // 3. AMBIL DATA CABANG (UNTUK KOORDINAT MAPS & ALAMAT) (SUDAH FIX)
+      // 3. AMBIL DATA CABANG (UNTUK KOORDINAT MAPS, ALAMAT, & ID_TOKO)
       Map<String, dynamic> cabangRaw = {};
+      String? idToko;
       if (idCabang.isNotEmpty) {
         try {
           final resultCabang = await _supabase
               .from('cabang')
-              .select('nama_cabang, alamat_lengkap, koordinat_gps') 
+              .select('nama_cabang, alamat_lengkap, koordinat_gps, id_toko')
               .eq('id_cabang', idCabang)
               .maybeSingle();
           cabangRaw = resultCabang ?? {};
+          idToko = cabangRaw['id_toko']?.toString();
         } catch (e) {
           debugPrint("❌ Gagal ambil data cabang: $e");
         }
       }
 
-      // 4. REVISI: AMBIL DATA JAM OPERASIONAL (BANYAK BARIS / MULTIPLE ROWS)
+      // 4. AMBIL DATA JAM OPERASIONAL (PER-TOKO)
       List<dynamic> jamOperasionalList = [];
-      String jamOperasionalFormatted = '08:00 - 17:00'; // Default text ringkas
+      String jamOperasionalFormatted = '08:00 - 17:00';
       
-      if (idCabang.isNotEmpty) {
+      if (idToko != null && idToko.isNotEmpty) {
         try {
-          // Menghapus .maybeSingle() agar Supabase sukses mengembalikan ke-7 baris data (List)
           final List<dynamic> resultJam = await _supabase
               .from('jam_operasional')
               .select('*')
-              .eq('id_cabang', idCabang);
+              .eq('toko_id', idToko);
               
           if (resultJam.isNotEmpty) {
             jamOperasionalList = resultJam;
             
-            // Ambil sampel baris pertama untuk teks rangkuman di subtitel dropdown UI
             final firstRow = resultJam.first;
-            final buka = firstRow['jam_buka']?.toString().substring(0, 5) ?? 
+            final buka = firstRow['jam_buka']?.toString().substring(0, 5) ??
                          firstRow['buka']?.toString().substring(0, 5) ?? '08:00';
-            final tutup = firstRow['jam_tutup']?.toString().substring(0, 5) ?? 
+            final tutup = firstRow['jam_tutup']?.toString().substring(0, 5) ??
                           firstRow['tutup']?.toString().substring(0, 5) ?? '17:00';
             jamOperasionalFormatted = "$buka - $tutup";
           }
         } catch (e) {
           debugPrint("ℹ️ Gagal mengambil tabel jam_operasional: $e. Mengaktifkan waktu default.");
         }
+      }
+
+      // 5. MENGHITUNG JUMLAH PESANAN SELESAI
+      int jumlahOrderSelesai = 0;
+      final String idTeknisiReal = teknisiRaw['id_teknisi']?.toString() ?? '';
+      
+      try {
+        // Coba via API Gateway terlebih dahulu untuk bypass RLS
+        final token = AuthService.accessToken;
+        if (token != null) {
+          final cleanToken = token.replaceAll('"', '').trim();
+          final responseGateway = await http.get(
+            Uri.parse("$gatewayUrl/transaksi/riwayat-teknisi"),
+            headers: {'Authorization': 'Bearer $cleanToken'},
+          );
+          if (responseGateway.statusCode == 200) {
+            final List<dynamic> dataGateway = json.decode(responseGateway.body);
+            jumlahOrderSelesai = dataGateway.length;
+          }
+        }
+
+        // Fallback: Jika gateway belum berhasil, coba via Supabase langsung
+        if (jumlahOrderSelesai == 0) {
+          final resCount = await _supabase
+              .from('transaksi')
+              .select('id_transaksi')
+              .eq('id_teknisi', idTeknisiReal)
+              .eq('status_servis', 'selesai');
+          jumlahOrderSelesai = resCount.length;
+        }
+      } catch (e) {
+        debugPrint("ℹ️ Gagal menghitung pesanan selesai: $e");
       }
 
       // GABUNGKAN SELURUH HASIL QUERY MENJADI SATU MAP SIAP PAKAI DI UI
@@ -213,6 +245,7 @@ class TeknisiService {
         '_cabang': cabangRaw,
         'jam_operasional_list': jamOperasionalList, // Data 7 hari asli dikirim ke UI
         'jam_operasional_formatted': jamOperasionalFormatted, 
+        'jumlah_order_selesai': jumlahOrderSelesai,
       };
     } catch (e) {
       debugPrint("❌ [getDetailTeknisi] Exception Fatal Utama: $e");

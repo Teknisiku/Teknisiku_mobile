@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'push_notification_service.dart';
 
 class AuthService {
   // Pattern Singleton supaya instance-nya cuma satu di seluruh aplikasi
@@ -115,6 +116,9 @@ class AuthService {
       await prefs.setString('user_profile', json.encode(currentUserProfile));
       await prefs.setString('access_token', _accessToken!);
 
+      // Generate dan Update FCM Token setelah login
+      await PushNotificationService.updateToken();
+
       debugPrint("DEBUG: Login Google berhasil untuk user lama: ${profile['nama']}");
       return '/dashboard';
     } catch (e) {
@@ -129,13 +133,16 @@ class AuthService {
     final String? userJson = prefs.getString('user_profile');
     final String? token = prefs.getString('access_token');
 
-    if (userJson != null && token != null) {
+    if (userJson != null && token != null && token != "null") {
       currentUserProfile = json.decode(userJson);
       _accessToken = token;
 
       debugPrint(
         "DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}",
       );
+    } else {
+      _accessToken = null;
+      currentUserProfile = null;
     }
   }
 
@@ -163,12 +170,15 @@ class AuthService {
 
         // Simpan ke static memory
         currentUserProfile = {...data['user'], 'is_new_user': false};
-        _accessToken = data['token'] ?? data['access_token'];
+        _accessToken = token;
 
         // SIMPAN KE CACHE (SharedPreferences)
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('user_profile', json.encode(currentUserProfile));
         await prefs.setString('access_token', _accessToken!);
+
+        // Generate dan Update FCM Token setelah login
+        await PushNotificationService.updateToken();
 
         print("Login Berhasil! Sesi disimpan ke cache.");
         return true;
@@ -451,6 +461,23 @@ class AuthService {
 
   static Future<void> logout() async {
     try {
+      // 0. Hapus FCM Token di Backend (Express Gateway)
+      if (_accessToken != null) {
+        try {
+          final cleanToken = _accessToken!.replaceAll('"', '').trim();
+          final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
+          
+          await http.post(
+            Uri.parse("$gatewayUrl/notifikasi/delete-fcm"),
+            headers: {'Authorization': 'Bearer $cleanToken'},
+          ).timeout(const Duration(seconds: 3));
+          
+          debugPrint("DEBUG: FCM Token berhasil dihapus di backend.");
+        } catch (fcmErr) {
+          debugPrint("DEBUG: Gagal hapus FCM di backend (mungkin timeout): $fcmErr");
+        }
+      }
+
       // 1. Hapus dari cache
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('user_profile');

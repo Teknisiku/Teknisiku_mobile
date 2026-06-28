@@ -9,17 +9,46 @@ class CabangOwnerService {
 
   Future<List<dynamic>> getDaftarCabang({String? searchQuery}) async {
     final token = AuthService.accessToken;
-    if (token == null) return [];
+    final user = AuthService.currentUserProfile;
+    final ownerId = user?['id_user'] ?? user?['id'];
+    
+    if (token == null || ownerId == null) return [];
+    
     try {
       final cleanToken = token.replaceAll('"', '').trim();
-      String url = "$gatewayUrl/cabang";
-      if (searchQuery != null && searchQuery.isNotEmpty) url += "?search=$searchQuery";
-      final response = await http.get(Uri.parse(url), headers: {'Authorization': 'Bearer $cleanToken'});
+      // Menggunakan endpoint khusus owner agar hanya menampilkan cabang miliknya
+      String url = "$gatewayUrl/cabang/owner/$ownerId";
+      
+      final response = await http.get(
+        Uri.parse(url), 
+        headers: {'Authorization': 'Bearer $cleanToken'}
+      );
+      
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
-        return decoded is List ? decoded : (decoded['data'] ?? []);
+        List<dynamic> data = [];
+        
+        if (decoded is List) {
+          data = decoded;
+        } else if (decoded is Map && decoded['data'] != null) {
+          data = decoded['data'];
+        }
+        
+        // Filter pencarian lokal jika ada searchQuery (opsional, karena endpoint owner mungkin belum support ?search)
+        if (searchQuery != null && searchQuery.isNotEmpty) {
+          data = data.where((item) {
+            final nama = (item['nama_cabang'] ?? '').toString().toLowerCase();
+            final alamat = (item['alamat_lengkap'] ?? '').toString().toLowerCase();
+            final query = searchQuery.toLowerCase();
+            return nama.contains(query) || alamat.contains(query);
+          }).toList();
+        }
+        
+        return data;
       }
-    } catch (e) { debugPrint("DEBUG ERROR getDaftarCabang: $e"); }
+    } catch (e) { 
+      debugPrint("DEBUG ERROR getDaftarCabang: $e"); 
+    }
     return [];
   }
 }

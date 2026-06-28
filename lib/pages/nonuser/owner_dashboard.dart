@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
+import 'package:teknisiku/pages/nonuser/owner_pengaturan_antrian.dart';
+import 'package:teknisiku/pages/nonuser/owner_jam_operasional_page.dart';
+import 'package:teknisiku/service/owner_dashboard_service.dart';
+import 'package:teknisiku/pages/nonuser/cabang_page_detail.dart';
+import 'package:teknisiku/pages/nonuser/owner_teknisi_detail_page.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -8,6 +14,26 @@ class OwnerDashboardPage extends StatefulWidget {
 }
 
 class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  final OwnerDashboardService _dashboardService = OwnerDashboardService();
+  bool _isLoading = true;
+  Map<String, dynamic> _dashboardData = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final data = await _dashboardService.getDashboardData();
+    if (mounted) {
+      setState(() {
+        _dashboardData = data;
+        _isLoading = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     const Color primaryBg = Color(0xFF020C1B);
@@ -18,7 +44,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     return Scaffold(
       backgroundColor: primaryBg,
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: _isLoading 
+            ? const Center(child: CircularProgressIndicator(color: accentBlue))
+            : SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
@@ -59,12 +87,106 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 crossAxisSpacing: 14,
                 mainAxisSpacing: 14,
                 children: [
-                  _buildStatCard("3", "Total Cabang", accentBlue),
-                  _buildStatCard("12", "Total Teknisi", Colors.green),
-                  _buildStatCard("45", "Total Produk", accentOrange),
-                  _buildStatCard("28", "Total Jasa", Colors.purpleAccent),
+                  _buildStatCard(_dashboardData['total_cabang']?.toString() ?? "0", "Total Cabang", accentBlue),
+                  _buildStatCard(_dashboardData['total_teknisi']?.toString() ?? "0", "Total Teknisi", Colors.green),
+                  _buildStatCard(_dashboardData['total_produk']?.toString() ?? "0", "Total Produk", accentOrange),
+                  _buildStatCard(_dashboardData['total_jasa']?.toString() ?? "0", "Total Jasa", Colors.purpleAccent),
                 ],
               ),
+              const SizedBox(height: 24),
+
+              // 2b. PAYMENT SETTINGS QUICK ACCESS
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerPengaturanPembayaranPage())),
+                      child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: accentOrange.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.payments_rounded, color: accentOrange, size: 20),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text("Metode Bayar", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const Text("Cash, QRIS, VA", style: TextStyle(color: Colors.white54, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerPengaturanAntrianPage())),
+                      child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: accentBlue.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.line_style_rounded, color: accentBlue, size: 20),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text("Tipe Antrian", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const Text("Regular & Express", style: TextStyle(color: Colors.white54, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // 2c. JAM OPERASIONAL QUICK ACCESS
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OwnerJamOperasionalPage())),
+                      child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.access_time_rounded, color: Colors.green, size: 20),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text("Jam Operasional", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const Text("Senin - Minggu", style: TextStyle(color: Colors.white54, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                ],
+              ),
+
               const SizedBox(height: 32),
 
               // 3. CABANG TERAKHIR
@@ -76,18 +198,35 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              _buildListCard(
-                title: "TeknisiKu Cabang Batam",
-                subtitle: "Pusat • Batam Center",
-                icon: Icons.store_rounded,
-                color: accentBlue,
-              ),
-              _buildListCard(
-                title: "TeknisiKu Cabang Sekupang",
-                subtitle: "Reguler • Sekupang",
-                icon: Icons.store_rounded,
-                color: Colors.grey,
-              ),
+              if (_dashboardData['cabang_list'] != null && (_dashboardData['cabang_list'] as List).isNotEmpty)
+                ...(_dashboardData['cabang_list'] as List).take(3).map((cabang) {
+                  return _buildListCard(
+                    title: cabang['nama_cabang']?.toString() ?? "Cabang",
+                    subtitle: cabang['alamat_lengkap']?.toString() ?? "-",
+                    icon: Icons.store_rounded,
+                    color: accentBlue,
+                    statusApproval: cabang['status_approval']?.toString(),
+                    statusToko: cabang['status_toko'] as bool?,
+                    imageUrl: cabang['gambar']?.toString(),
+                    rating: cabang['rating']?.toString(),
+                    reviewCount: cabang['review_count']?.toString(),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => CabangPageDetail(
+                            idCabang: (cabang['id_cabang'] ?? cabang['id']).toString(),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                })
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Text("Belum ada cabang", style: TextStyle(color: Colors.white54)),
+                ),
 
               const SizedBox(height: 24),
 
@@ -95,23 +234,46 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Teknisi Aktif", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text("Teknisi", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                   Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
                 ],
               ),
               const SizedBox(height: 16),
-              _buildListCard(
-                title: "Ahmad Teknisi",
-                subtitle: "Spesialis Laptop • Cabang Batam",
-                icon: Icons.person_rounded,
-                color: Colors.green,
-              ),
-              _buildListCard(
-                title: "Siti Rahma",
-                subtitle: "Spesialis HP • Cabang Sekupang",
-                icon: Icons.person_rounded,
-                color: Colors.green,
-              ),
+              if (_dashboardData['teknisi_list'] != null && (_dashboardData['teknisi_list'] as List).isNotEmpty)
+                ...(_dashboardData['teknisi_list'] as List).take(3).map((teknisi) {
+                  String nama = "Teknisi";
+                  String noTelp = "-";
+                  String? imageUrl;
+                  if (teknisi['pengguna'] != null) {
+                     nama = teknisi['pengguna']['nama'] ?? "Teknisi";
+                     noTelp = teknisi['pengguna']['no_telp'] ?? "-";
+                     imageUrl = teknisi['pengguna']['gambar_profile'];
+                  }
+                  String deskripsi = teknisi['deskripsi']?.toString() ?? "-";
+                  bool statusAktif = teknisi['status_aktif'] == true;
+                  
+                  return _buildListCard(
+                    title: nama,
+                    subtitle: '$noTelp • $deskripsi',
+                    icon: Icons.person_rounded,
+                    color: Colors.green,
+                    imageUrl: imageUrl,
+                    statusApproval: statusAktif ? 'AKTIF' : 'NON AKTIF',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => OwnerTeknisiDetailPage(teknisi: teknisi),
+                        ),
+                      );
+                    },
+                  );
+                })
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Text("Belum ada teknisi", style: TextStyle(color: Colors.white54)),
+                ),
 
               const SizedBox(height: 30),
             ],
@@ -141,35 +303,125 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     );
   }
 
-  Widget _buildListCard({required String title, required String subtitle, required IconData icon, required Color color}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+  Widget _buildListCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    String? statusApproval,
+    bool? statusToko,
+    String? imageUrl,
+    String? rating,
+    String? reviewCount,
+    VoidCallback? onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withOpacity(0.05)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: color, size: 20),
-          ),
+          if (imageUrl != null && imageUrl.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                imageUrl,
+                width: 75,
+                height: 75,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  width: 75,
+                  height: 75,
+                  decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                  child: Icon(icon, color: color, size: 30),
+                ),
+              ),
+            )
+          else
+            Container(
+              width: 75,
+              height: 75,
+              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: color, size: 30),
+            ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                if (statusApproval != null || statusToko != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        if (statusApproval != null) ...[
+                          _buildBadge(
+                            text: statusApproval.toUpperCase(),
+                            color: statusApproval.toLowerCase() == 'aktif' ? Colors.green
+                                 : statusApproval.toLowerCase() == 'pending' ? Colors.orange
+                                 : Colors.red,
+                          ),
+                          if (statusToko != null) const SizedBox(width: 6),
+                        ],
+                        if (statusToko != null)
+                          _buildBadge(
+                            text: statusToko ? 'BUKA' : 'TUTUP',
+                            color: statusToko ? Colors.blueAccent : Colors.grey,
+                          ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  title, 
+                  maxLines: 1, 
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle, 
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)
+                ),
+                if (rating != null && reviewCount != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
+                      const SizedBox(width: 4),
+                      Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
+          const SizedBox(width: 8),
           const Icon(Icons.chevron_right_rounded, color: Colors.white24),
         ],
+      ),
+    ));
+  }
+
+  Widget _buildBadge({required String text, required Color color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
       ),
     );
   }

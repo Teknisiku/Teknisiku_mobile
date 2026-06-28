@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/konsultasi_service.dart';
+import 'package:teknisiku/components/device_picker_modal.dart';
 
 class KonsultasiPage extends StatefulWidget {
   final String? idCabang;
@@ -26,7 +28,9 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
 
   final List<File> _listGambarKonsultasi = [];
   List<dynamic> _userDevices = [];
+  Map<String, dynamic>? _antrianSettings;
   bool _isLoadingDevices = true;
+  bool _isLoadingSettings = true;
   bool _isSubmitting = false;
 
   @override
@@ -34,6 +38,25 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
     super.initState();
     _selectedPerangkat = widget.initialDeviceId;
     _fetchUserDevices();
+    _fetchAntrianSettings();
+  }
+
+  Future<void> _fetchAntrianSettings() async {
+    if (widget.idCabang == null) {
+      if (mounted) setState(() => _isLoadingSettings = false);
+      return;
+    }
+    final settings = await _konsultasiService.getAntrianSettingsByCabang(widget.idCabang!);
+    if (mounted) {
+      setState(() {
+        _antrianSettings = settings;
+        _isLoadingSettings = false;
+        // Jika express tidak aktif tapi terpilih, reset ke regular
+        if (_antrianSettings != null && _antrianSettings!['is_express_active'] == false && _jenisLayanan == 'express') {
+          _jenisLayanan = 'regular';
+        }
+      });
+    }
   }
 
   Future<void> _fetchUserDevices() async {
@@ -100,6 +123,28 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
     );
   }
 
+  void _showDevicePicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (context, scrollController) => DevicePickerModal(
+          scrollController: scrollController,
+          onDeviceSelected: (device) {
+            setState(() {
+              _selectedPerangkat = device['id_perangkat'];
+            });
+          },
+        ),
+      ),
+    );
+  }
+
   void _hapusFoto(int index) {
     setState(() {
       _listGambarKonsultasi.removeAt(index);
@@ -107,6 +152,11 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
   }
 
   Future<void> _submit() async {
+    final noTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
+    if (noTelp.trim().isEmpty) {
+      _showSnackBar("Anda harus memiliki nomor telepon untuk melakukan konsultasi. Perbarui profil Anda terlebih dahulu.", Colors.redAccent);
+      return;
+    }
     if (_selectedPerangkat == null) {
       _showSnackBar("Mohon pilih perangkat terlebih dahulu!", Colors.redAccent);
       return;
@@ -163,209 +213,250 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: _isLoadingDevices 
+      body: _isLoadingDevices || _isLoadingSettings
           ? const Center(child: CircularProgressIndicator(color: accentOrange))
-          : SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "Mulai Konsultasi Anda",
-              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              "Jelaskan kendala perangkat Anda secara detail. Teknisi kami akan segera menganalisis kerusakan.",
-              style: TextStyle(color: Colors.white60, fontSize: 14),
-            ),
-            const SizedBox(height: 32),
-
-            // 1. INPUT: Pilih Perangkat Bermasalah
-            const Text("Pilih Perangkat Saya", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: secondaryBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white10),
+          : RefreshIndicator(
+        color: accentOrange,
+        onRefresh: () async {
+          await _fetchUserDevices();
+          await _fetchAntrianSettings();
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Mulai Konsultasi Anda",
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
               ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedPerangkat,
-                  hint: const Text("Pilih perangkat yang akan diservis", style: TextStyle(color: Colors.white24, fontSize: 14)),
-                  dropdownColor: secondaryBg,
-                  isExpanded: true,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
-                  items: _userDevices.map((device) {
-                    return DropdownMenuItem<String>(
-                      value: device['id_perangkat'],
-                      child: Text(device['nama'] ?? 'Tanpa Nama', style: const TextStyle(color: Colors.white, fontSize: 14)),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedPerangkat = value;
-                    });
-                  },
-                ),
+              const SizedBox(height: 8),
+              const Text(
+                "Jelaskan kendala perangkat Anda secara detail. Teknisi kami akan segera menganalisis kerusakan.",
+                style: TextStyle(color: Colors.white60, fontSize: 14),
               ),
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 32),
 
-            // 2. INPUT: Jenis Layanan (Regular / Express)
-            const Text("Jenis Layanan Antrean", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildLayananCard(
-                    title: "Regular Service",
-                    subtitle: "Estimasi 2-4 Hari kerja",
-                    value: "regular",
-                    icon: Icons.access_time_rounded,
-                    activeColor: accentBlue,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _buildLayananCard(
-                    title: "Express Service",
-                    subtitle: "Selesai dalam 1 Hari",
-                    value: "express",
-                    icon: Icons.bolt_rounded,
-                    activeColor: accentOrange,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
+              // 1. INPUT: Pilih Perangkat Bermasalah
+              const Text("Pilih Perangkat Saya", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 10),
+              _buildDeviceSelector(),
+              const SizedBox(height: 24),
 
-            // 3. INPUT UPLOAD: Banyak Gambar Kerusakan (gambar_konsultasi)
-            const Text("Foto Kerusakan Perangkat (Maks 5)", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
+              // 2. INPUT: Jenis Layanan (Regular / Express)
+              const Text("Jenis Layanan Antrean", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 10),
+              Row(
                 children: [
-                  // Tombol Utama pemicu tambah foto
-                  InkWell(
-                    onTap: _showImageOptions,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: secondaryBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white10),
-                      ),
-                      child: const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_photo_alternate_rounded, color: accentBlue, size: 28),
-                          SizedBox(height: 4),
-                          Text("Upload", style: TextStyle(color: Colors.white38, fontSize: 11)),
-                        ],
-                      ),
+                  Expanded(
+                    child: _buildLayananCard(
+                      title: "Regular Service",
+                      subtitle: _antrianSettings?['estimasi_regular'] ?? "Estimasi 2-4 Hari",
+                      price: _antrianSettings?['harga_regular'] ?? 0,
+                      value: "regular",
+                      icon: Icons.access_time_rounded,
+                      activeColor: accentBlue,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  // Render List Gambar yang berhasil ditambahkan
-                  ...List.generate(_listGambarKonsultasi.length, (index) {
-                    return Container(
-                      margin: const EdgeInsets.only(right: 12),
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: secondaryBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: accentOrange.withOpacity(0.3)),
-                        image: DecorationImage(
-                          image: FileImage(_listGambarKonsultasi[index]),
-                          fit: BoxFit.cover,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _buildLayananCard(
+                      title: "Express Service",
+                      subtitle: _antrianSettings?['estimasi_express'] ?? "Selesai dalam 1 Hari",
+                      price: _antrianSettings?['harga_express'] ?? 25000,
+                      value: "express",
+                      icon: Icons.bolt_rounded,
+                      activeColor: accentOrange,
+                      isActive: _antrianSettings?['is_express_active'] ?? false,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+
+              // 3. INPUT UPLOAD: Banyak Gambar Kerusakan (gambar_konsultasi)
+              const Text("Foto Kerusakan Perangkat (Maks 5)", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    // Tombol Utama pemicu tambah foto
+                    InkWell(
+                      onTap: _showImageOptions,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.add_photo_alternate_rounded, color: accentBlue, size: 28),
+                            SizedBox(height: 4),
+                            Text("Upload", style: TextStyle(color: Colors.white38, fontSize: 11)),
+                          ],
                         ),
                       ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          // Tombol Delete Berkas
-                          Positioned(
-                            top: 2,
-                            right: 2,
-                            child: GestureDetector(
-                              onTap: () => _hapusFoto(index),
-                              child: Container(
-                                decoration: const BoxDecoration(
-                                  color: Colors.black54,
-                                  shape: BoxShape.circle,
+                    ),
+                    const SizedBox(width: 12),
+                    // Render List Gambar yang berhasil ditambahkan
+                    ...List.generate(_listGambarKonsultasi.length, (index) {
+                      return Container(
+                        margin: const EdgeInsets.only(right: 12),
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: secondaryBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: accentOrange.withOpacity(0.3)),
+                          image: DecorationImage(
+                            image: FileImage(_listGambarKonsultasi[index]),
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Tombol Delete Berkas
+                            Positioned(
+                              top: 2,
+                              right: 2,
+                              child: GestureDetector(
+                                onTap: () => _hapusFoto(index),
+                                child: Container(
+                                  decoration: const BoxDecoration(
+                                    color: Colors.black54,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  padding: const EdgeInsets.all(2),
+                                  child: const Icon(Icons.close_rounded, color: Colors.redAccent, size: 14),
                                 ),
-                                padding: const EdgeInsets.all(2),
-                                child: const Icon(Icons.close_rounded, color: Colors.redAccent, size: 14),
                               ),
-                            ),
-                          )
-                        ],
-                      ),
-                    );
-                  }),
+                            )
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // 4. INPUT: Deskripsi Keluhan Konsultasi
+              const Text("Deskripsi Kerusakan / Keluhan", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _deskripsiController,
+                maxLines: 5,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: "Contoh: Laptop mati total setelah terkena cipratan air, indikator charger tidak menyala sama sekali...",
+                  hintStyle: const TextStyle(color: Colors.white24, fontSize: 13, height: 1.4),
+                  filled: true,
+                  fillColor: secondaryBg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Colors.white10),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Colors.white10),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: accentBlue, width: 1.5),
+                  ),
+                  contentPadding: const EdgeInsets.all(16),
+                ),
+              ),
+              const SizedBox(height: 40),
+
+              // TOMBOL AJUAN KONSULTASI
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accentBlue,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 0,
+                  ),
+                  child: _isSubmitting 
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text(
+                    "Ajukan Konsultasi Sekarang",
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeviceSelector() {
+    Map<String, dynamic>? selectedDevice;
+    if (_selectedPerangkat != null && _userDevices.isNotEmpty) {
+      for (var d in _userDevices) {
+        if (d['id_perangkat'].toString() == _selectedPerangkat.toString()) {
+          selectedDevice = d;
+          break;
+        }
+      }
+    }
+        
+    final bool hasDevice = selectedDevice != null;
+
+    return InkWell(
+      onTap: _showDevicePicker,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              hasDevice ? Icons.laptop_mac : Icons.add_to_queue,
+              color: hasDevice ? const Color(0xFFFF8C00) : Colors.white38,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasDevice ? (selectedDevice!['nama'] ?? "Tanpa Nama") : "Pilih Perangkat Anda",
+                    style: TextStyle(
+                      color: hasDevice ? Colors.white : Colors.white54,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    hasDevice 
+                      ? "${selectedDevice!['merk'] ?? '-'} - ${selectedDevice!['model'] ?? '-'}"
+                      : "Beritahu teknisi perangkat apa yang bermasalah",
+                    style: const TextStyle(color: Colors.white38, fontSize: 11),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-
-            // 4. INPUT: Deskripsi Keluhan Konsultasi
-            const Text("Deskripsi Kerusakan / Keluhan", style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _deskripsiController,
-              maxLines: 5,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: "Contoh: Laptop mati total setelah terkena cipratan air, indikator charger tidak menyala sama sekali...",
-                hintStyle: const TextStyle(color: Colors.white24, fontSize: 13, height: 1.4),
-                filled: true,
-                fillColor: secondaryBg,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Colors.white10),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Colors.white10),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: accentBlue, width: 1.5),
-                ),
-                contentPadding: const EdgeInsets.all(16),
-              ),
-            ),
-            const SizedBox(height: 40),
-
-            // TOMBOL AJUAN KONSULTASI
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accentBlue,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
-                ),
-                child: _isSubmitting 
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text(
-                  "Ajukan Konsultasi Sekarang",
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
+            const Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 14),
           ],
         ),
       ),
@@ -376,61 +467,73 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
   Widget _buildLayananCard({
     required String title,
     required String subtitle,
+    required dynamic price,
     required String value,
     required IconData icon,
     required Color activeColor,
+    bool isActive = true,
   }) {
     final bool isSelected = _jenisLayanan == value;
+    final num priceNum = (price is String) ? (num.tryParse(price) ?? 0) : (price as num? ?? 0);
+    final String priceStr = (priceNum == 0) ? "Gratis" : "Rp ${NumberFormat('#,###', 'id').format(priceNum)}";
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _jenisLayanan = value;
-        });
-      },
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0A192F),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? activeColor : Colors.white10,
-            width: isSelected ? 1.5 : 1.0,
+    return Opacity(
+      opacity: isActive ? 1.0 : 0.5,
+      child: InkWell(
+        onTap: isActive ? () {
+          setState(() {
+            _jenisLayanan = value;
+          });
+        } : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A192F),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected ? activeColor : Colors.white10,
+              width: isSelected ? 1.5 : 1.0,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, color: isSelected ? activeColor : Colors.white38, size: 22),
-                Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: isSelected ? activeColor : Colors.white38, width: 2),
-                    color: isSelected ? activeColor : Colors.transparent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, color: isSelected ? activeColor : Colors.white38, size: 22),
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: isSelected ? activeColor : Colors.white38, width: 2),
+                      color: isSelected ? activeColor : Colors.transparent,
+                    ),
+                    child: isSelected
+                        ? const Icon(Icons.circle, size: 8, color: Color(0xFF0A192F))
+                        : null,
                   ),
-                  child: isSelected
-                      ? const Icon(Icons.circle, size: 8, color: Color(0xFF0A192F))
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: const TextStyle(color: Colors.grey, fontSize: 11),
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                priceStr,
+                style: TextStyle(color: activeColor, fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(color: Colors.grey, fontSize: 10),
+              ),
+            ],
+          ),
         ),
       ),
     );

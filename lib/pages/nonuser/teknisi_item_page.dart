@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+// Pastikan path ini sesuai dengan struktur folder Anda
+import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart'; 
 
 class TeknisiItemPage extends StatefulWidget {
   const TeknisiItemPage({super.key});
@@ -44,103 +46,17 @@ class _TeknisiItemPageState extends State<TeknisiItemPage> with SingleTickerProv
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildProdukList(),
-          _buildJasaList(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProdukList() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        _buildItemCard(
-          title: "SSD Samsung 980 Pro 1TB",
-          category: "Penyimpanan",
-          price: "Rp 1.500.000",
-          stock: "5 Unit",
-          icon: Icons.memory,
-        ),
-        const SizedBox(height: 12),
-        _buildItemCard(
-          title: "RAM Corsair Vengeance 16GB",
-          category: "Memory",
-          price: "Rp 900.000",
-          stock: "12 Unit",
-          icon: Icons.settings_input_component,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildJasaList() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        _buildItemCard(
-          title: "Instalasi OS & Driver",
-          category: "Software",
-          price: "Rp 150.000",
-          stock: "-",
-          icon: Icons.computer,
-        ),
-        const SizedBox(height: 12),
-        _buildItemCard(
-          title: "Cleaning & Ganti Thermal Paste",
-          category: "Maintenance",
-          price: "Rp 100.000",
-          stock: "-",
-          icon: Icons.cleaning_services,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildItemCard({
-    required String title,
-    required String category,
-    required String price,
-    required String stock,
-    required IconData icon,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: const Color(0xFFFF8C00), size: 24),
+          // TAB 1: PRODUK (Placeholder sampai API produk siap)
+          const Center(
+            child: Text(
+              "Daftar Produk Cabang\n(Belum Tersedia)", 
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey),
+            )
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 4),
-                Text(category, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(price, style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13)),
-                    if (stock != "-")
-                      Text("Stok: $stock", style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          
+          // TAB 2: JASA (Memanggil file teknisi_jasa_tab.dart)
+          const TeknisiJasaTab(),
         ],
       ),
     );

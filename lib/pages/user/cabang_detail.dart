@@ -10,6 +10,10 @@ import 'package:teknisiku/pages/user/cabang_produk.dart';
 import 'package:teknisiku/service/cabang_service.dart';
 import 'package:teknisiku/components/device_picker_modal.dart';
 import 'package:teknisiku/pages/user/konsultasi.dart';
+import 'package:teknisiku/pages/user/detail_toko_page.dart';
+import 'package:teknisiku/service/cabangdetail_service.dart';
+import 'package:teknisiku/service/favorit_service.dart';
+import 'package:teknisiku/service/auth_service.dart';
 
 class CabangDetailPage extends StatefulWidget {
   final String idCabang;
@@ -22,10 +26,31 @@ class CabangDetailPage extends StatefulWidget {
 
 class _CabangDetailPageState extends State<CabangDetailPage> {
   final CabangService _cabangService = CabangService();
+  final CabangDetailService _cabangDetailService = CabangDetailService();
   String _selectedTab = "Deskripsi";
   Map<String, dynamic>? _branchData;
   Map<String, dynamic>? _selectedDevice;
   bool _isLoading = true;
+  List<dynamic> _reviewsList = [];
+  double _rataRataSkor = 0.0;
+  int _totalReviews = 0;
+  double? _distanceInKm;
+  bool _isLoadingDistance = false;
+  int _persenPuas = 0;
+  int _selectedRatingFilter = 0;
+  List<dynamic> _jamOperasionalList = [];
+  final FavoritService _favoritService = FavoritService();
+  bool _isFavorit = false;
+  bool _isLoadingFavorit = false;
+
+  List<dynamic> get _filteredReviews {
+    if (_selectedRatingFilter == 0) return _reviewsList;
+    return _reviewsList.where((r) {
+      final skor = (r as Map)['skor_review'];
+      final rating = skor != null ? int.tryParse(skor.toString()) ?? 0 : 0;
+      return rating == _selectedRatingFilter;
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -35,11 +60,100 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
 
   Future<void> _fetchBranchDetail() async {
     final data = await _cabangService.getCabangDetail(widget.idCabang);
+    final status = await _cabangService.getBranchStatus(widget.idCabang);
     if (mounted) {
       setState(() {
         _branchData = data;
+        if (status != null && data != null) {
+          _branchData!['is_open'] = status['is_open'];
+          _branchData!['is_libur'] = status['is_libur'];
+          _branchData!['jam_buka'] = status['jam_buka'];
+          _branchData!['jam_tutup'] = status['jam_tutup'];
+        }
         _isLoading = false;
       });
+    }
+    _fetchDetailData();
+    _calculateDistance();
+    _fetchJamOperasional();
+    _checkFavorit();
+  }
+
+  Future<void> _checkFavorit() async {
+    final list = await _favoritService.getFavoritSaya();
+    if (mounted) {
+      setState(() {
+        _isFavorit = list.any((f) => f['id_cabang']?.toString() == widget.idCabang);
+      });
+    }
+  }
+
+  Future<void> _toggleFavorit() async {
+    setState(() => _isLoadingFavorit = true);
+    bool success;
+    if (_isFavorit) {
+      success = await _favoritService.hapusFavorit(widget.idCabang);
+    } else {
+      success = await _favoritService.tambahFavorit(widget.idCabang);
+    }
+    if (mounted) {
+      setState(() {
+        if (success) _isFavorit = !_isFavorit;
+        _isLoadingFavorit = false;
+      });
+    }
+  }
+
+  Future<void> _fetchJamOperasional() async {
+    final idToko = _branchData?['id_toko']?.toString();
+    if (idToko == null || idToko.isEmpty) return;
+    final data = await _cabangService.getJamOperasionalByToko(idToko);
+    if (mounted) {
+      setState(() => _jamOperasionalList = data);
+    }
+  }
+
+  Future<void> _fetchDetailData() async {
+    final detail = await _cabangDetailService.getDetailCabang(widget.idCabang);
+    if (mounted && detail != null) {
+      setState(() {
+        _reviewsList = detail['reviews'] ?? [];
+        _rataRataSkor = double.tryParse(detail['rata_rata_skor']?.toString() ?? '0') ?? 0.0;
+        _totalReviews = _reviewsList.length;
+        _persenPuas = detail['persen_puas'] ?? 0;
+        if (detail['nama_toko'] != null) {
+          _branchData!['nama_toko'] = detail['nama_toko'];
+        }
+        if (detail['logo_toko'] != null) {
+          _branchData!['logo_toko'] = detail['logo_toko'];
+        }
+        if (detail['deskripsi_toko'] != null) {
+          _branchData!['deskripsi_toko'] = detail['deskripsi_toko'];
+        }
+      });
+    }
+  }
+
+  Future<void> _calculateDistance() async {
+    final gpsCoords = _branchData?['koordinat_gps']?.toString();
+    if (gpsCoords == null || !gpsCoords.contains(',')) return;
+    setState(() => _isLoadingDistance = true);
+    try {
+      final parts = gpsCoords.split(',');
+      final branchLat = double.parse(parts[0].trim());
+      final branchLng = double.parse(parts[1].trim());
+      final position = await Geolocator.getCurrentPosition();
+      final distance = Geolocator.distanceBetween(
+        position.latitude, position.longitude,
+        branchLat, branchLng,
+      );
+      if (mounted) {
+        setState(() => _distanceInKm = distance / 1000);
+      }
+    } catch (e) {
+      debugPrint("Error calculating distance: $e");
+    } finally {
+      if (mounted) setState(() => _isLoadingDistance = false);
     }
   }
 
@@ -93,10 +207,10 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
       backgroundColor: const Color(0xFF020C1B),
       body: Stack(
         children: [
-          // 1. KONTEN UTAMA DENGAN SCROLL
+          // 1. KONTEN UTAMA DENGAN SCROLL VERTICAL
           Positioned.fill(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 180), 
+              padding: const EdgeInsets.only(bottom: 180),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -128,25 +242,44 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   }
 
   Widget _buildTabContent() {
+    return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        final tabs = ["Deskripsi", "jasa", "Produk"];
+        final currentIndex = tabs.indexOf(_selectedTab);
+        if (details.primaryVelocity! < 0 && currentIndex < tabs.length - 1) {
+          setState(() => _selectedTab = tabs[currentIndex + 1]);
+        } else if (details.primaryVelocity! > 0 && currentIndex > 0) {
+          setState(() => _selectedTab = tabs[currentIndex - 1]);
+        }
+      },
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: _buildCurrentTab(),
+      ),
+    );
+  }
+
+  Widget _buildCurrentTab() {
     switch (_selectedTab) {
       case "jasa":
         return CabangJasaTab(
+          key: const ValueKey("jasa"),
           idCabang: widget.idCabang,
           selectedDevice: _selectedDevice,
           onSelectDevice: _showDevicePicker,
         );
       case "Produk":
         return CabangKomponenTab(
+          key: const ValueKey("produk"),
           idCabang: widget.idCabang,
           selectedDevice: _selectedDevice,
           onSelectDevice: _showDevicePicker,
         );
       default:
         return Column(
+          key: const ValueKey("deskripsi"),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildBadges(),
-            const SizedBox(height: 20),
             _buildStoreInfo(),
             const SizedBox(height: 24),
             _buildOpeningHours(),
@@ -176,11 +309,16 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
         ),
         Positioned(
           bottom: 16,
-          left: 16,
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(color: Color(0xFF0A192F), shape: BoxShape.circle),
-            child: const Icon(Icons.favorite, color: Colors.white, size: 20),
+          right: 16,
+          child: GestureDetector(
+            onTap: _isLoadingFavorit ? null : _toggleFavorit,
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(color: Color(0xFF0A192F), shape: BoxShape.circle),
+              child: _isLoadingFavorit
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : Icon(_isFavorit ? Icons.favorite : Icons.favorite_border, color: _isFavorit ? Colors.red : Colors.white, size: 20),
+            ),
           ),
         ),
       ],
@@ -188,24 +326,43 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
   }
 
   Widget _buildCustomAppBar(BuildContext context) {
+    final namaCabang = _branchData?['nama_cabang']?.toString() ?? "Detail Cabang";
     return Positioned(
-      top: MediaQuery.of(context).padding.top + 10,
-      left: 16,
-      right: 16,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(color: Colors.black38, shape: BoxShape.circle),
-              child: const Icon(Icons.arrow_back, color: Colors.white),
-            ),
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF020C1B), Colors.transparent],
           ),
-          const Text("Detail cabang", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-          const Icon(Icons.more_vert, color: Colors.white),
-        ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(color: Colors.black38, shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_back, color: Colors.white),
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(namaCabang, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15), overflow: TextOverflow.ellipsis),
+                ),
+              ),
+              const SizedBox(width: 36),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -215,18 +372,21 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
     return Row(
       children: tabs.map((tab) {
         bool isSelected = _selectedTab == tab;
-        return Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: InkWell(
-            onTap: () => setState(() => _selectedTab = tab),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFF1E6AFB) : const Color(0xFF0A192F),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: isSelected ? Colors.transparent : Colors.white12),
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: InkWell(
+              onTap: () => setState(() => _selectedTab = tab),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF1E6AFB) : const Color(0xFF0A192F),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: isSelected ? Colors.transparent : Colors.white12),
+                ),
+                child: Text(tab, style: TextStyle(color: isSelected ? Colors.white : Colors.white54, fontSize: 12)),
               ),
-              child: Text(tab, style: TextStyle(color: isSelected ? Colors.white : Colors.white54, fontSize: 12)),
             ),
           ),
         );
@@ -234,79 +394,151 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
     );
   }
 
-  Widget _buildBadges() {
-    return Wrap(
-      spacing: 8,
+  Widget _buildStoreInfo() {
+    final namaToko = _branchData?['nama_toko']?.toString() ?? "Toko";
+    final idToko = _branchData?['id_toko']?.toString() ?? "";
+    final logoUrl = _branchData?['logo_toko']?.toString() ?? "";
+    final deskripsiToko = _branchData?['deskripsi_toko']?.toString() ?? "";
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildTag(Icons.favorite_border, "Disukai", Colors.pink),
-        _buildTag(null, "Universal", Colors.blue),
-        _buildTag(null, "Windows", Colors.blueAccent),
-        _buildTag(null, "Buka", const Color(0xFFFF8C00), isSolid: true),
+        GestureDetector(
+          onTap: () {
+            if (idToko.isNotEmpty) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DetailTokoPage(
+                    idToko: idToko,
+                    namaToko: namaToko,
+                    logoUrl: logoUrl,
+                    deskripsi: deskripsiToko,
+                  ),
+                ),
+              );
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("Data toko tidak tersedia")),
+              );
+            }
+          },
+          child: Row(
+            children: [
+              const Icon(Icons.store, color: Color(0xFFFF8C00), size: 18),
+              const SizedBox(width: 6),
+              Text(namaToko, style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right, color: Color(0xFFFF8C00), size: 16),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(_branchData!['nama_cabang'] ?? "Nama Cabang", style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        _buildRatingRow(),
+        const SizedBox(height: 12),
+        Text(
+          _branchData?['deskripsi_toko']?.toString() ?? _branchData?['deskripsi']?.toString() ?? "Cabang service terpercaya dengan teknisi berpengalaman. Kami melayani berbagai macam perbaikan perangkat Anda.", 
+          style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)
+        ),
       ],
     );
   }
 
-  Widget _buildTag(IconData? icon, String label, Color color, {bool isSolid = false}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: isSolid ? color : Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        border: isSolid ? null : Border.all(color: Colors.white12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) Icon(icon, color: color, size: 12),
-          if (icon != null) const SizedBox(width: 4),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 10)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStoreInfo() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildRatingRow() {
+    final int fullStars = _rataRataSkor.floor();
+    final bool hasHalf = _rataRataSkor - fullStars >= 0.5;
+    final int emptyStars = 5 - fullStars - (hasHalf ? 1 : 0);
+    return Row(
       children: [
-        const CircleAvatar(radius: 18, backgroundColor: Colors.white, child: Icon(Icons.computer, color: Colors.black, size: 20)),
-        const SizedBox(height: 12),
-        Text(_branchData!['nama_cabang'] ?? "Nama Cabang", style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        const Row(
-          children: [
-            Icon(Icons.star, color: Colors.orange, size: 16),
-            Icon(Icons.star, color: Colors.orange, size: 16),
-            Icon(Icons.star, color: Colors.orange, size: 16),
-            Icon(Icons.star, color: Colors.orange, size: 16),
-            Icon(Icons.star_half, color: Colors.orange, size: 16),
-            SizedBox(width: 8),
-            Text("4.8", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            SizedBox(width: 4),
-            Text("(Dummy Review)", style: TextStyle(color: Colors.white38, fontSize: 12)),
-          ],
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          "Cabang service terpercaya dengan teknisi berpengalaman. Kami melayani berbagai macam perbaikan perangkat Anda.", 
-          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)
-        ),
+        ...List.generate(fullStars, (i) => const Icon(Icons.star, color: Colors.orange, size: 16)),
+        if (hasHalf) const Icon(Icons.star_half, color: Colors.orange, size: 16),
+        ...List.generate(emptyStars, (i) => const Icon(Icons.star_border, color: Colors.orange, size: 16)),
+        const SizedBox(width: 8),
+        Text(_rataRataSkor.toStringAsFixed(1), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        const SizedBox(width: 4),
+        Text("($_totalReviews Review)", style: const TextStyle(color: Colors.white38, fontSize: 12)),
       ],
     );
   }
 
   Widget _buildOpeningHours() {
+    final isOpen = _branchData?['is_open'] == true;
+    final isLibur = _branchData?['is_libur'] == true;
+    final statusText = isLibur ? "Libur" : (isOpen ? "Buka" : "Tutup");
+    final statusColor = isLibur ? Colors.red : (isOpen ? Colors.green : Colors.red);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(12)),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text("Jam Buka", style: TextStyle(color: Colors.white, fontSize: 13)),
-          Row(children: [Text("08:00 - 20:00", style: TextStyle(color: Colors.white38, fontSize: 13)), Icon(Icons.keyboard_arrow_down, color: Colors.white38)]),
-        ],
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          dividerColor: Colors.transparent,
+          unselectedWidgetColor: Colors.white54,
+          iconTheme: const IconThemeData(color: Colors.white54),
+        ),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: Row(
+            children: [
+              const Text("Jam Buka", style: TextStyle(color: Colors.white, fontSize: 13)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)),
+                child: Text(statusText, style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          children: _buildJamOperasionalChildren(),
+        ),
       ),
     );
+  }
+
+  List<Widget> _buildJamOperasionalChildren() {
+    const List<String> hariIndo = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+    final String todayHari = hariIndo[DateTime.now().weekday - 1];
+
+    return _jamOperasionalList.map((item) {
+      final Map<String, dynamic> day = item as Map<String, dynamic>;
+      final String hari = day['hari']?.toString() ?? "";
+      final bool isToday = hari == todayHari;
+      final bool isLiburHari = day['is_libur'] == true;
+      final String buka = day['jam_buka']?.toString() ?? "";
+      final String tutup = day['jam_tutup']?.toString() ?? "";
+      final String jamStr = isLiburHari ? "Libur" : "${buka.length >= 5 ? buka.substring(0, 5) : "--:--"} - ${tutup.length >= 5 ? tutup.substring(0, 5) : "--:--"}";
+      final Color dayColor = isLiburHari ? Colors.red : Colors.white;
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isToday ? Colors.white.withValues(alpha: 0.08) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: 65, child: Text(hari, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: isToday ? FontWeight.bold : FontWeight.w500))),
+            const Expanded(child: Divider(color: Colors.white10, thickness: 1, indent: 4, endIndent: 4)),
+            const SizedBox(width: 8),
+            Icon(isLiburHari ? Icons.block_rounded : Icons.access_time, color: dayColor, size: 13),
+            const SizedBox(width: 6),
+            Text(jamStr, style: TextStyle(color: dayColor, fontSize: 12)),
+            if (isToday) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(color: const Color(0xFFFF8C00).withValues(alpha: 0.3), borderRadius: BorderRadius.circular(4)),
+                child: const Text("Hari ini", style: TextStyle(color: Color(0xFFFF8C00), fontSize: 9, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ],
+        ),
+      );
+    }).toList();
   }
 
   Widget _buildMapSection() {
@@ -395,46 +627,172 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
         ),
         const SizedBox(height: 12),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(Icons.location_on, color: Colors.white38, size: 16),
             const SizedBox(width: 8),
-            Expanded(child: Text(_branchData!['alamat_lengkap'] ?? "Alamat tidak tersedia", style: const TextStyle(color: Colors.white38, fontSize: 11))),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_branchData!['alamat_lengkap'] ?? "Alamat tidak tersedia", style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                  const SizedBox(height: 4),
+                  _buildDistanceText(),
+                ],
+              ),
+            ),
           ],
         ),
       ],
     );
   }
 
+  Widget _buildDistanceText() {
+    if (_isLoadingDistance) {
+      return const Row(
+        children: [
+          SizedBox(width: 12, height: 12, child: CircularProgressIndicator(color: Colors.white38, strokeWidth: 2)),
+          SizedBox(width: 6),
+          Text("Menghitung jarak...", style: TextStyle(color: Colors.white38, fontSize: 11)),
+        ],
+      );
+    }
+    if (_distanceInKm != null) {
+      final distText = _distanceInKm! < 1
+          ? "${(_distanceInKm! * 1000).toStringAsFixed(0)} m"
+          : "${_distanceInKm!.toStringAsFixed(1)} km";
+      return Text("📍 $distText dari kamu", style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 11, fontWeight: FontWeight.w500));
+    }
+    return const SizedBox.shrink();
+  }
+
   Widget _buildReviewSection() {
+    final filtered = _filteredReviews;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text("Review", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: const Color(0xFFFF8C00), borderRadius: BorderRadius.circular(12)),
-          child: const Row(
-            children: [
-              Icon(Icons.thumb_up, color: Colors.white, size: 30),
-              SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        if (_totalReviews > 0) ...[
+          _buildSatisfactionCard(),
+          const SizedBox(height: 16),
+          _buildRatingFilter(),
+          const SizedBox(height: 12),
+          if (filtered.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(12)),
+              child: const Row(
                 children: [
-                  Text("80%", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                  Text("dari 204 pelanggan puas", style: TextStyle(color: Colors.white, fontSize: 11)),
+                  Icon(Icons.search_off, color: Colors.white24, size: 20),
+                  SizedBox(width: 8),
+                  Text("Tidak ada review dengan rating ini", style: TextStyle(color: Colors.white38, fontSize: 12)),
                 ],
               ),
-            ],
+            )
+          else
+            ...filtered.map((r) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildReviewCard(r as Map<String, dynamic>),
+            )),
+        ] else ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(12)),
+            child: const Row(
+              children: [
+                Icon(Icons.rate_review_outlined, color: Colors.white24, size: 24),
+                SizedBox(width: 12),
+                Text("Belum ada review", style: TextStyle(color: Colors.white38, fontSize: 12)),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        _buildReviewCard("Riko", "Puas", "Perbaikan Laptop", "Baru saja"),
+        ],
       ],
     );
   }
 
-  Widget _buildReviewCard(String name, String status, String service, String time) {
+  Widget _buildRatingFilter() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _buildFilterChip(0, "Semua", showStar: false),
+          const SizedBox(width: 6),
+          ...List.generate(5, (i) {
+            final rating = 5 - i;
+            return Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: _buildFilterChip(rating, rating.toString(), showStar: true),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(int value, String label, {bool showStar = false}) {
+    final selected = _selectedRatingFilter == value;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedRatingFilter = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFFF8C00) : const Color(0xFF0A192F),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: selected ? Colors.transparent : Colors.white12),
+        ),
+        child: showStar
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: TextStyle(color: selected ? Colors.white : Colors.white54, fontSize: 11, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+                  const SizedBox(width: 2),
+                  Icon(Icons.star, color: selected ? Colors.white : Colors.white54, size: 11),
+                ],
+              )
+            : Text(label, style: TextStyle(color: selected ? Colors.white : Colors.white54, fontSize: 11, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+      ),
+    );
+  }
+
+  Widget _buildSatisfactionCard() {
+    final bool puas = _persenPuas >= 50;
+    final int displayPercent = puas ? _persenPuas : (100 - _persenPuas);
+    final bgColor = puas ? const Color(0xFFFF8C00) : Colors.red;
+    final icon = puas ? Icons.thumb_up : Icons.thumb_down;
+    final label = puas ? "pelanggan puas" : "pelanggan tidak puas";
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.white, size: 30),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("$displayPercent%", style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              Text("dari $_totalReviews $label", style: const TextStyle(color: Colors.white, fontSize: 11)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReviewCard(Map<String, dynamic> review) {
+    final name = review['user']?.toString() ?? "User";
+    final gambarProfile = review['gambar_profile']?.toString();
+    final comment = review['comment']?.toString() ?? "";
+    final skor = review['skor_review'];
+    final int rating = skor != null ? (skor is int ? skor : (skor is double ? skor.round() : int.tryParse(skor.toString()) ?? 0)) : 0;
+    final bool puas = rating > 2;
+    final gambarReview = review['gambar_review']?.toString();
+    final List<dynamic> layanan = review['layanan'] is List ? review['layanan'] : [];
+    final List<dynamic> produk = review['produk'] is List ? review['produk'] : [];
+    final List<String> items = [...layanan.cast<String>(), ...produk.cast<String>()];
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: const Color(0xFF0A192F), borderRadius: BorderRadius.circular(16)),
@@ -443,22 +801,59 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
         children: [
           Row(
             children: [
-              const CircleAvatar(radius: 18, backgroundColor: Colors.white12, child: Icon(Icons.person, color: Colors.white38, size: 20)),
-              const SizedBox(width: 12),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)), const Text("⭐⭐⭐⭐", style: TextStyle(fontSize: 10))])),
-              Text(time, style: const TextStyle(color: Colors.white38, fontSize: 10)),
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: Colors.white12,
+                backgroundImage: gambarProfile != null && gambarProfile.isNotEmpty ? NetworkImage(gambarProfile) : null,
+                child: gambarProfile == null || gambarProfile.isEmpty ? const Icon(Icons.person, color: Colors.white38, size: 18) : null,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: puas ? Colors.orange.shade800 : Colors.red.shade800,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(puas ? "Puas" : "Tidak Puas", style: const TextStyle(color: Colors.white, fontSize: 10)),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Row(
-            children: [
-              Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: status == "Puas" ? Colors.orange.shade800 : Colors.red.shade800, borderRadius: BorderRadius.circular(4)), child: Text(status, style: const TextStyle(color: Colors.white, fontSize: 10))),
-              const SizedBox(width: 8),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)), child: Text(service, style: const TextStyle(color: Colors.white54, fontSize: 10))),
-            ],
+            children: List.generate(5, (i) => Icon(
+              i < rating ? Icons.star : Icons.star_border,
+              color: Colors.orange,
+              size: 14,
+            )),
           ),
-          const SizedBox(height: 12),
-          const Text("Layanan sangat memuaskan, teknisi ramah dan pengerjaan cepat.", style: TextStyle(color: Colors.white54, fontSize: 11)),
+          if (gambarReview != null && gambarReview.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 120,
+                height: 120,
+                child: Image.network(gambarReview, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              ),
+            ),
+          ],
+          if (comment.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(comment, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+          ],
+          if (items.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: items.take(3).map((item) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)),
+                child: Text(item, style: const TextStyle(color: Colors.white54, fontSize: 9)),
+              )).toList(),
+            ),
+          ],
         ],
       ),
     );
@@ -480,7 +875,7 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_selectedTab == "Produk") ...[
-              _buildCheckoutBar(),
+              // _buildCheckoutBar(),
               const SizedBox(height: 12),
             ],
             _buildConsultationBar(),
@@ -495,6 +890,8 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
     final String deviceSub = _selectedDevice != null 
         ? "${_selectedDevice!['merk']} - ${_selectedDevice!['model']}"
         : "Klik untuk memilih";
+    final bool isOpen = _branchData?['is_open'] == true && _branchData?['is_libur'] != true;
+    final bool isLibur = _branchData?['is_libur'] == true;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -527,11 +924,29 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           ),
         ),
         const SizedBox(height: 12),
+        if (!isOpen && !isLibur)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(color: const Color.fromARGB(255, 72, 43, 0), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.orange.withValues(alpha: 0.3))),
+            child: const Row(
+              children: [
+                Icon(Icons.access_time, color: Colors.orange, size: 14),
+                SizedBox(width: 6),
+                Expanded(child: Text("Toko sudah tutup, teknisi mungkin memerlukan waktu lebih untuk merespon", style: TextStyle(color: Colors.orange, fontSize: 10))),
+              ],
+            ),
+          ),
         SizedBox(
           width: double.infinity,
           height: 50,
           child: ElevatedButton.icon(
             onPressed: () {
+              final noTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
+              if (noTelp.trim().isEmpty) {
+                _showNoTelpWarning();
+                return;
+              }
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -543,9 +958,9 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
               );
             },
             icon: const Icon(Icons.chat_bubble_outline, size: 18),
-            label: const Text("Konsultasi dengan teknisi", style: TextStyle(fontWeight: FontWeight.bold)),
+            label: Text(isLibur ? "Konsultasi (akan diproses setelah libur)" : "Konsultasi dengan teknisi", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF8C00),
+              backgroundColor: isOpen ? const Color(0xFFFF8C00) : Colors.grey.shade700,
               foregroundColor: Colors.white,
               elevation: 5,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -553,6 +968,33 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showNoTelpWarning() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.phone_missed, color: Color(0xFFFF8C00), size: 24),
+            SizedBox(width: 12),
+            Expanded(child: Text("Nomor Telepon Diperlukan", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16))),
+          ],
+        ),
+        content: const Text(
+          "Anda harus memiliki nomor telepon yang terdaftar sebelum dapat melakukan konsultasi.\n\nSilakan perbarui profil Anda untuk menambahkan nomor telepon.",
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("MENGERTI", style: TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -758,6 +1200,7 @@ class _BranchMapPageState extends State<BranchMapPage> {
             top: 16,
             right: 16,
             child: FloatingActionButton.extended(
+              heroTag: "btn_rute",
               backgroundColor: const Color(0xFFFF8C00),
               onPressed: _isLoadingRoute ? null : _fetchRoute,
               label: _isLoadingRoute 
@@ -772,6 +1215,7 @@ class _BranchMapPageState extends State<BranchMapPage> {
             bottom: 110,
             right: 16,
             child: FloatingActionButton(
+              heroTag: "btn_myloc",
               backgroundColor: const Color(0xFF1E6AFB),
               onPressed: _isLoadingLocation ? null : _goToMyLocation,
               child: _isLoadingLocation 
