@@ -140,6 +140,16 @@ class _TeknisiPilihItemPageState extends State<TeknisiPilihItemPage> with Single
         final String name = (isProduk ? item['nama_produk'] : item['nama_layanan'])?.toString() ?? "-";
         final String price = item['estimasi_harga']?.toString() ?? "0";
 
+        // FIX (BARU): ambil URL gambar.
+        // - Produk: kolom 'gambar' adalah gambar utama (cover). Backend
+        //   katalogProduk.js juga mengirim 'sub_gambar' (array semua gambar
+        //   relasi), tapi untuk list item di sini cukup tampilkan gambar
+        //   utama saja.
+        // - Jasa: kolom 'gambar' juga single image (upload via multer.single
+        //   di katalogJasa.js).
+        final String? gambarUrl = item['gambar']?.toString();
+        final bool hasGambar = gambarUrl != null && gambarUrl.isNotEmpty;
+
         // FIX: hitung apakah item produk boleh dipilih.
         // - stok harus > 0
         // - status_produk harus 'aktif'
@@ -169,13 +179,66 @@ class _TeknisiPilihItemPageState extends State<TeknisiPilihItemPage> with Single
               ),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(isProduk ? Icons.memory : Icons.settings_suggest, color: const Color(0xFFFF8C00), size: 24),
+                  // FIX (BARU): tampilkan gambar produk/jasa sebagai
+                  // thumbnail. Jika gambar tidak ada atau gagal dimuat,
+                  // fallback ke ikon seperti sebelumnya.
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: hasGambar
+                        ? Image.network(
+                            gambarUrl!,
+                            width: 56,
+                            height: 56,
+                            fit: BoxFit.cover,
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return Container(
+                                width: 56,
+                                height: 56,
+                                color: Colors.white.withOpacity(0.05),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Color(0xFFFF8C00),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                width: 56,
+                                height: 56,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.05),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  isProduk ? Icons.memory : Icons.settings_suggest,
+                                  color: const Color(0xFFFF8C00),
+                                  size: 24,
+                                ),
+                              );
+                            },
+                          )
+                        : Container(
+                            width: 56,
+                            height: 56,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.05),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              isProduk ? Icons.memory : Icons.settings_suggest,
+                              color: const Color(0xFFFF8C00),
+                              size: 24,
+                            ),
+                          ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
