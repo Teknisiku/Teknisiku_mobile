@@ -203,6 +203,11 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                     subtitle: cabang['alamat_lengkap']?.toString() ?? "-",
                     icon: Icons.store_rounded,
                     color: accentBlue,
+                    statusApproval: cabang['status_approval']?.toString(),
+                    statusToko: cabang['status_toko'] as bool?,
+                    imageUrl: cabang['gambar']?.toString(),
+                    rating: cabang['rating']?.toString(),
+                    reviewCount: cabang['review_count']?.toString(),
                   );
                 })
               else
@@ -228,10 +233,10 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   if (teknisi['pengguna'] != null && teknisi['pengguna']['nama'] != null) {
                      nama = teknisi['pengguna']['nama'];
                   }
-                  String spesialisasi = teknisi['spesialisasi']?.toString() ?? "-";
+                  String deskripsi = teknisi['deskripsi']?.toString() ?? "-";
                   return _buildListCard(
                     title: nama,
-                    subtitle: "Spesialis $spesialisasi",
+                    subtitle: deskripsi,
                     icon: Icons.person_rounded,
                     color: Colors.green,
                   );
@@ -270,7 +275,17 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     );
   }
 
-  Widget _buildListCard({required String title, required String subtitle, required IconData icon, required Color color}) {
+  Widget _buildListCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    String? statusApproval,
+    bool? statusToko,
+    String? imageUrl,
+    String? rating,
+    String? reviewCount,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -280,25 +295,102 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         border: Border.all(color: Colors.white.withOpacity(0.05)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: color, size: 20),
-          ),
+          if (imageUrl != null && imageUrl.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                imageUrl,
+                width: 75,
+                height: 75,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  width: 75,
+                  height: 75,
+                  decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                  child: Icon(icon, color: color, size: 30),
+                ),
+              ),
+            )
+          else
+            Container(
+              width: 75,
+              height: 75,
+              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: color, size: 30),
+            ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                if (statusApproval != null || statusToko != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        if (statusApproval != null) ...[
+                          _buildBadge(
+                            text: statusApproval.toUpperCase(),
+                            color: statusApproval.toLowerCase() == 'aktif' ? Colors.green
+                                 : statusApproval.toLowerCase() == 'pending' ? Colors.orange
+                                 : Colors.red,
+                          ),
+                          if (statusToko != null) const SizedBox(width: 6),
+                        ],
+                        if (statusToko != null)
+                          _buildBadge(
+                            text: statusToko ? 'BUKA' : 'TUTUP',
+                            color: statusToko ? Colors.blueAccent : Colors.grey,
+                          ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  title, 
+                  maxLines: 1, 
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle, 
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)
+                ),
+                if (rating != null && reviewCount != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
+                      const SizedBox(width: 4),
+                      Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
+          const SizedBox(width: 8),
           const Icon(Icons.chevron_right_rounded, color: Colors.white24),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBadge({required String text, required Color color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
       ),
     );
   }

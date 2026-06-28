@@ -1,11 +1,12 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/service/auth_service.dart';
-import 'package:teknisiku/service/cabangowner_service.dart';
 
 class OwnerDashboardService {
   final _supabase = Supabase.instance.client;
-  final CabangOwnerService _cabangOwnerService = CabangOwnerService();
 
   Future<Map<String, dynamic>> getDashboardData() async {
     try {
@@ -16,36 +17,96 @@ class OwnerDashboardService {
         return _emptyData();
       }
 
-      // 1. Dapatkan daftar cabang milik owner ini
-      final daftarCabang = await _cabangOwnerService.getDaftarCabang();
-      
-      if (daftarCabang.isEmpty) {
+      // 1. Dapatkan daftar cabang berdasarkan id_owner langsung dari Supabase
+      // Bypass API Gateway agar lebih cepat dan langsung (langsung count & query)
+      final daftarCabangRaw = await _supabase
+          .from('cabang')
+          .select('*, toko:id_toko(nama_toko, logo_toko, deskripsi)')
+          .eq('id_owner', ownerId)
+          .order('created_at', ascending: true);
+          
+      if (daftarCabangRaw.isEmpty) {
         return _emptyData();
       }
 
-      // 2. Ambil list ID cabang untuk query selanjutnya
-      List<String> cabangIds = daftarCabang.map((e) => e['id_cabang'].toString()).toList();
+      final List<dynamic> daftarCabang = List.from(daftarCabangRaw);
       
-      // 3. Ambil data Teknisi, Produk, dan Jasa berdasarkan cabang-cabang tersebut
-      // Gunakan Future.wait untuk melakukan query paralel agar lebih cepat
+      // Cabang pusat adalah cabang pertama yang dibuat (karena diurutkan ascending)
+      final cabangPusatId = daftarCabang.first['id_cabang']?.toString() ?? daftarCabang.first['id']?.toString() ?? '';
+
+      // 2. Ambil list ID cabang untuk query teknisi (Total Teknisi diambil dari SEMUA cabang)
+      List<String> cabangIds = daftarCabang.map((e) => (e['id_cabang'] ?? e['id']).toString()).toList();
       
+      // 3. Ambil data Teknisi, Produk, dan Jasa secara paralel langsung dari database
       final responses = await Future.wait([
-        _supabase.from('teknisi').select('id_teknisi, id_cabang, spesialisasi, pengguna(nama)').inFilter('id_cabang', cabangIds),
-        _supabase.from('katalog_produk').select('id_produk, id_cabang').inFilter('id_cabang', cabangIds),
-        _supabase.from('jasa').select('id_jasa, id_cabang').inFilter('id_cabang', cabangIds),
+        _supabase.from('teknisi').select('id_teknisi, id_cabang, deskripsi, pengguna(nama)').inFilter('id_cabang', cabangIds),
+        
+        if (cabangPusatId.isNotEmpty) 
+          // Perbaikan nama tabel menjadi katalog_produk
+          _supabase.from('katalog_produk').select('id_katalog_produk').eq('id_cabang', cabangPusatId)
+        else Future.value([]),
+        
+        if (cabangPusatId.isNotEmpty)
+          // Perbaikan nama tabel menjadi katalog_jasa
+          _supabase.from('katalog_jasa').select('id_katalog_jasa').eq('id_cabang', cabangPusatId)
+        else Future.value([]),
       ]);
       
       final teknisiData = responses[0] as List<dynamic>;
       final produkData = responses[1] as List<dynamic>;
       final jasaData = responses[2] as List<dynamic>;
+
+      // 4. Ambil Rating & Review via API Gateway untuk mem-bypass RLS tabel transaksi
+      try {
+        final token = AuthService.accessToken?.replaceAll('"', '').trim() ?? '';
+        final gatewayUrl = dotenv.env['GATEWAY_URL'] ?? 'http://10.0.2.2:3000/api';
+        
+        final res = await http.get(
+          Uri.parse('$gatewayUrl/cabang/owner/$ownerId'), 
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          }
+        );
+
+        if (res.statusCode == 200) {
+          final decoded = json.decode(res.body);
+          final List<dynamic> gatewayData = decoded['data'] ?? [];
+          for (var c in daftarCabang) {
+            String idCb = (c['id_cabang'] ?? c['id']).toString();
+            final match = gatewayData.firstWhere(
+              (element) => element['id_cabang'] == idCb, 
+              orElse: () => null
+            );
+            if (match != null) {
+              c['rating'] = match['rating']?.toString() ?? '0';
+              c['review_count'] = match['review_count']?.toString() ?? '0';
+            } else {
+              c['rating'] = '0';
+              c['review_count'] = '0';
+            }
+          }
+        } else {
+           for (var c in daftarCabang) {
+              c['rating'] = '0';
+              c['review_count'] = '0';
+           }
+        }
+      } catch (e) {
+        debugPrint("Error fetching reviews via gateway: $e");
+        for (var c in daftarCabang) {
+           c['rating'] = '0';
+           c['review_count'] = '0';
+        }
+      }
       
       return {
         'total_cabang': daftarCabang.length,
         'total_teknisi': teknisiData.length,
         'total_produk': produkData.length,
         'total_jasa': jasaData.length,
-        'cabang_list': daftarCabang,
-        'teknisi_list': teknisiData,
+        'cabang_list': daftarCabang, 
+        'teknisi_list': teknisiData, 
       };
       
     } catch (e) {
