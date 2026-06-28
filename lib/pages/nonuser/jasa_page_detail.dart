@@ -336,7 +336,7 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Ulasan Layanan', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                                const Text('Ulasan', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
                                 Row(
                                   children: [
                                     const Icon(Icons.star_rounded, color: accentColor, size: 18),
