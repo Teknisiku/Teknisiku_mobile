@@ -41,7 +41,8 @@ class CabangDetailService {
         headers: {'Authorization': 'Bearer $cleanToken'},
       );
       if (response.statusCode == 200) {
-        return json.decode(response.body) as Map<String, dynamic>;
+        final decoded = json.decode(response.body);
+        return (decoded['data'] ?? decoded) as Map<String, dynamic>;
       }
       debugPrint("DEBUG getDetailCabang status: ${response.statusCode} | ${response.body}");
     } catch (e) {

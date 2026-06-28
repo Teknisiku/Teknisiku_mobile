@@ -3,6 +3,8 @@ import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
 import 'package:teknisiku/pages/nonuser/owner_pengaturan_antrian.dart';
 import 'package:teknisiku/pages/nonuser/owner_jam_operasional_page.dart';
 import 'package:teknisiku/service/owner_dashboard_service.dart';
+import 'package:teknisiku/pages/nonuser/cabang_page_detail.dart';
+import 'package:teknisiku/pages/nonuser/owner_teknisi_detail_page.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -208,6 +210,16 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                     imageUrl: cabang['gambar']?.toString(),
                     rating: cabang['rating']?.toString(),
                     reviewCount: cabang['review_count']?.toString(),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => CabangPageDetail(
+                            idCabang: (cabang['id_cabang'] ?? cabang['id']).toString(),
+                          ),
+                        ),
+                      );
+                    },
                   );
                 })
               else
@@ -222,7 +234,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Teknisi Aktif", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text("Teknisi", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                   Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
                 ],
               ),
@@ -230,15 +242,31 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               if (_dashboardData['teknisi_list'] != null && (_dashboardData['teknisi_list'] as List).isNotEmpty)
                 ...(_dashboardData['teknisi_list'] as List).take(3).map((teknisi) {
                   String nama = "Teknisi";
-                  if (teknisi['pengguna'] != null && teknisi['pengguna']['nama'] != null) {
-                     nama = teknisi['pengguna']['nama'];
+                  String noTelp = "-";
+                  String? imageUrl;
+                  if (teknisi['pengguna'] != null) {
+                     nama = teknisi['pengguna']['nama'] ?? "Teknisi";
+                     noTelp = teknisi['pengguna']['no_telp'] ?? "-";
+                     imageUrl = teknisi['pengguna']['gambar_profile'];
                   }
                   String deskripsi = teknisi['deskripsi']?.toString() ?? "-";
+                  bool statusAktif = teknisi['status_aktif'] == true;
+                  
                   return _buildListCard(
                     title: nama,
-                    subtitle: deskripsi,
+                    subtitle: '$noTelp • $deskripsi',
                     icon: Icons.person_rounded,
                     color: Colors.green,
+                    imageUrl: imageUrl,
+                    statusApproval: statusAktif ? 'AKTIF' : 'NON AKTIF',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => OwnerTeknisiDetailPage(teknisi: teknisi),
+                        ),
+                      );
+                    },
                   );
                 })
               else
@@ -285,10 +313,13 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     String? imageUrl,
     String? rating,
     String? reviewCount,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
@@ -377,7 +408,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
           const Icon(Icons.chevron_right_rounded, color: Colors.white24),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildBadge({required String text, required Color color}) {
