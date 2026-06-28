@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:teknisiku/service/teknisi_transaksi_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/teknisi_service.dart';
@@ -126,6 +127,22 @@ class _TeknisiPilihItemPageState extends State<TeknisiPilihItemPage> with Single
                   ],
                 ),
     );
+  }
+
+  // FIX: format angka harga jadi format Rupiah yang benar,
+  // contoh: 150000 -> "Rp 150.000". Sebelumnya harga ditampilkan mentah
+  // dari API tanpa pemisah ribuan (mis. "Rp 150000").
+  // Pakai NumberFormat dari package intl (sudah ada di pubspec.yaml),
+  // dengan decimalDigits: 0 supaya tidak muncul ",00" di belakang.
+  String _formatRupiah(String rawValue) {
+    final cleanValue = rawValue.split('.').first.replaceAll(RegExp(r'[^0-9]'), '');
+    final number = int.tryParse(cleanValue) ?? 0;
+    final formatter = NumberFormat.currency(
+      locale: 'id_ID',
+      symbol: 'Rp ',
+      decimalDigits: 0,
+    );
+    return formatter.format(number);
   }
 
   Widget _buildList(List<dynamic> items, {required bool isProduk}) {
@@ -260,7 +277,7 @@ class _TeknisiPilihItemPageState extends State<TeknisiPilihItemPage> with Single
                           ),
                         ],
                         const SizedBox(height: 8),
-                        Text("Rp $price", style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13)),
+                        Text(_formatRupiah(price), style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13)),
                       ],
                     ),
                   ),
