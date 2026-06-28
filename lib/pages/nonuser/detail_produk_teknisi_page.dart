@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:teknisiku/service/katalog_produk_detail_service.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
 
 class DetailProdukTeknisiPage extends StatefulWidget {
@@ -20,8 +19,6 @@ class DetailProdukTeknisiPage extends StatefulWidget {
 
 class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   final TeknisiKatalogService _service = TeknisiKatalogService();
-  final KatalogProdukDetailService _detailService =
-      KatalogProdukDetailService();
 
   final PageController _pageController = PageController();
 
@@ -31,7 +28,6 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   bool _isLoading = true;
   bool _isSavingStatus = false;
 
-  int _totalTerjual = 0;
   List<Map<String, dynamic>> _reviews = [];
 
   late final String _cleanIdKatalog;
@@ -63,84 +59,74 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
     setState(() => _isLoading = true);
 
     try {
+      debugPrint('🔄 _loadData: Mulai loading data...');
+      debugPrint('🔄 _cleanIdKatalog: $_cleanIdKatalog');
+      debugPrint('🔄 _cleanIdCabang: $_cleanIdCabang');
+
+      // Ambil data produk dan transaksi secara paralel
+      debugPrint('🔄 Memanggil Future.wait...');
       final results = await Future.wait([
         _service.getProdukByCabang(_cleanIdCabang),
-        _service.getTransaksiByProduk(_cleanIdKatalog),
-        _detailService.getTransaksiProduk(_cleanIdKatalog),
+        _service.getTransaksiProduk(_cleanIdKatalog),
       ]);
 
       if (!mounted) return;
 
-      final listProduk      = results[0] as List<Map<String, dynamic>>;
-      final transaksiList   = results[1] as List<Map<String, dynamic>>;
-      final detailTransaksi = results[2] as List<Map<String, dynamic>>;
+      final listProduk = results[0] as List<Map<String, dynamic>>;
+      final transaksiList = results[1] as List<Map<String, dynamic>>;
 
-      // ── Cari produk yang cocok ────────────────────────────────────────
-      final matched = listProduk
-          .where(
-            (p) =>
-                (p['id_katalog_produk'] ?? '')
-                    .toString()
-                    .replaceAll('"', '')
-                    .trim() ==
-                _cleanIdKatalog,
-          )
-          .toList();
+      debugPrint('🔄 listProduk length: ${listProduk.length}');
+      debugPrint('🔄 transaksiList length: ${transaksiList.length}');
+
+      // ── Cari produk yang cocok ─────────────────────────────────────
+      final matched = listProduk.where(
+        (p) => (p['id_katalog_produk'] ?? '')
+            .toString()
+            .replaceAll('"', '')
+            .trim() == _cleanIdKatalog,
+      ).toList();
 
       Map<String, dynamic>? produkData =
           matched.isNotEmpty ? matched.first : null;
 
-      // ── Hitung total terjual (dari transaksiList nested) ──────────────
-      int totalTerjual = 0;
-      for (final item in transaksiList) {
-        final transaksi = item['transaksi'] as Map<String, dynamic>? ?? {};
-        final status =
-            (transaksi['status_servis'] ?? transaksi['status'] ?? '')
-                .toString()
-                .toLowerCase()
-                .trim();
-        const finishedStatuses = {'selesai', 'completed', 'done', 'finish'};
-        if (finishedStatuses.contains(status)) {
-          final jumlah = item['jumlah'];
-          if (jumlah is int) {
-            totalTerjual += jumlah;
-          } else if (jumlah != null) {
-            totalTerjual += int.tryParse(jumlah.toString()) ?? 0;
-          }
+      debugPrint('🔄 produkData found: ${produkData != null}');
+
+      // ── Ambil ulasan dari transaksiList ──────────────────────────
+      final List<Map<String, dynamic>> reviews = [];
+      for (final transaksi in transaksiList) {
+        if (transaksi['skor_review'] != null) {
+          final Map<String, dynamic> reviewData = {
+            'id_transaksi': transaksi['id_transaksi'],
+            'skor_review': transaksi['skor_review'],
+            'komentar_review': transaksi['komentar_review'] ?? '',
+            'gambar_review': transaksi['gambar_review'] ?? '',
+            'tanggal': transaksi['tanggal_order'] ?? transaksi['created_at'],
+            'deskripsi_konsultasi': transaksi['deskripsi_konsultasi'] ?? '',
+            'nama_produk': transaksi['nama_produk'] ?? '',
+            'pengguna': transaksi['pengguna'] ?? {},
+          };
+          reviews.add(reviewData);
+          debugPrint('📝 Review ditemukan: skor=${reviewData['skor_review']}, komentar=${reviewData['komentar_review']}');
         }
       }
 
-      // ── Ambil ulasan dari detailTransaksi (skor ada di nested transaksi) ──
-      final List<Map<String, dynamic>> reviews = detailTransaksi
-          .where((item) {
-            final t = item['transaksi'];
-            return t is Map && t['skor_review'] != null;
-          })
-          .map((item) {
-            final t = Map<String, dynamic>.from(item['transaksi'] as Map);
-            return {
-              ...t,
-              if (item['nama_produk'] != null)
-                'nama_produk': item['nama_produk'],
-            };
-          })
-          .toList();
-
       debugPrint('📊 Total ulasan ditemukan: ${reviews.length}');
 
-      // ── Auto-nonaktif jika stok = 0 ───────────────────────────────────
+      // ── Auto-nonaktif jika stok = 0 ───────────────────────────────
       if (produkData != null) {
-        final stok = int.tryParse(produkData['stok']?.toString() ?? '0') ?? 0;
+        final stok =
+            int.tryParse(produkData['stok']?.toString() ?? '0') ?? 0;
         if (stok == 0 && produkData['status_produk'] == 'aktif') {
           await _service.updateStatusProduk(_cleanIdKatalog, 'nonaktif');
           produkData['status_produk'] = 'nonaktif';
         }
       }
 
-      // ── Gambar ────────────────────────────────────────────────────────
+      // ── Gambar ────────────────────────────────────────────────────
       final Set<String> gambarSet = {};
       if (produkData != null) {
-        final gambarUtama = (produkData['gambar'] ?? '').toString().trim();
+        final gambarUtama =
+            (produkData['gambar'] ?? '').toString().trim();
         if (gambarUtama.isNotEmpty) gambarSet.add(gambarUtama);
 
         final subGambar = produkData['sub_gambar'];
@@ -151,7 +137,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
           }
         }
 
-        final gambarById = await _service.getGambarProduk(_cleanIdKatalog);
+        final gambarById =
+            await _service.getGambarProduk(_cleanIdKatalog);
         gambarSet.addAll(gambarById);
 
         final gambarCrossId = await _service.getGambarProdukByIdList(
@@ -164,16 +151,18 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
       if (!mounted) return;
 
       setState(() {
-        _produk       = produkData;
-        _gambarList   = gambarSet.toList();
-        _totalTerjual = totalTerjual;
-        _reviews      = reviews;
-        _isLoading    = false;
+        _produk = produkData;
+        _gambarList = gambarSet.toList();
+        _reviews = reviews;
+        _isLoading = false;
       });
+      
+      debugPrint('✅ _loadData: Selesai, reviews: ${_reviews.length}');
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      debugPrint('ERROR _loadData DetailProdukTeknisi: $e');
+      debugPrint('❌❌❌ ERROR _loadData DetailProdukTeknisi: $e');
+      debugPrint('❌❌❌ Stacktrace: ${StackTrace.current}');
     }
   }
 
@@ -189,13 +178,23 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
     ).format(val);
   }
 
-  String _formatTanggal(String? tanggal) {
-    if (tanggal == null) return '-';
+  String _formatTanggalWaktu(String dateStr) {
     try {
-      final dt = DateTime.parse(tanggal).toLocal();
-      return DateFormat('dd MMM yyyy').format(dt);
+      final date = DateTime.parse(dateStr);
+      final now = DateTime.now();
+      final diff = now.difference(date);
+
+      if (diff.inDays > 0) {
+        return '${diff.inDays} hari yang lalu';
+      } else if (diff.inHours > 0) {
+        return '${diff.inHours} jam yang lalu';
+      } else if (diff.inMinutes > 0) {
+        return '${diff.inMinutes} menit yang lalu';
+      } else {
+        return 'Baru saja';
+      }
     } catch (_) {
-      return tanggal;
+      return dateStr;
     }
   }
 
@@ -205,8 +204,10 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   Future<void> _toggleStatus() async {
     if (_produk == null || _isSavingStatus) return;
 
-    final stok = int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
-    final statusSaat = (_produk!['status_produk'] ?? 'nonaktif').toString();
+    final stok =
+        int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
+    final statusSaat =
+        (_produk!['status_produk'] ?? 'nonaktif').toString();
     final isAktifSaat = statusSaat == 'aktif';
 
     if (!isAktifSaat && stok == 0) {
@@ -223,20 +224,19 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
     final statusBaru = isAktifSaat ? 'nonaktif' : 'aktif';
     setState(() => _isSavingStatus = true);
 
-    final ok = await _service.updateStatusProduk(_cleanIdKatalog, statusBaru);
+    final ok =
+        await _service.updateStatusProduk(_cleanIdKatalog, statusBaru);
 
     if (!mounted) return;
     setState(() => _isSavingStatus = false);
 
-    if (ok) {
-      setState(() => _produk!['status_produk'] = statusBaru);
-    }
+    if (ok) setState(() => _produk!['status_produk'] = statusBaru);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           ok
-              ? 'Status diubah ke $statusBaru (cabang ini)'
+              ? 'Status diubah ke $statusBaru'
               : 'Gagal mengubah status produk',
         ),
         backgroundColor: ok ? _orange : Colors.redAccent,
@@ -249,7 +249,10 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   // ════════════════════════════════════════════════════════════════════════
   void _showEditStokSheet() {
     if (_produk == null) return;
-    int stokSaat = int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
+
+    final stokNotifier = ValueNotifier<int>(
+      int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0,
+    );
 
     showModalBottomSheet(
       context: context,
@@ -258,9 +261,10 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) {
-        return StatefulBuilder(
-          builder: (ctx, setSheet) {
+      builder: (sheetCtx) {
+        return ValueListenableBuilder<int>(
+          valueListenable: stokNotifier,
+          builder: (ctx, stokSaat, __) {
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -283,15 +287,15 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   const Text(
                     'Edit Stok Produk',
                     style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   const Text(
                     'Perubahan stok hanya berlaku untuk cabang ini',
-                    style: TextStyle(color: Colors.white38, fontSize: 12),
+                    style:
+                        TextStyle(color: Colors.white38, fontSize: 12),
                   ),
                   const SizedBox(height: 28),
                   Row(
@@ -299,7 +303,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     children: [
                       GestureDetector(
                         onTap: () {
-                          if (stokSaat > 0) setSheet(() => stokSaat--);
+                          if (stokNotifier.value > 0)
+                            stokNotifier.value--;
                         },
                         child: Container(
                           width: 50,
@@ -316,14 +321,13 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                       Text(
                         '$stokSaat',
                         style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 36,
-                          fontWeight: FontWeight.bold,
-                        ),
+                            color: Colors.white,
+                            fontSize: 36,
+                            fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(width: 28),
                       GestureDetector(
-                        onTap: () => setSheet(() => stokSaat++),
+                        onTap: () => stokNotifier.value++,
                         child: Container(
                           width: 50,
                           height: 50,
@@ -343,91 +347,77 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _orange,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding:
+                            const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () async {
-                        final scaffoldMsg = ScaffoldMessenger.of(context);
-                        Navigator.of(context).pop();
+                        final int stokBaru = stokNotifier.value;
+                        final String statusBaru =
+                            stokBaru == 0 ? 'nonaktif' : 'aktif';
+                        final scaffoldMsg =
+                            ScaffoldMessenger.of(context);
+
+                        Navigator.of(sheetCtx).pop();
+                        stokNotifier.dispose();
 
                         showDialog(
                           context: context,
                           barrierDismissible: false,
                           builder: (_) => const Center(
-                            child: CircularProgressIndicator(color: _orange),
+                            child: CircularProgressIndicator(
+                                color: _orange),
                           ),
                         );
 
-                        final ok = await _service.updateStok(
-                            _cleanIdKatalog, stokSaat);
+                        bool okStok = false;
+                        bool okStatus = false;
+                        try {
+                          final res = await Future.wait([
+                            _service.updateStok(
+                                _cleanIdKatalog, stokBaru),
+                            _service.updateStatusProduk(
+                                _cleanIdKatalog, statusBaru),
+                          ]);
+                          okStok = res[0] as bool;
+                          okStatus = res[1] as bool;
+                        } catch (e) {
+                          debugPrint('❌ Error simpan stok detail: $e');
+                        }
 
                         if (mounted) Navigator.of(context).pop();
 
-                        if (ok && mounted) {
-                          final statusLama =
-                              (_produk!['status_produk'] ?? 'nonaktif')
-                                  .toString();
-
-                          if (stokSaat == 0 && statusLama == 'aktif') {
-                            await _service.updateStatusProduk(
-                                _cleanIdKatalog, 'nonaktif');
-                            if (mounted) {
-                              setState(() {
-                                _produk!['stok'] = stokSaat;
-                                _produk!['status_produk'] = 'nonaktif';
-                              });
-                            }
-                          } else if (stokSaat > 0 &&
-                              statusLama == 'nonaktif') {
-                            await _service.updateStatusProduk(
-                                _cleanIdKatalog, 'aktif');
-                            if (mounted) {
-                              setState(() {
-                                _produk!['stok'] = stokSaat;
-                                _produk!['status_produk'] = 'aktif';
-                              });
-                            }
-                          } else {
-                            if (mounted) {
-                              setState(() => _produk!['stok'] = stokSaat);
-                            }
-                          }
+                        if (okStok && mounted) {
+                          setState(() {
+                            _produk!['stok'] = stokBaru;
+                            _produk!['status_produk'] = statusBaru;
+                          });
                         }
 
-                        final stokLama =
-                            int.tryParse(
-                                    _produk!['stok']?.toString() ?? '0') ??
-                                0;
-                        String pesan;
-                        if (!ok) {
+                        final String pesan;
+                        if (!okStok) {
                           pesan = 'Gagal memperbarui stok';
-                        } else if (stokSaat == 0) {
+                        } else if (stokBaru == 0) {
                           pesan =
                               'Stok diperbarui. Produk otomatis dinonaktifkan.';
-                        } else if (stokSaat > 0 && stokLama == 0) {
+                        } else {
                           pesan =
                               'Stok diperbarui. Produk otomatis diaktifkan.';
-                        } else {
-                          pesan = 'Stok berhasil diperbarui';
                         }
 
-                        scaffoldMsg.showSnackBar(
-                          SnackBar(
-                            content: Text(pesan),
-                            backgroundColor:
-                                ok ? _orange : Colors.redAccent,
-                          ),
-                        );
+                        scaffoldMsg.showSnackBar(SnackBar(
+                          content: Text(pesan),
+                          backgroundColor:
+                              okStok ? _orange : Colors.redAccent,
+                        ));
                       },
                       child: const Text(
                         'Simpan Stok',
                         style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15),
                       ),
                     ),
                   ),
@@ -569,9 +559,9 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   // ════════════════════════════════════════════════════════════════════════
   Widget _buildReviewHeader() {
     final total = _reviews.length;
-    int sum = 0;
+    double sum = 0;
     for (final r in _reviews) {
-      sum += int.tryParse(r['skor_review'].toString()) ?? 0;
+      sum += (num.tryParse(r['skor_review'].toString()) ?? 0).toDouble();
     }
     final avg = total > 0 ? sum / total : 0.0;
 
@@ -585,19 +575,33 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
               fontWeight: FontWeight.bold),
         ),
         const Spacer(),
-        const Icon(Icons.star_rounded, color: _orange, size: 16),
-        const SizedBox(width: 4),
-        Text(
-          avg.toStringAsFixed(1),
-          style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 13),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          '($total)',
-          style: const TextStyle(color: Colors.white38, fontSize: 12),
+        if (total > 0) ...[
+          const Icon(Icons.star_rounded, color: _orange, size: 16),
+          const SizedBox(width: 4),
+          Text(
+            avg.toStringAsFixed(1),
+            style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 13),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: _orange.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _orange.withOpacity(0.4)),
+          ),
+          child: Text(
+            '$total ulasan',
+            style: const TextStyle(
+                color: _orange,
+                fontSize: 11,
+                fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     );
@@ -607,13 +611,25 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   // REVIEW CARD
   // ════════════════════════════════════════════════════════════════════════
   Widget _buildReviewCard(Map<String, dynamic> review) {
-    final skor       = int.tryParse(review['skor_review'].toString()) ?? 0;
-    final komentar   = review['komentar_review']?.toString() ?? '';
-    final gambar     = review['gambar_review']?.toString() ?? '';
-    final namaUser   = review['pengguna']?['nama']?.toString() ?? 'Pengguna';
-    final fotoUser   = review['pengguna']?['gambar_profile']?.toString() ?? '';
+    final skor =
+        (num.tryParse(review['skor_review'].toString()) ?? 0).round();
+    final komentar = review['komentar_review']?.toString() ?? '';
+    final gambar = review['gambar_review']?.toString() ?? '';
     final namaProduk = review['nama_produk']?.toString() ?? '';
+    final tanggal = review['tanggal']?.toString() ?? '';
+    final deskripsi = review['deskripsi_konsultasi']?.toString() ?? '';
 
+    // Ambil nama & foto pengguna
+    final pengguna = review['pengguna'];
+    final String namaUser = (pengguna is Map)
+        ? (pengguna['nama'] ?? pengguna['name'] ?? 'Pengguna').toString()
+        : 'Pengguna';
+    final String fotoUser = (pengguna is Map)
+        ? (pengguna['gambar_profile'] ?? pengguna['foto_profile'] ?? '')
+            .toString()
+        : '';
+
+    // Badge berdasarkan skor
     final String badgeLabel;
     final Color badgeColor;
     if (skor >= 4) {
@@ -637,33 +653,45 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Baris 1: Avatar + Nama + Badge ─────────────────────────
+          // ── Avatar + Nama + Badge ───────────────────────────────────
           Row(
             children: [
               CircleAvatar(
-                radius: 20,
-                backgroundImage:
-                    fotoUser.isNotEmpty ? NetworkImage(fotoUser) : null,
+                radius: 16,
+                backgroundImage: fotoUser.isNotEmpty
+                    ? NetworkImage(fotoUser)
+                    : null,
                 backgroundColor: Colors.white12,
                 child: fotoUser.isEmpty
                     ? const Icon(Icons.person,
-                        color: Colors.white38, size: 20)
+                        color: Colors.white38, size: 16)
                     : null,
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  namaUser,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      namaUser,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    if (tanggal.isNotEmpty)
+                      Text(
+                        _formatTanggalWaktu(tanggal),
+                        style: const TextStyle(
+                            color: Colors.white38, fontSize: 10),
+                      ),
+                  ],
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 4),
+                    horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
                   color: badgeColor,
                   borderRadius: BorderRadius.circular(20),
@@ -672,7 +700,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   badgeLabel,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 12,
+                    fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -681,7 +709,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
           ),
           const SizedBox(height: 8),
 
-          // ── Baris 2: Bintang ────────────────────────────────────────
+          // ── Bintang ─────────────────────────────────────────────────
           Row(
             children: List.generate(5, (i) {
               return Icon(
@@ -689,18 +717,46 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                     ? Icons.star_rounded
                     : Icons.star_border_rounded,
                 color: _orange,
-                size: 18,
+                size: 16,
               );
             }),
           ),
+          const SizedBox(height: 6),
 
           // ── Komentar ────────────────────────────────────────────────
           if (komentar.isNotEmpty) ...[
-            const SizedBox(height: 8),
             Text(
               komentar,
               style: const TextStyle(
-                  color: Colors.white70, fontSize: 13, height: 1.5),
+                  color: Colors.white70, fontSize: 12, height: 1.5),
+            ),
+            const SizedBox(height: 6),
+          ],
+
+          // ── Deskripsi konsultasi (jika ada dan komentar kosong) ──
+          if (deskripsi.isNotEmpty && komentar.isEmpty) ...[
+            Text(
+              deskripsi,
+              style: const TextStyle(
+                  color: Colors.white70, fontSize: 12, height: 1.5),
+            ),
+            const SizedBox(height: 6),
+          ],
+
+          // ── Nama produk (chip) ─────────────────────────────────────
+          if (namaProduk.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white10,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                namaProduk,
+                style: const TextStyle(
+                    color: Colors.white54, fontSize: 11),
+              ),
             ),
           ],
 
@@ -715,24 +771,6 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                 width: 100,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-          ],
-
-          // ── Chip nama produk ─────────────────────────────────────────
-          if (namaProduk.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: Colors.white10,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                namaProduk,
-                style: const TextStyle(
-                    color: Colors.white54, fontSize: 12),
               ),
             ),
           ],
@@ -768,14 +806,17 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
       );
     }
 
-    final nama        = (_produk!['nama_produk'] ?? '-').toString();
-    final harga       = _formatHarga(_produk!['estimasi_harga'] ?? _produk!['harga']);
-    final stok        = int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
-    final garansi     = (_produk!['garansi'] ?? '-').toString();
-    final deskripsi   = (_produk!['deskripsi'] ?? '-').toString();
+    final nama = (_produk!['nama_produk'] ?? '-').toString();
+    final harga =
+        _formatHarga(_produk!['estimasi_harga'] ?? _produk!['harga']);
+    final stok =
+        int.tryParse(_produk!['stok']?.toString() ?? '0') ?? 0;
+    final garansi = (_produk!['garansi'] ?? '-').toString();
+    final deskripsi = (_produk!['deskripsi'] ?? '-').toString();
     final spesifikasi = (_produk!['spesifikasi'] ?? '').toString();
-    final status      = (_produk!['status_produk'] ?? 'nonaktif').toString();
-    final isAktif     = status == 'aktif';
+    final status =
+        (_produk!['status_produk'] ?? 'nonaktif').toString();
+    final isAktif = status == 'aktif';
 
     return Scaffold(
       backgroundColor: _bgDark,
@@ -790,7 +831,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Nama + badge status ───────────────────────────────
+                  // ── Nama + badge status ─────────────────────────────
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -814,7 +855,8 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                               : Colors.grey.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: isAktif ? Colors.green : Colors.grey,
+                            color:
+                                isAktif ? Colors.green : Colors.grey,
                           ),
                         ),
                         child: Text(
@@ -832,7 +874,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   ),
                   const SizedBox(height: 8),
 
-                  // ── Harga ─────────────────────────────────────────────
+                  // ── Harga ───────────────────────────────────────────
                   Text(
                     harga,
                     style: const TextStyle(
@@ -843,7 +885,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   ),
                   const SizedBox(height: 20),
 
-                  // ── Toggle Status ─────────────────────────────────────
+                  // ── Toggle Status ───────────────────────────────────
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 12),
@@ -900,7 +942,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   ),
                   const SizedBox(height: 20),
 
-                  // ── Stok + Garansi ────────────────────────────────────
+                  // ── Stok + Garansi ──────────────────────────────────
                   Row(
                     children: [
                       Expanded(
@@ -920,45 +962,9 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-
-                  // ── Total Terjual ─────────────────────────────────────
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: _cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.shopping_bag_outlined,
-                            color: _orange, size: 22),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Total Terjual',
-                                style: TextStyle(
-                                    color: Colors.white38,
-                                    fontSize: 11)),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$_totalTerjual unit',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 20),
 
-                  // ── Deskripsi ─────────────────────────────────────────
+                  // ── Deskripsi ───────────────────────────────────────
                   const Text(
                     'Deskripsi',
                     style: TextStyle(
@@ -986,7 +992,7 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ── Spesifikasi ───────────────────────────────────────
+                  // ── Spesifikasi ─────────────────────────────────────
                   if (spesifikasi.isNotEmpty) ...[
                     const Text(
                       'Spesifikasi',
@@ -1015,23 +1021,30 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
                   ] else
                     const SizedBox(height: 8),
 
-                  // ── Ulasan Produk ─────────────────────────────────────
+                  // ── ULASAN PRODUK ──────────────────────────────────
                   _buildReviewHeader(),
                   const SizedBox(height: 12),
 
                   if (_reviews.isEmpty)
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 32, horizontal: 20),
                       decoration: BoxDecoration(
                         color: _cardBg,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Center(
-                        child: Text(
-                          'Belum ada ulasan untuk produk ini',
-                          style: TextStyle(color: Colors.white38),
-                        ),
+                      child: Column(
+                        children: const [
+                          Icon(Icons.rate_review_outlined,
+                              color: Colors.white24, size: 36),
+                          SizedBox(height: 10),
+                          Text(
+                            'Belum ada ulasan untuk produk ini',
+                            style: TextStyle(color: Colors.white38),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
                       ),
                     )
                   else
