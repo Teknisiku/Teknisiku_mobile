@@ -85,11 +85,13 @@ class OwnerDashboardService {
               c['rating'] = '0';
               c['review_count'] = '0';
             }
+            c['teknisi_aktif_count'] = teknisiData.where((t) => t['id_cabang'] == idCb && t['status_aktif'] == true).length;
           }
         } else {
            for (var c in daftarCabang) {
               c['rating'] = '0';
               c['review_count'] = '0';
+              c['teknisi_aktif_count'] = teknisiData.where((t) => t['id_cabang'] == (c['id_cabang'] ?? c['id']).toString() && t['status_aktif'] == true).length;
            }
         }
       } catch (e) {
@@ -97,6 +99,7 @@ class OwnerDashboardService {
         for (var c in daftarCabang) {
            c['rating'] = '0';
            c['review_count'] = '0';
+           c['teknisi_aktif_count'] = teknisiData.where((t) => t['id_cabang'] == (c['id_cabang'] ?? c['id']).toString() && t['status_aktif'] == true).length;
         }
       }
       

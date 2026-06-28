@@ -126,7 +126,7 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
               const Text("Untuk mengaktifkan cabang ini, Anda harus memenuhi kriteria berikut:", style: TextStyle(color: Colors.grey)),
               const SizedBox(height: 16),
               _buildChecklistItem("Minimal 1 teknisi aktif di cabang ini", hasTeknisi),
-              _buildChecklistItem("Metode pembayaran Cash aktif", hasCash),
+              _buildChecklistItem("Minimal 1 metode pembayaran aktif", hasCash),
               _buildChecklistItem("Minimal 1 jam operasional diatur", hasJam),
               _buildChecklistItem("Minimal 1 Produk ATAU 1 Jasa tersedia", hasProdukJasa),
             ],

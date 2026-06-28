@@ -7,10 +7,13 @@ import 'package:teknisiku/pages/user/favorit_page.dart';
 import 'package:teknisiku/pages/user/ajuan_partnership_page.dart';
 import 'package:teknisiku/pages/user/konfigurasi_pengguna.dart';
 import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
+import 'package:teknisiku/pages/nonuser/owner_pengaturan_antrian.dart';
+import 'package:teknisiku/pages/nonuser/owner_jam_operasional_page.dart';
 
 import 'package:teknisiku/pages/user/ajuan_cabang_owner.dart';
 import 'package:teknisiku/pages/user/edit_toko_page.dart';
 import 'package:teknisiku/service/ajuan_service.dart';
+import 'package:teknisiku/service/cabangdetail_service.dart';
 
 class SettingPage extends StatefulWidget {
   const SettingPage({super.key});
@@ -23,12 +26,16 @@ class _SettingPageState extends State<SettingPage> {
   final DashboardService _dashboardService = DashboardService();
   final AuthService _authService = AuthService();
   final AjuanService _ajuanService = AjuanService();
+  final CabangDetailService _cabangDetailService = CabangDetailService();
 
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<dynamic>> _devicesFuture;
   late Future<bool> _hasPendingAjuanFuture;
   bool _isLoggingOut = false;
   Map<String, dynamic>? _ownerToko;
+  Map<String, dynamic>? _mainBranchDetail;
+  bool _hasPendingCabangStatus = false;
+  bool _hasSemuaCabangTeknisi = false;
 
   @override
   void initState() {
@@ -37,6 +44,87 @@ class _SettingPageState extends State<SettingPage> {
     _devicesFuture = _authService.getUserDevices();
     _hasPendingAjuanFuture = _checkPendingAjuan();
     _fetchOwnerToko();
+    _fetchMainBranchDetail();
+    _fetchPendingCabangStatus();
+    _fetchSemuaCabangTeknisiStatus();
+  }
+
+  Future<void> _fetchPendingCabangStatus() async {
+    final hasPending = await _checkPendingCabang();
+    if (mounted) {
+      setState(() {
+        _hasPendingCabangStatus = hasPending;
+      });
+    }
+  }
+
+  Future<void> _fetchSemuaCabangTeknisiStatus() async {
+    final hasSemua = await _checkSemuaCabangPunyaTeknisi();
+    if (mounted) {
+      setState(() {
+        _hasSemuaCabangTeknisi = hasSemua;
+      });
+    }
+  }
+
+  Future<bool> _checkSemuaCabangPunyaTeknisi() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      final List<dynamic> branches = await _authService.supabase
+          .from('cabang')
+          .select('id_cabang')
+          .eq('id_owner', userId)
+          .neq('status_approval', 'banned');
+          
+      if (branches.isEmpty) return false;
+      
+      for (var branch in branches) {
+        final teknisi = await _authService.supabase
+            .from('teknisi')
+            .select('id_teknisi')
+            .eq('id_cabang', branch['id_cabang'])
+            .eq('status_aktif', true)
+            .limit(1)
+            .maybeSingle();
+            
+        if (teknisi == null) {
+          return false;
+        }
+      }
+      return true;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkSemuaCabangPunyaTeknisi: $e");
+      return false;
+    }
+  }
+
+  Future<void> _fetchMainBranchDetail() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return;
+
+    try {
+      final response = await _authService.supabase
+          .from('cabang')
+          .select('id_cabang')
+          .eq('id_owner', userId)
+          .neq('status_approval', 'banned')
+          .order('created_at', ascending: true)
+          .limit(1)
+          .maybeSingle();
+      
+      if (response != null && response['id_cabang'] != null) {
+        final detail = await _cabangDetailService.getDetailCabang(response['id_cabang'].toString());
+        if (mounted) {
+          setState(() {
+            _mainBranchDetail = detail;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint("DEBUG ERROR _fetchMainBranchDetail: $e");
+    }
   }
 
   Future<void> _fetchOwnerToko() async {
@@ -67,6 +155,26 @@ class _SettingPageState extends State<SettingPage> {
       return response != null;
     } catch (e) {
       debugPrint("DEBUG ERROR _checkPendingAjuan: $e");
+      return false;
+    }
+  }
+
+  Future<bool> _checkPendingCabang() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      final response = await _authService.supabase
+          .from('cabang')
+          .select('id_cabang')
+          .eq('id_owner', userId)
+          .inFilter('status_approval', ['pending', 'pengajuan'])
+          .limit(1)
+          .maybeSingle();
+      
+      return response != null;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkPendingCabang: $e");
       return false;
     }
   }
@@ -118,6 +226,63 @@ class _SettingPageState extends State<SettingPage> {
       debugPrint("DEBUG ERROR _checkActiveTransaction: $e");
       return false;
     }
+  }
+
+  void _showKriteriaDialog(bool hasTeknisi, bool hasCash, bool hasJam, bool hasProdukJasa, bool hasPending) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF0A192F),
+          title: const Text("Kriteria Belum Terpenuhi", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text("Untuk dapat beroperasi atau menambah cabang, Anda harus memenuhi kriteria berikut:", style: TextStyle(color: Colors.grey)),
+              const SizedBox(height: 16),
+              _buildChecklistItem("Setiap cabang memiliki minimal 1 teknisi aktif", hasTeknisi),
+              _buildChecklistItem("Minimal 1 metode pembayaran aktif", hasCash),
+              _buildChecklistItem("Minimal 1 jam operasional diatur", hasJam),
+              _buildChecklistItem("Minimal 1 Produk ATAU 1 Jasa tersedia", hasProdukJasa),
+              _buildChecklistItem("Tidak ada pengajuan cabang yang pending", !hasPending),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Tutup", style: TextStyle(color: Color(0xFFFF8C00))),
+            )
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildChecklistItem(String title, bool isMet) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isMet ? Icons.check_circle : Icons.cancel,
+            color: isMet ? Colors.green : Colors.red,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                color: isMet ? Colors.white : Colors.grey,
+                decoration: isMet ? TextDecoration.lineThrough : TextDecoration.none,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -339,21 +504,56 @@ class _SettingPageState extends State<SettingPage> {
                 // ── OWNER SECTION (HANYA UNTUK OWNER TOKO) ──────────────────────
                 if (role == "owner") ...[
                   _buildSectionHeader("Manajemen Toko"),
+                  
+                  // (Banner Peringatan Kriteria Aktif dihapus atas permintaan)
+
                   _buildSettingCard(
                     icon: Icons.add_business_rounded,
                     title: "Tambah Cabang",
                     subtitle: "Buka cabang teknisi baru",
-                    onTap: () {
+                    onTap: () async {
                       if (_ownerToko != null) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => AjuanCabangOwnerPage(
-                              idToko: _ownerToko!['id_toko'].toString(),
-                              namaToko: _ownerToko!['nama_toko'],
+                        showDialog(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (context) => const Center(
+                            child: CircularProgressIndicator(
+                              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8C00)),
                             ),
                           ),
                         );
+
+                        final hasPendingCabang = await _checkPendingCabang();
+
+                        if (context.mounted) {
+                          Navigator.pop(context); // Tutup loading
+
+                          // Cek kriteria aktif cabang utama sebelum bisa tambah cabang
+                          if (_mainBranchDetail != null) {
+                            final kriteria = _mainBranchDetail!['kriteria_aktif'] as Map<String, dynamic>?;
+                            if (kriteria != null) {
+                              bool hasTeknisi = _hasSemuaCabangTeknisi;
+                              bool hasCash = kriteria['has_cash'] == true;
+                              bool hasJam = kriteria['has_jam_operasional'] == true;
+                              bool hasProdukJasa = kriteria['has_produk'] == true || kriteria['has_jasa'] == true;
+
+                              if (!hasTeknisi || !hasCash || !hasJam || !hasProdukJasa || hasPendingCabang) {
+                                _showKriteriaDialog(hasTeknisi, hasCash, hasJam, hasProdukJasa, hasPendingCabang);
+                                return; // Block eksekusi selanjutnya
+                              }
+                            }
+                          }
+
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AjuanCabangOwnerPage(
+                                idToko: _ownerToko!['id_toko'].toString(),
+                                namaToko: _ownerToko!['nama_toko'],
+                              ),
+                            ),
+                          );
+                        }
                       } else {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text("Memuat data toko, silakan tunggu...")),
@@ -383,6 +583,10 @@ class _SettingPageState extends State<SettingPage> {
                       }
                     },
                   ),
+                  const SizedBox(height: 24),
+
+                  // ── KONFIGURASI TOKO ─────────────────────────────────────────────
+                  _buildSectionHeader("Konfigurasi Toko"),
                   _buildSettingCard(
                     icon: Icons.payments_rounded,
                     title: "Metode Pembayaran",
@@ -392,6 +596,32 @@ class _SettingPageState extends State<SettingPage> {
                         context,
                         MaterialPageRoute(
                           builder: (context) => const OwnerPengaturanPembayaranPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildSettingCard(
+                    icon: Icons.line_style_rounded,
+                    title: "Tipe Antrian",
+                    subtitle: "Atur Antrian Reguler & Express",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const OwnerPengaturanAntrianPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildSettingCard(
+                    icon: Icons.access_time_rounded,
+                    title: "Jam Operasional",
+                    subtitle: "Atur Jadwal Buka dan Tutup Cabang",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const OwnerJamOperasionalPage(),
                         ),
                       );
                     },

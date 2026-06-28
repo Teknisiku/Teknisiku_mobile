@@ -144,6 +144,20 @@ class _OwnerJamOperasionalPageState extends State<OwnerJamOperasionalPage> {
   Future<void> _saveJamOperasional() async {
     if (_idToko == null) return;
 
+    // Cegah save jika semua hari diset ke libur
+    bool allLibur = _hariList.every((hari) => _isLiburMap[hari] == true);
+    if (allLibur) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Minimal harus ada 1 hari buka/operasional!"),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+      return;
+    }
+
     final token = AuthService.accessToken;
     if (token == null) return;
 

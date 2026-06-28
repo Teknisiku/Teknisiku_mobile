@@ -210,6 +210,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                     imageUrl: cabang['gambar']?.toString(),
                     rating: cabang['rating']?.toString(),
                     reviewCount: cabang['review_count']?.toString(),
+                    teknisiCount: cabang['teknisi_aktif_count']?.toString(),
                     onTap: () {
                       Navigator.push(
                         context,
@@ -315,6 +316,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     String? imageUrl,
     String? rating,
     String? reviewCount,
+    String? teknisiCount,
     VoidCallback? onTap,
   }) {
     return GestureDetector(
@@ -393,13 +395,21 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white54, fontSize: 12)
                 ),
-                if (rating != null && reviewCount != null) ...[
+                if ((rating != null && reviewCount != null) || teknisiCount != null) ...[
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
-                      const SizedBox(width: 4),
-                      Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                      if (rating != null && reviewCount != null) ...[
+                        const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
+                        const SizedBox(width: 4),
+                        Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                        const SizedBox(width: 12),
+                      ],
+                      if (teknisiCount != null) ...[
+                        const Icon(Icons.people_alt_rounded, color: Colors.green, size: 14),
+                        const SizedBox(width: 4),
+                        Text("$teknisiCount Teknisi Aktif", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                      ],
                     ],
                   ),
                 ],
