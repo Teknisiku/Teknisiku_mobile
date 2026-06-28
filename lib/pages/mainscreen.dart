@@ -10,7 +10,6 @@ import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
-import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/invoice_detail_page.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
@@ -198,7 +197,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   // --- LAYOUT USER / ADMIN ---
   Widget _buildUserOrAdminLayout() {
     final List<Widget> userPages = [
-      const DashboardPage(),
+      DashboardPage(onSwitchTab: (index) => setState(() => _selectedIndex = index)),
       const DaftarCabangPage(),
       const DaftarInvoicePage(),
       // const ChatListPage(),

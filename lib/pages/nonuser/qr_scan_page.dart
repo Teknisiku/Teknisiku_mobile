@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:teknisiku/pages/nonuser/teknisi_transaksi.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/service/teknisi_service.dart';
+import 'package:teknisiku/service/teknisi_transaksi_service.dart';
 
 class QRScanPage extends StatefulWidget {
   const QRScanPage({super.key});
@@ -40,7 +42,7 @@ class _QRScanPageState extends State<QRScanPage> {
                   setState(() {
                     _isScanned = true;
                   });
-                  _showScanResult(code);
+                  _processScannedCode(code);
                   break;
                 }
               }
@@ -73,10 +75,95 @@ class _QRScanPageState extends State<QRScanPage> {
     );
   }
 
-  void _showScanResult(String code) {
-    // Cek apakah user adalah teknisi
-    final bool isTeknisi = AuthService.currentUserProfile?['role'] == 'teknisi';
+  Future<void> _processScannedCode(String code) async {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(child: CircularProgressIndicator(color: Color(0xFFFF8C00))),
+    );
 
+    try {
+      final bool isTeknisi = AuthService.currentUserProfile?['role'] == 'teknisi';
+      bool isCabangValid = true;
+      String errorMsg = "";
+
+      if (isTeknisi) {
+        final userId = AuthService.currentUserProfile?['id_user'];
+        if (userId != null) {
+          final TeknisiService teknisiService = TeknisiService();
+          final techProfile = await teknisiService.getDetailTeknisi(userId.toString());
+          
+          if (techProfile != null) {
+            final idCabangTeknisi = techProfile['id_cabang']?.toString();
+            
+            final TeknisiTransaksiService trxService = TeknisiTransaksiService();
+            final trxData = await trxService.getDetailTransaksi(code);
+            
+            if (trxData != null) {
+              final idCabangTrx = trxData['id_cabang']?.toString();
+              final bool isAktif = techProfile['status_aktif'] == true;
+              
+              if (!isAktif) {
+                isCabangValid = false;
+                errorMsg = "Akun teknisi Anda sedang dinonaktifkan. Akses ditolak.";
+              } else if (idCabangTrx != null && idCabangTeknisi != null && idCabangTrx != idCabangTeknisi) {
+                isCabangValid = false;
+                errorMsg = "Transaksi ini untuk cabang lain. Anda tidak memiliki akses.";
+              }
+            } else {
+               isCabangValid = false;
+               errorMsg = "Transaksi tidak ditemukan atau QR tidak valid.";
+            }
+          }
+        }
+      }
+
+      if (mounted) Navigator.pop(context); // Tutup loading
+
+      if (!isCabangValid) {
+        _showErrorDialog(errorMsg);
+        return;
+      }
+
+      if (mounted) _showScanResult(code, isTeknisi);
+    } catch (e) {
+      if (mounted) {
+         Navigator.pop(context);
+         _showErrorDialog("Terjadi kesalahan: $e");
+      }
+    }
+  }
+
+  void _showErrorDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+            SizedBox(width: 8),
+            Text("Akses Ditolak", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              setState(() {
+                _isScanned = false;
+              });
+            },
+            child: const Text("Scan Lagi", style: TextStyle(color: Colors.grey)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showScanResult(String code, bool isTeknisi) {
     showDialog(
       context: context,
       barrierDismissible: false,

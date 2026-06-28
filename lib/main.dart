@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -9,11 +10,21 @@ import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/push_notification_service.dart';
 
+// Custom HttpOverrides to bypass bad certificate verification issues (e.g. self-signed local storage certs)
+class MyHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(context)
+      ..badCertificateCallback = (X509Certificate cert, String host, int port) => true;
+  }
+}
+
 // Tambahkan observer global di sini
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = MyHttpOverrides();
 
   // 0. Muat variabel lingkungan
   await dotenv.load(fileName: ".env");
@@ -21,15 +32,8 @@ void main() async {
   // 1. Inisialisasi Firebase (Pastikan google-services.json sudah ada untuk Android)
   try {
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: FirebaseOptions(
-          apiKey: dotenv.env['FIREBASE_API_KEY'] ?? "AIzaSyDphQ8sYR8v4JUOvYXONOBqqbbLkF-vrjA",
-          appId: dotenv.env['FIREBASE_APP_ID'] ?? "1:508920383588:android:1afd367dedcf795ecdb771",
-          messagingSenderId: "508920383588",
-          projectId: "teknisiku-db8d8",
-          storageBucket: "teknisiku-db8d8.firebasestorage.app",
-        ),
-      );
+      // Di Android, ini otomatis membaca dari google-services.json
+      await Firebase.initializeApp();
     }
     await PushNotificationService.initialize();
   } catch (e) {

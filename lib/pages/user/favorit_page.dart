@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../../service/favorit_service.dart'; // Pastikan path ini sesuai dengan struktur project kamu
+import 'package:geolocator/geolocator.dart';
+import 'package:teknisiku/service/dashboard_service.dart';
+import 'package:teknisiku/service/favorit_service.dart';
+import 'package:teknisiku/pages/user/cabang_detail.dart';
 
 class FavoritPage extends StatefulWidget {
   const FavoritPage({super.key});
@@ -10,11 +13,13 @@ class FavoritPage extends StatefulWidget {
 
 class _FavoritPageState extends State<FavoritPage> {
   final FavoritService _service = FavoritService();
+  final DashboardService _dashboardService = DashboardService();
   final TextEditingController _searchController = TextEditingController();
 
   List<Map<String, dynamic>> _allFavorit = [];
   List<Map<String, dynamic>> _filteredFavorit = [];
   bool _isLoading = true;
+  Position? _currentPosition;
 
   @override
   void initState() {
@@ -28,6 +33,46 @@ class _FavoritPageState extends State<FavoritPage> {
 
     final data = await _service.getFavoritSaya();
 
+    // Ambil status buka/tutup untuk semua cabang
+    try {
+      final statusMap = await _dashboardService.getBranchStatusMap();
+      for (var branch in data) {
+        final idCabang = branch['id_cabang']?.toString() ?? '';
+        final status = statusMap[idCabang];
+        branch['is_open'] = status?['is_open'] ?? false;
+        branch['is_libur'] = status?['is_libur'] ?? false;
+      }
+    } catch (_) {}
+
+    // Ambil posisi untuk jarak
+    if (_currentPosition == null) {
+      _currentPosition = await _getCurrentPosition();
+    }
+
+    if (_currentPosition != null) {
+      for (var branch in data) {
+        final String? gpsCoords = branch['koordinat_gps'];
+        if (gpsCoords != null && gpsCoords.contains(',')) {
+          try {
+            final parts = gpsCoords.split(',');
+            double lat = double.parse(parts[0].trim());
+            double lng = double.parse(parts[1].trim());
+            double distance = Geolocator.distanceBetween(
+              _currentPosition!.latitude,
+              _currentPosition!.longitude,
+              lat,
+              lng,
+            );
+            branch['distance'] = distance / 1000; // simpan dalam km
+          } catch (e) {
+            branch['distance'] = double.infinity;
+          }
+        } else {
+          branch['distance'] = double.infinity;
+        }
+      }
+    }
+
     if (mounted) {
       setState(() {
         _allFavorit = data;
@@ -35,6 +80,30 @@ class _FavoritPageState extends State<FavoritPage> {
         _isLoading = false;
       });
     }
+  }
+
+  Future<Position?> _getCurrentPosition() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      return null;
+    }
+
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        return null;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      return null;
+    }
+
+    return await Geolocator.getCurrentPosition();
   }
 
   void _onSearch(String value) {
@@ -84,13 +153,16 @@ class _FavoritPageState extends State<FavoritPage> {
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildAppBar(),
-            const SizedBox(height: 8),
-            _buildSearchBar(),
-            const SizedBox(height: 16),
-            Expanded(
+        child: Center(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: Column(
+              children: [
+                _buildAppBar(),
+                const SizedBox(height: 8),
+                _buildSearchBar(),
+                const SizedBox(height: 16),
+                Expanded(
               child: _isLoading
                   ? const Center(
                       child: CircularProgressIndicator(color: Color(0xFF1E6AFB)),
@@ -102,30 +174,61 @@ class _FavoritPageState extends State<FavoritPage> {
                           ? _buildEmpty()
                           : GridView.builder(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
                               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: 2,
-                                crossAxisSpacing: 12, // Jarak horizontal antar kartu
-                                mainAxisSpacing: 12,  // Jarak vertikal antar kartu
-                                childAspectRatio: 0.71, // Rasio disesuaikan sedikit agar muat dengan chip
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 14,
+                                childAspectRatio: 0.65,
                               ),
                               itemCount: _filteredFavorit.length,
                               itemBuilder: (context, index) {
-                                return _buildFavoritGridCard(_filteredFavorit[index], index);
+                                final item = _filteredFavorit[index];
+                                final idCabang = (item['id_cabang'] ?? item['id'] ?? '').toString();
+                                final isOpen = item['is_open'] == true;
+                                final ratingVal = item['rating'];
+                                final ratingStr = ratingVal != null ? ratingVal.toString() : null;
+
+                                bool isNew = false;
+                                final createdAtStr = item['created_at'];
+                                if (createdAtStr != null) {
+                                  try {
+                                    final createdAt = DateTime.parse(createdAtStr.toString());
+                                    if (DateTime.now().difference(createdAt).inDays < 7) {
+                                      isNew = true;
+                                    }
+                                  } catch (_) {}
+                                }
+
+                                return _buildShopCard(
+                                  idCabang: idCabang,
+                                  name: item['nama_cabang'] ?? "Cabang Tidak Diketahui",
+                                  rating: ratingStr,
+                                  imageUrl: item['gambar'],
+                                  address: item['alamat_lengkap'] ?? "-",
+                                  deskripsi: item['deskripsi_toko']?.toString() ?? '',
+                                  distance: item['distance'],
+                                  isOpen: isOpen,
+                                  isNew: isNew,
+                                  isFavorit: true,
+                                  onFavoritTap: () => _hapusFavorit(item, index),
+                                );
                               },
                             ),
                     ),
-            ),
+            ), // Expanded
           ],
-        ),
-      ),
-    );
+        ), // Column
+        ), // Container
+        ), // Center
+      ), // SafeArea
+    ); // Scaffold
   }
 
   // ── APP BAR ───────────────────────────────────────────────────────────────
   Widget _buildAppBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         children: [
           GestureDetector(
@@ -153,7 +256,7 @@ class _FavoritPageState extends State<FavoritPage> {
   // ── SEARCH BAR ────────────────────────────────────────────────────────────
   Widget _buildSearchBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
         height: 46,
         decoration: BoxDecoration(
@@ -176,151 +279,168 @@ class _FavoritPageState extends State<FavoritPage> {
     );
   }
 
-  // ── GRID CARD VERSION (Dengan Semua Komponen Lengkap) ──────────────────────
-  Widget _buildFavoritGridCard(Map<String, dynamic> item, int index) {
-    final namaCabang = item['nama_cabang']?.toString() ?? 'Nama Cabang Tidak Diketahui';
-    final fotoCabang = item['gambar']?.toString();
-    final gpsData = item['koordinat_gps']?.toString();
-    
-    String teksJarak = '0 km';
-    if (gpsData != null && gpsData.isNotEmpty) {
-      teksJarak = '1 km';
-    }
+  Widget _buildShopCard({
+    required String idCabang,
+    required String name,
+    String? rating,
+    String? imageUrl,
+    required String address,
+    String deskripsi = '',
+    double? distance,
+    bool isOpen = false,
+    bool isNew = false,
+    bool isFavorit = false,
+    VoidCallback? onFavoritTap,
+  }) {
+    String distanceText = distance != null && distance != double.infinity 
+        ? "${distance.toStringAsFixed(1)} km" 
+        : "- km";
+    String ratingDisplay = rating != null && rating != '0' && rating != '0.0' ? rating : '-';
 
-    const List<String> kategori = ['Disukai', 'Universal', 'Merk'];
-
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A192F),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── 1. Bagian Foto Cabang ──
-          Stack(
-            children: [
-              ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-                child: (fotoCabang != null && fotoCabang.isNotEmpty)
-                    ? Image.network(
-                        fotoCabang,
-                        height: 95, 
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _placeholder(),
-                      )
-                    : _placeholder(),
-              ),
-              // Tombol Love Jingga
-              Positioned(
-                top: 6,
-                right: 6,
-                child: GestureDetector(
-                  onTap: () => _hapusFavorit(item, index),
-                  child: Container(
-                    width: 26,
-                    height: 26,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF020C1B),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.favorite, color: Color(0xFFFF8C00), size: 14),
-                  ),
-                ),
-              ),
-            ],
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CabangDetailPage(idCabang: idCabang),
           ),
-
-          // ── 2. Bagian Chip Kategori (Bisa Di-scroll Horizontal) ──
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: kategori.map((k) {
-                  final isDisukai = k == 'Disukai';
-                  return Container(
-                    margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: isDisukai 
-                          ? const Color(0xFFE91E63).withOpacity(0.15) 
-                          : const Color(0xFF1C2333),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A192F), 
+          borderRadius: BorderRadius.circular(16), 
+          border: Border.all(color: isOpen ? Colors.white10 : Colors.red.withOpacity(0.2)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Stack(
+                  children: [
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isDisukai 
-                            ? const Color(0xFFE91E63).withOpacity(0.4) 
-                            : Colors.white12,
+                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white10,
+                          image: imageUrl != null && imageUrl.isNotEmpty ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover) : null,
+                        ),
+                        child: imageUrl == null || imageUrl.isEmpty ? const Icon(Icons.image_outlined, color: Colors.grey) : null,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isDisukai) ...[
-                          const Icon(Icons.favorite, color: Color(0xFFE91E63), size: 9),
-                          const SizedBox(width: 2),
-                        ],
-                        Text(
-                          k, 
-                          style: TextStyle(
-                            color: isDisukai ? const Color(0xFFE91E63) : Colors.white60, 
-                            fontSize: 9,
-                          )
+                    // Favorit Button
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: GestureDetector(
+                        onTap: onFavoritTap,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF020C1B).withOpacity(0.9),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isFavorit ? Icons.favorite : Icons.favorite_border,
+                            color: isFavorit ? Colors.red : Colors.white70,
+                            size: 16,
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                  );
-                }).toList(),
+                  // Status Badge
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isOpen ? Colors.green.withOpacity(0.9) : Colors.red.withOpacity(0.9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isOpen ? Icons.check_circle_rounded : Icons.block_rounded,
+                            size: 10,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            isOpen ? "Buka" : "Tutup",
+                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-
-          // ── 3. Bagian Informasi Nama & Detail Jarak ──
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 10, bottom: 12, top: 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    namaCabang,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
+                  if (isNew) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E6AFB),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        "Baru",
+                        style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.location_on, color: Colors.grey, size: 12),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(address, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 10)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: 36,
+                    child: Text(
+                      deskripsi.isNotEmpty ? deskripsi : '',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white60, fontSize: 9),
                     ),
                   ),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 12),
+                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 15),
+                      Text(" $ratingDisplay", style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      const Spacer(),
+                      const Icon(Icons.location_on, color: Colors.grey, size: 12),
                       const SizedBox(width: 2),
-                      const Text('4.5', style: TextStyle(color: Colors.white70, fontSize: 10)),
-                      const SizedBox(width: 4),
-                      const Text('|', style: TextStyle(color: Colors.white24, fontSize: 10)),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.location_on, color: Colors.grey, size: 11),
-                      const SizedBox(width: 2),
-                      Expanded(
-                        child: Text(
-                          teksJarak,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.grey, fontSize: 10),
-                        ),
-                      ),
+                      Text(distanceText, style: const TextStyle(color: Colors.grey, fontSize: 11)),
                     ],
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -348,15 +468,6 @@ class _FavoritPageState extends State<FavoritPage> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _placeholder() {
-    return Container(
-      height: 95,
-      width: double.infinity,
-      color: const Color(0xFF1C2333),
-      child: const Icon(Icons.store, color: Colors.white24, size: 26),
     );
   }
 }

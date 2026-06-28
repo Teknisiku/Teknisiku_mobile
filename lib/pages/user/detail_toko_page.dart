@@ -45,7 +45,7 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounceTimer;
 
-  final List<String> _filterOptions = ['Terdekat', 'Populer', 'Terbaik', 'Termurah'];
+  final List<String> _filterOptions = ['Terdekat', 'Populer', 'Terbaik', 'Terbaru'];
 
   @override
   void initState() {
@@ -192,10 +192,12 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
               ((b['ulasan_count'] ?? 0) as num)
                   .compareTo((a['ulasan_count'] ?? 0) as num));
           break;
-        case 'Termurah':
-          temp.sort((a, b) =>
-              ((a['harga_mulai'] ?? 0) as num)
-                  .compareTo((b['harga_mulai'] ?? 0) as num));
+        case 'Terbaru':
+          temp.sort((a, b) {
+            final t1 = DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime(2000);
+            final t2 = DateTime.tryParse(b['created_at']?.toString() ?? '') ?? DateTime(2000);
+            return t2.compareTo(t1);
+          });
           break;
         case 'Terdekat':
           temp.sort((a, b) {
@@ -553,10 +555,20 @@ class _DetailTokoPageState extends State<DetailTokoPage> {
           final status = _statusMap[idCabang];
           final isOpen = status?['is_open'] == true;
 
+          bool isNew = false;
+          final createdStr = cabang['created_at']?.toString();
+          if (createdStr != null && createdStr.isNotEmpty) {
+            final createdDate = DateTime.tryParse(createdStr);
+            if (createdDate != null) {
+              isNew = DateTime.now().difference(createdDate).inDays <= 7;
+            }
+          }
+
           return _CabangCard(
             cabang: cabang,
             isFavorit: isFav,
             isOpen: isOpen,
+            isNew: isNew,
             onFavoritTap: () => _onToggleFavorit(idCabang),
           );
         },
@@ -569,12 +581,14 @@ class _CabangCard extends StatelessWidget {
   final Map<String, dynamic> cabang;
   final bool isFavorit;
   final bool isOpen;
+  final bool isNew;
   final VoidCallback onFavoritTap;
 
   const _CabangCard({
     required this.cabang,
     required this.isFavorit,
     required this.isOpen,
+    required this.isNew,
     required this.onFavoritTap,
   });
 
@@ -707,6 +721,13 @@ class _CabangCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (isNew)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xFF1E6AFB), borderRadius: BorderRadius.circular(4)),
+                      child: const Text("Baru", style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
+                    ),
                   Text(nama,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

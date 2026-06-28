@@ -416,42 +416,111 @@ class InvoiceDetailPage extends StatefulWidget {
 }
 
 class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
-  late Future<Map<String, dynamic>?> _detailFuture;
+  Map<String, dynamic>? _transaksiData;
+  bool _isLoading = true;
   StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _layananSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _produkSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _notifSub;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
     _refreshDetail();
     _setupRealtime();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && !_isUpdating && !_isProcessingPayment) {
+        _refreshDetail(silent: true);
+      }
+    });
   }
 
   @override
   void dispose() {
     _transaksiSub?.cancel();
+    _layananSub?.cancel();
+    _produkSub?.cancel();
+    _notifSub?.cancel();
+    _pollingTimer?.cancel();
     super.dispose();
   }
 
   void _setupRealtime() {
+    // Fungsi bantuan untuk refresh & memunculkan snackbar (debounce sederhana bisa ditambahkan jika perlu)
+    void onRealtimeUpdate(String source) {
+      if (mounted) {
+        _refreshDetail();
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Memperbarui data pesanan...'),
+            backgroundColor: const Color(0xFFFF8C00),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+
     try {
       _transaksiSub = Supabase.instance.client
           .from('transaksi')
           .stream(primaryKey: ['id_transaksi'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _refreshDetail();
-          });
+          .listen((_) => onRealtimeUpdate('transaksi'));
     } catch (e) {
       debugPrint('Realtime stream transaksi tidak tersedia: $e');
     }
+
+    try {
+      _layananSub = Supabase.instance.client
+          .from('layanan_servis')
+          .stream(primaryKey: ['id'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) => onRealtimeUpdate('layanan'));
+    } catch (e) {
+      debugPrint('Realtime stream layanan_servis tidak tersedia: $e');
+    }
+
+    try {
+      _produkSub = Supabase.instance.client
+          .from('detail_transaksi')
+          .stream(primaryKey: ['id'])
+          .eq('id_transaksi', widget.idTransaksi)
+          .listen((_) => onRealtimeUpdate('produk'));
+    } catch (e) {
+      debugPrint('Realtime stream detail_transaksi tidak tersedia: $e');
+    }
+
+    // Mendengarkan juga dari tabel notifikasi sebagai trigger backup realtime
+    try {
+      final userId = AuthService.currentUserProfile?['id_user']?.toString();
+      if (userId != null) {
+        _notifSub = Supabase.instance.client
+            .from('notifikasi')
+            .stream(primaryKey: ['id'])
+            .eq('id_user', userId)
+            .listen((_) => onRealtimeUpdate('notifikasi'));
+      }
+    } catch (e) {
+      debugPrint('Realtime stream notifikasi tidak tersedia: $e');
+    }
   }
 
-  void _refreshDetail() {
-    setState(() {
-      _detailFuture = DetailInvoiceService().getDetailInvoice(
-        widget.idTransaksi,
-      );
-    });
+  Future<void> _refreshDetail({bool silent = false}) async {
+    if (!silent && _transaksiData == null) {
+      if (mounted) setState(() => _isLoading = true);
+    }
+    final data = await DetailInvoiceService().getDetailInvoice(
+      widget.idTransaksi,
+    );
+    if (mounted) {
+      setState(() {
+        _transaksiData = data;
+        _isLoading = false;
+      });
+    }
   }
 
   static const List<Map<String, String>> _statusSteps = [
@@ -491,56 +560,55 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     setState(() => _isUpdating = true);
 
     try {
-      // Jika pembatalan, panggil API Gateway supaya backend dapat mereset status perangkat/pengguna
-      if (statusBaru == 'dibatalkan') {
-        final token = AuthService.accessToken?.replaceAll('"', '').trim();
-        if (token == null) throw Exception('Token tidak ditemukan');
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      if (token == null) throw Exception('Token tidak ditemukan');
 
-        final uri = Uri.parse(
-          '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}',
+      final uri = Uri.parse(
+        '${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}',
+      );
+      final resp = await http
+          .patch(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({'status_servis': statusBaru}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200) {
+        final err = resp.body.isNotEmpty
+            ? resp.body
+            : 'HTTP ${resp.statusCode}';
+        throw Exception('Gagal mengupdate transaksi: $err');
+      }
+
+      if (mounted) {
+        String pesan = 'Status berhasil diperbarui';
+        Color warna = Colors.green;
+        
+        if (statusBaru == 'dibatalkan') {
+          pesan = 'Pesanan berhasil dibatalkan';
+          warna = Colors.red;
+        } else if (statusBaru == 'dikerjakan') {
+          pesan = 'Perubahan biaya ditolak';
+          warna = const Color(0xFFE53935);
+        } else if (statusBaru == 'dalam antrian') {
+          pesan = 'Penawaran berhasil disetujui';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(pesan),
+            backgroundColor: warna,
+          ),
         );
-        final resp = await http
-            .patch(
-              uri,
-              headers: {
-                'Authorization': 'Bearer $token',
-                'Content-Type': 'application/json',
-              },
-              body: json.encode({'status_servis': statusBaru}),
-            )
-            .timeout(const Duration(seconds: 10));
-
-        if (resp.statusCode != 200) {
-          final err = resp.body.isNotEmpty
-              ? resp.body
-              : 'HTTP ${resp.statusCode}';
-          throw Exception('Gagal membatalkan transaksi: $err');
-        }
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Pesanan berhasil dibatalkan'),
-              backgroundColor: Colors.red,
-            ),
-          );
+        
+        if (statusBaru == 'dibatalkan') {
           Navigator.pop(context, true);
-        }
-      } else {
-        // Untuk update lain tetap pakai Supabase langsung
-        await Supabase.instance.client
-            .from('transaksi')
-            .update({'status_servis': statusBaru})
-            .eq('id_transaksi', widget.idTransaksi);
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Penawaran berhasil disetujui'),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context, true);
+        } else {
+          _refreshDetail();
         }
       }
     } catch (e) {
@@ -628,7 +696,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
               backgroundColor: Colors.green,
             ),
           );
-          Navigator.pop(context, true);
+          _refreshDetail();
         }
       } else {
         throw Exception("Gagal menghubungi server");
@@ -679,53 +747,55 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       builder: (context) {
         return Container(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "Pilih Metode Pembayaran",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  "Pilih Metode Pembayaran",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                "Pilih metode pembayaran yang tersedia",
-                style: TextStyle(color: Colors.white54, fontSize: 12),
-              ),
-              const SizedBox(height: 20),
-              ...methods.map((m) {
-                IconData icon = Icons.payments_rounded;
-                String label =
-                    "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
-                if (m['jenis_pembayaran'] == 'QRIS')
-                  icon = Icons.qr_code_scanner_rounded;
-                if (m['jenis_pembayaran'] == 'VA')
-                  icon = Icons.account_balance_rounded;
+                const SizedBox(height: 8),
+                const Text(
+                  "Pilih metode pembayaran yang tersedia",
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                ...methods.map((m) {
+                  IconData icon = Icons.payments_rounded;
+                  String label =
+                      "${m['jenis_pembayaran']} (${m['nama_penyedia']})";
+                  if (m['jenis_pembayaran'] == 'QRIS')
+                    icon = Icons.qr_code_scanner_rounded;
+                  if (m['jenis_pembayaran'] == 'VA')
+                    icon = Icons.account_balance_rounded;
 
-                return ListTile(
-                  leading: Icon(icon, color: const Color(0xFFFF8C00)),
-                  title: Text(
-                    label,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  subtitle: Text(
-                    m['jenis_pembayaran'] == 'Cash'
-                        ? "Bayar langsung di toko"
-                        : "Pembayaran online",
-                    style: const TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                  onTap: () => Navigator.pop(context, m),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                );
-              }),
-              const SizedBox(height: 8),
-            ],
+                  return ListTile(
+                    leading: Icon(icon, color: const Color(0xFFFF8C00)),
+                    title: Text(
+                      label,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      m['jenis_pembayaran'] == 'Cash'
+                          ? "Bayar langsung di toko"
+                          : "Pembayaran online",
+                      style: const TextStyle(color: Colors.white38, fontSize: 11),
+                    ),
+                    onTap: () => Navigator.pop(context, m),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         );
       },
@@ -736,13 +806,35 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     final String jenis = selected['jenis_pembayaran']?.toString() ?? '';
     final String penyedia = selected['nama_penyedia']?.toString() ?? '';
 
-    // Update metode_bayar di database
+    // Update metode_bayar di database menggunakan API Gateway
     try {
-      await Supabase.instance.client
-          .from('transaksi')
-          .update({'metode_bayar': '$jenis - $penyedia'})
-          .eq('id_transaksi', widget.idTransaksi);
-    } catch (_) {}
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      if (token == null) throw Exception('Token tidak ditemukan');
+
+      final uri = Uri.parse('${dotenv.env['GATEWAY_URL']}/transaksi/${widget.idTransaksi}');
+      final resp = await http.patch(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({'metode_bayar': '$jenis - $penyedia'}),
+      ).timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200) {
+        throw Exception("Server mengembalikan status ${resp.statusCode}: ${resp.body}");
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Gagal menyimpan metode pembayaran: $e"),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
 
     if (jenis == 'Cash' || penyedia == 'Cash') {
       if (!mounted) return;
@@ -819,7 +911,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101D35),
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           title,
           style: const TextStyle(
@@ -861,25 +954,41 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     return Scaffold(
       backgroundColor: const Color(0xFF020C1B),
       appBar: AppBar(
-        title: const Text("Detail Invoice"),
-        backgroundColor: const Color(0xFF020C1B),
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        leadingWidth: 64,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 20, top: 8, bottom: 8),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white12),
+              color: const Color(0xFF0A192F),
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 14),
+              onPressed: () => Navigator.pop(context),
+              padding: EdgeInsets.zero,
+            ),
+          ),
+        ),
+        title: const Text(
+          "Detail Invoice",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        centerTitle: false,
       ),
       body: RefreshIndicator(
         color: const Color(0xFFFF8C00),
         backgroundColor: const Color(0xFF020C1B),
         onRefresh: () async {
-          _refreshDetail();
-          await _detailFuture;
+          await _refreshDetail(silent: false);
         },
-        child: FutureBuilder<Map<String, dynamic>?>(
-          future: _detailFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final data = snapshot.data;
+        child: _isLoading && _transaksiData == null
+            ? const Center(child: CircularProgressIndicator())
+            : Builder(
+                builder: (context) {
+                  final data = _transaksiData;
             if (data == null) {
               return const SingleChildScrollView(
                 physics: AlwaysScrollableScrollPhysics(),
@@ -1335,10 +1444,11 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                             item['nama']?.toString() ?? 'Layanan';
                         final String tipe = item['tipe']?.toString() ?? '';
                         final String harga = _formatRupiah(item['harga']);
+                        final bool? isVerify = item['is_verify'] != null ? item['is_verify'] as bool : null;
                         final String label = tipe == 'produk'
                             ? "$nama (produk)"
                             : nama;
-                        return _buildRincianRow(label, "Rp $harga");
+                        return _buildRincianRow(label, "Rp $harga", isVerify: isVerify);
                       }),
                     const Divider(color: Colors.white24, height: 24),
 
@@ -1494,7 +1604,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF101D35),
+                      color: const Color(0xFF0A192F),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: Colors.white10),
                     ),
@@ -1607,6 +1717,36 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
     // ── KHUSUS: Menunggu Pembayaran (Pengguna memilih metode & bayar) ──
     if (statusServis == 'menunggu pembayaran') {
+      final String? currentMetodeBayar = data['metode_bayar']?.toString().toLowerCase();
+      
+      if (currentMetodeBayar != null && (currentMetodeBayar.contains('cash') || currentMetodeBayar.contains('tunai'))) {
+        return Container(
+          padding: const EdgeInsets.all(20),
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFF8C00).withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFFF8C00).withValues(alpha: 0.3)),
+          ),
+          child: const Column(
+            children: [
+              Icon(Icons.access_time_filled, color: Color(0xFFFF8C00), size: 40),
+              SizedBox(height: 12),
+              Text(
+                "Menunggu Konfirmasi Teknisi",
+                style: TextStyle(color: Color(0xFFFF8C00), fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 8),
+              Text(
+                "Anda telah memilih pembayaran Tunai (Cash). Silakan lakukan pembayaran di toko. Teknisi akan mengonfirmasi pembayaran Anda.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+              ),
+            ],
+          ),
+        );
+      }
+
       return Column(
         children: [
           Container(
@@ -1989,253 +2129,313 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
+            final String ratingText;
+            switch (rating) {
+              case 1:
+                ratingText = "Sangat Buruk";
+                break;
+              case 2:
+                ratingText = "Buruk";
+                break;
+              case 3:
+                ratingText = "Cukup";
+                break;
+              case 4:
+                ratingText = "Puas";
+                break;
+              case 5:
+                ratingText = "Sangat Puas";
+                break;
+              default:
+                ratingText = "Pilih Rating Bintang";
+            }
+
             return Container(
               padding: EdgeInsets.only(
                 left: 24,
                 right: 24,
-                top: 24,
+                top: 12,
                 bottom: MediaQuery.of(context).viewInsets.bottom + 24,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isEdit ? "Ubah Ulasan" : "Beri Ulasan",
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                  // Drag Handle Indicator
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 20),
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Rating",
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 8),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(5, (i) {
-                      return IconButton(
-                        icon: Icon(
-                          i < rating ? Icons.star : Icons.star_border,
-                          color: const Color(0xFFFF8C00),
-                          size: 36,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        isEdit ? "Ubah Ulasan" : "Beri Ulasan",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
-                        onPressed: isSubmitting
-                            ? null
-                            : () => setSheetState(() => rating = i + 1),
-                      );
-                    }),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(ctx),
+                        child: const Icon(Icons.close, color: Colors.white60, size: 20),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                   const Text(
-                    "Komentar",
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                    "Bagaimana kualitas pelayanan kami?",
+                    style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 12),
+                  
+                  // Star selection box
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF020C1B),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(5, (i) {
+                            return IconButton(
+                              icon: Icon(
+                                i < rating ? Icons.star : Icons.star_border,
+                                color: const Color(0xFFFF8C00),
+                                size: 40,
+                              ),
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () => setSheetState(() => rating = i + 1),
+                            );
+                          }),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          ratingText,
+                          style: TextStyle(
+                            color: rating == 0 ? Colors.white30 : const Color(0xFFFF8C00),
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 20),
+                  const Text(
+                    "Komentar Anda",
+                    style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: commentController,
                     enabled: !isSubmitting,
                     maxLines: 3,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
-                      hintText: "Tulis komentar Anda...",
-                      hintStyle: const TextStyle(color: Colors.white38),
+                      hintText: "Bagikan pengalaman Anda tentang layanan ini...",
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
                       filled: true,
-                      fillColor: const Color(0xFF101D35),
+                      fillColor: const Color(0xFF020C1B),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(color: Colors.white10),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(color: Colors.white10),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(color: Color(0xFF1E6AFB), width: 1.5),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      const Text(
-                        "Foto",
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                  
+                  const SizedBox(height: 20),
+                  const Text(
+                    "Foto Pendukung (Opsional)",
+                    style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 8),
+                  
+                  // Wide modern image uploader
+                  if (imageUrl != null)
+                    Container(
+                      height: 140,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white12),
+                        image: DecorationImage(
+                          image: NetworkImage(imageUrl!),
+                          fit: BoxFit.cover,
+                        ),
                       ),
-                      const Spacer(),
-                      if (imageUrl != null)
-                        Stack(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                imageUrl!,
-                                height: 60,
-                                width: 60,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            Positioned(
-                              top: -4,
-                              right: -4,
-                              child: GestureDetector(
-                                onTap: isSubmitting
-                                    ? null
-                                    : () =>
-                                          setSheetState(() => imageUrl = null),
-                                child: const CircleAvatar(
-                                  radius: 10,
-                                  backgroundColor: Colors.red,
-                                  child: Icon(
-                                    Icons.close,
-                                    size: 12,
-                                    color: Colors.white,
-                                  ),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: GestureDetector(
+                              onTap: isSubmitting
+                                  ? null
+                                  : () => setSheetState(() => imageUrl = null),
+                              child: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: const BoxDecoration(
+                                  color: Colors.black54,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: Colors.redAccent,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      if (imageUrl == null)
-                        GestureDetector(
-                          onTap: isSubmitting || isUploading
-                              ? null
-                              : () async {
-                                  // Show modal to choose gallery/camera
-                                  showModalBottomSheet(
-                                    context: context,
-                                    backgroundColor: const Color(0xFF0A192F),
-                                    shape: const RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(16),
-                                      ),
-                                    ),
-                                    builder: (ctx2) {
-                                      return SafeArea(
-                                        child: Wrap(
-                                          children: [
-                                            ListTile(
-                                              leading: const Icon(
-                                                Icons.photo_library,
-                                                color: Colors.white,
-                                              ),
-                                              title: const Text(
-                                                "Galeri",
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                              onTap: () async {
-                                                Navigator.pop(ctx2);
-                                                setSheetState(
-                                                  () => isUploading = true,
-                                                );
-                                                final picker = ImagePicker();
-                                                final picked = await picker
-                                                    .pickImage(
-                                                      source:
-                                                          ImageSource.gallery,
-                                                      maxWidth: 1200,
-                                                      imageQuality: 80,
-                                                    );
-                                                if (picked == null) {
-                                                  setSheetState(
-                                                    () => isUploading = false,
-                                                  );
-                                                  return;
-                                                }
-                                                try {
-                                                  final uploadedUrl =
-                                                      await _uploadReviewImage(
-                                                        picked.path,
-                                                      );
-                                                  if (uploadedUrl != null)
-                                                    setSheetState(
-                                                      () => imageUrl =
-                                                          uploadedUrl,
-                                                    );
-                                                } finally {
-                                                  setSheetState(
-                                                    () => isUploading = false,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                            ListTile(
-                                              leading: const Icon(
-                                                Icons.camera_alt,
-                                                color: Colors.white,
-                                              ),
-                                              title: const Text(
-                                                "Kamera",
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                              onTap: () async {
-                                                Navigator.pop(ctx2);
-                                                setSheetState(
-                                                  () => isUploading = true,
-                                                );
-                                                final picker = ImagePicker();
-                                                final picked = await picker
-                                                    .pickImage(
-                                                      source:
-                                                          ImageSource.camera,
-                                                      maxWidth: 1200,
-                                                      imageQuality: 80,
-                                                    );
-                                                if (picked == null) {
-                                                  setSheetState(
-                                                    () => isUploading = false,
-                                                  );
-                                                  return;
-                                                }
-                                                try {
-                                                  final uploadedUrl =
-                                                      await _uploadReviewImage(
-                                                        picked.path,
-                                                      );
-                                                  if (uploadedUrl != null)
-                                                    setSheetState(
-                                                      () => imageUrl =
-                                                          uploadedUrl,
-                                                    );
-                                                } finally {
-                                                  setSheetState(
-                                                    () => isUploading = false,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                          ],
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    GestureDetector(
+                      onTap: isSubmitting || isUploading
+                          ? null
+                          : () async {
+                              showModalBottomSheet(
+                                context: context,
+                                backgroundColor: const Color(0xFF0A192F),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                                ),
+                                builder: (ctx2) {
+                                  return SafeArea(
+                                    child: Wrap(
+                                      children: [
+                                        ListTile(
+                                          leading: const Icon(Icons.photo_library, color: Colors.white),
+                                          title: const Text("Galeri Foto", style: TextStyle(color: Colors.white)),
+                                          onTap: () async {
+                                            Navigator.pop(ctx2);
+                                            setSheetState(() => isUploading = true);
+                                            final picker = ImagePicker();
+                                            final picked = await picker.pickImage(
+                                              source: ImageSource.gallery,
+                                              maxWidth: 1200,
+                                              imageQuality: 80,
+                                            );
+                                            if (picked == null) {
+                                              setSheetState(() => isUploading = false);
+                                              return;
+                                            }
+                                            try {
+                                              final uploadedUrl = await _uploadReviewImage(picked.path);
+                                              if (uploadedUrl != null) {
+                                                setSheetState(() => imageUrl = uploadedUrl);
+                                              }
+                                            } finally {
+                                              setSheetState(() => isUploading = false);
+                                            }
+                                          },
                                         ),
-                                      );
-                                    },
+                                        ListTile(
+                                          leading: const Icon(Icons.camera_alt, color: Colors.white),
+                                          title: const Text("Kamera", style: TextStyle(color: Colors.white)),
+                                          onTap: () async {
+                                            Navigator.pop(ctx2);
+                                            setSheetState(() => isUploading = true);
+                                            final picker = ImagePicker();
+                                            final picked = await picker.pickImage(
+                                              source: ImageSource.camera,
+                                              maxWidth: 1200,
+                                              imageQuality: 80,
+                                            );
+                                            if (picked == null) {
+                                              setSheetState(() => isUploading = false);
+                                              return;
+                                            }
+                                            try {
+                                              final uploadedUrl = await _uploadReviewImage(picked.path);
+                                              if (uploadedUrl != null) {
+                                                setSheetState(() => imageUrl = uploadedUrl);
+                                              }
+                                            } finally {
+                                              setSheetState(() => isUploading = false);
+                                            }
+                                          },
+                                        ),
+                                      ],
+                                    ),
                                   );
                                 },
-                          child: Container(
-                            height: 60,
-                            width: 60,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF101D35),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.white24),
-                            ),
-                            child: isUploading
-                                ? const Center(
-                                    child: SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.camera_alt_outlined,
-                                    color: Colors.white38,
-                                  ),
-                          ),
+                              );
+                            },
+                      child: Container(
+                        height: 100,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF020C1B),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.white10),
                         ),
-                    ],
-                  ),
+                        child: isUploading
+                            ? const Center(
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: Color(0xFFFF8C00),
+                                  ),
+                                ),
+                              )
+                            : Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.add_a_photo_outlined,
+                                    color: const Color(0xFFFF8C00).withOpacity(0.8),
+                                    size: 28,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    "Ambil atau Unggah Foto",
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  const Text(
+                                    "Format JPG, PNG (Maks 2MB)",
+                                    style: TextStyle(
+                                      color: Colors.white30,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
@@ -2246,8 +2446,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                             ? Colors.grey
                             : const Color(0xFFFF8C00),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(16),
                         ),
+                        elevation: 0,
                       ),
                       onPressed: (rating == 0 || isSubmitting)
                           ? null
@@ -2265,9 +2466,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                                 if (mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text(
-                                        'Gagal menyimpan ulasan: $e',
-                                      ),
+                                      content: Text('Gagal menyimpan ulasan: $e'),
                                       backgroundColor: Colors.red,
                                     ),
                                   );
@@ -2298,6 +2497,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                     ),
                   ),
                 ],
+              ),
               ),
             );
           },
@@ -2390,7 +2590,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101D35),
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Hapus Ulasan',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -2493,8 +2694,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     width: double.infinity,
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: const Color(0xFF101D35),
+      color: const Color(0xFF0A192F),
       borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Colors.white10),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2510,7 +2712,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
   }) {
     final Color color = isError
         ? Colors.red
-        : (active ? Colors.blue : Colors.grey.shade600);
+        : (active ? const Color(0xFF1E6AFB) : Colors.grey.shade600);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -2541,13 +2743,13 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.15),
+                color: const Color(0xFF1E6AFB).withOpacity(0.15),
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: Colors.blue.withOpacity(0.4)),
+                border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.4)),
               ),
               child: const Text(
                 "Saat ini",
-                style: TextStyle(color: Colors.blue, fontSize: 10),
+                style: TextStyle(color: Color(0xFF1E6AFB), fontSize: 10),
               ),
             ),
         ],
@@ -2568,11 +2770,12 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF101D35) : const Color(0xFF1A1A2E),
-          border: active
-              ? Border.all(color: const Color(0xFF1E6AFB), width: 1.5)
-              : null,
-          borderRadius: BorderRadius.circular(8),
+          color: active ? const Color(0xFF0A192F) : const Color(0xFF020C1B),
+          border: Border.all(
+            color: active ? const Color(0xFF1E6AFB) : Colors.white10,
+            width: 1.5,
+          ),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           children: [
@@ -2630,16 +2833,44 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     );
   }
 
-  Widget _buildRincianRow(String title, String val, {bool isBold = false}) =>
+  Widget _buildRincianRow(String title, String val, {bool isBold = false, bool? isVerify}) =>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (isVerify != null) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isVerify ? Colors.green.withOpacity(0.15) : Colors.orange.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: isVerify ? Colors.green.withOpacity(0.4) : Colors.orange.withOpacity(0.4),
+                        ),
+                      ),
+                      child: Text(
+                        isVerify ? 'Disetujui' : 'Belum Disetujui',
+                        style: TextStyle(
+                          color: isVerify ? Colors.greenAccent : Colors.orangeAccent,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(width: 12),
@@ -2711,13 +2942,27 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         color: backgroundColor,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: textColor,
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: textColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ),
     );
   }

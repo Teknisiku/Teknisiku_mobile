@@ -203,6 +203,38 @@ class TeknisiService {
         }
       }
 
+      // 5. MENGHITUNG JUMLAH PESANAN SELESAI
+      int jumlahOrderSelesai = 0;
+      final String idTeknisiReal = teknisiRaw['id_teknisi']?.toString() ?? '';
+      
+      try {
+        // Coba via API Gateway terlebih dahulu untuk bypass RLS
+        final token = AuthService.accessToken;
+        if (token != null) {
+          final cleanToken = token.replaceAll('"', '').trim();
+          final responseGateway = await http.get(
+            Uri.parse("$gatewayUrl/transaksi/riwayat-teknisi"),
+            headers: {'Authorization': 'Bearer $cleanToken'},
+          );
+          if (responseGateway.statusCode == 200) {
+            final List<dynamic> dataGateway = json.decode(responseGateway.body);
+            jumlahOrderSelesai = dataGateway.length;
+          }
+        }
+
+        // Fallback: Jika gateway belum berhasil, coba via Supabase langsung
+        if (jumlahOrderSelesai == 0) {
+          final resCount = await _supabase
+              .from('transaksi')
+              .select('id_transaksi')
+              .eq('id_teknisi', idTeknisiReal)
+              .eq('status_servis', 'selesai');
+          jumlahOrderSelesai = resCount.length;
+        }
+      } catch (e) {
+        debugPrint("ℹ️ Gagal menghitung pesanan selesai: $e");
+      }
+
       // GABUNGKAN SELURUH HASIL QUERY MENJADI SATU MAP SIAP PAKAI DI UI
       return {
         ...Map<String, dynamic>.from(teknisiRaw),
@@ -213,6 +245,7 @@ class TeknisiService {
         '_cabang': cabangRaw,
         'jam_operasional_list': jamOperasionalList, // Data 7 hari asli dikirim ke UI
         'jam_operasional_formatted': jamOperasionalFormatted, 
+        'jumlah_order_selesai': jumlahOrderSelesai,
       };
     } catch (e) {
       debugPrint("❌ [getDetailTeknisi] Exception Fatal Utama: $e");

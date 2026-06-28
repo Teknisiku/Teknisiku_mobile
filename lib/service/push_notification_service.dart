@@ -70,27 +70,40 @@ class PushNotificationService {
 
   static Future<void> updateToken() async {
     try {
-      String? token = await _firebaseMessaging.getToken();
+      print("[FCM DEBUG] Mulai mengambil token FCM...");
+      String? token = await _firebaseMessaging.getToken().timeout(const Duration(seconds: 10), onTimeout: () {
+        print("[FCM DEBUG] TIMEOUT saat mengambil token FCM!");
+        return null;
+      });
+
       if (token != null) {
-        print("FCM Token: $token");
+        print("[FCM DEBUG] Berhasil dapat token: $token");
         await _sendTokenToBackend(token);
+      } else {
+        print("[FCM DEBUG] Token FCM bernilai NULL. (Bisa karena Google Play Services bermasalah atau emulator tidak support)");
       }
 
       // Listen to token refreshes
       _firebaseMessaging.onTokenRefresh.listen((newToken) async {
+        print("[FCM DEBUG] Token refresh terdeteksi: $newToken");
         await _sendTokenToBackend(newToken);
       });
     } catch (e) {
-      print("Error getting FCM token: $e");
+      print("[FCM DEBUG] Error mendapatkan FCM token: $e");
     }
   }
 
   static Future<void> _sendTokenToBackend(String fcmToken) async {
     try {
+      print("[FCM DEBUG] Mempersiapkan kirim token ke backend...");
       final authToken = AuthService.accessToken?.replaceAll('"', '').trim();
-      if (authToken == null) return;
+      if (authToken == null) {
+        print("[FCM DEBUG] Gagal kirim: Auth Token (akses token user) bernilai NULL!");
+        return;
+      }
 
       final String gatewayUrl = "${dotenv.env['GATEWAY_URL']}/notifikasi/update-fcm";
+      print("[FCM DEBUG] Mengirim ke: $gatewayUrl");
       
       final response = await http.post(
         Uri.parse(gatewayUrl),
@@ -99,15 +112,15 @@ class PushNotificationService {
           'Authorization': 'Bearer $authToken',
         },
         body: jsonEncode({'fcm_token': fcmToken}),
-      );
+      ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        print("FCM Token successfully updated on backend");
+        print("[FCM DEBUG] Sukses update FCM Token di backend!");
       } else {
-        print("Failed to update FCM Token: ${response.statusCode} - ${response.body}");
+        print("[FCM DEBUG] Gagal update di backend. Status: ${response.statusCode} - Body: ${response.body}");
       }
     } catch (e) {
-      print("Error sending FCM token to backend: $e");
+      print("[FCM DEBUG] Exception saat mengirim token ke backend: $e");
     }
   }
 }

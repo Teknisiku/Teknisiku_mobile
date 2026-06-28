@@ -18,6 +18,7 @@ class _TeknisiAntrianPageState extends State<TeknisiAntrianPage> {
 
   String _searchQuery = '';
   String _filterAntrian = 'semua';
+  String _filterStatus = 'semua';
 
   static const Map<String, String> _statusLabel = {
     'menunggu':                  'Menunggu Antrian',
@@ -53,6 +54,10 @@ class _TeknisiAntrianPageState extends State<TeknisiAntrianPage> {
       if (_filterAntrian != 'semua') {
         final tipe = (trx['tipe_antrian'] ?? '').toString().toLowerCase();
         if (tipe != _filterAntrian) return false;
+      }
+      if (_filterStatus != 'semua') {
+        final status = (trx['status_servis'] ?? '').toString().toLowerCase().trim();
+        if (status != _filterStatus) return false;
       }
       if (_searchQuery.isNotEmpty) {
         final nama = (trx['pengguna']?['nama'] ?? '').toString().toLowerCase();
@@ -167,7 +172,7 @@ class _TeknisiAntrianPageState extends State<TeknisiAntrianPage> {
             ),
           ),
 
-          // ── Filter Chip
+          // ── Filter Chip: Tipe Antrian
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(children: [
@@ -177,6 +182,29 @@ class _TeknisiAntrianPageState extends State<TeknisiAntrianPage> {
               const SizedBox(width: 8),
               _buildFilterChip('Express', 'express'),
             ]),
+          ),
+
+          // ── Filter Chip: Status Servis
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 0, 4),
+            child: SizedBox(
+              height: 32,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                children: [
+                  _buildStatusChip('Semua Status', 'semua'),
+                  const SizedBox(width: 8),
+                  ..._statusLabel.entries.expand(
+                    (e) => [
+                      _buildStatusChip(e.value, e.key),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                  const SizedBox(width: 8), // padding kanan
+                ],
+              ),
+            ),
           ),
 
           // ── List
@@ -525,6 +553,34 @@ class _TeknisiAntrianPageState extends State<TeknisiAntrianPage> {
             color: active ? Colors.white : Colors.white54,
             fontWeight: active ? FontWeight.bold : FontWeight.normal,
             fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusChip(String label, String value) {
+    final bool active = _filterStatus == value;
+    final Color warna =
+        value == 'semua' ? const Color(0xFFFF8C00) : _statusColor(value);
+    return GestureDetector(
+      onTap: () => setState(() => _filterStatus = value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? warna.withOpacity(0.18) : const Color(0xFF101D35),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active ? warna.withOpacity(0.7) : Colors.white12,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? warna : Colors.white54,
+            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+            fontSize: 12,
           ),
         ),
       ),

@@ -69,6 +69,36 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
+  Future<bool> _checkActiveTransaction() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      // Cek Transaksi Aktif
+      final trxResponse = await _authService.supabase
+          .from('transaksi')
+          .select('id_transaksi')
+          .eq('id_user', userId)
+          .not('status_servis', 'in', '("selesai","dibatalkan","ditolak")')
+          .limit(1)
+          .maybeSingle();
+          
+      // Cek Perangkat Aktif (selain normal, selesai, dibatalkan)
+      final deviceResponse = await _authService.supabase
+          .from('perangkat')
+          .select('id_perangkat')
+          .eq('id_user', userId)
+          .not('status', 'in', '("normal","selesai","dibatalkan")')
+          .limit(1)
+          .maybeSingle();
+      
+      return trxResponse != null || deviceResponse != null;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkActiveTransaction: $e");
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -78,7 +108,7 @@ class _SettingPageState extends State<SettingPage> {
         elevation: 0,
         title: const Text(
           "Profil Saya",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
         ),
         centerTitle: true,
       ),
@@ -115,36 +145,53 @@ class _SettingPageState extends State<SettingPage> {
                 const SizedBox(height: 20),
 
                 // ── HEADER PROFIL ──────────────────────────────────────────────
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundColor: const Color(0xFF1E6AFB),
-                      backgroundImage: avatarUrl != null
-                          ? NetworkImage(avatarUrl)
-                          : null,
-                      child: avatarUrl == null
-                          ? const Icon(
-                              Icons.person,
-                              size: 50,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFF8C00),
-                        shape: BoxShape.circle,
+                GestureDetector(
+                  onTap: () async {
+                    final shouldRefresh = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const UbahProfilPage(),
                       ),
-                      child: const Icon(
-                        Icons.edit,
-                        size: 16,
-                        color: Colors.white,
+                    );
+
+                    if (shouldRefresh == true && mounted) {
+                      setState(() {
+                        _profileFuture = _dashboardService.getUserProfile();
+                      });
+                    }
+                  },
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      CircleAvatar(
+                        radius: 50,
+                        backgroundColor: const Color(0xFF1E6AFB),
+                        backgroundImage: avatarUrl != null
+                            ? NetworkImage(avatarUrl)
+                            : null,
+                        child: avatarUrl == null
+                            ? const Icon(
+                                Icons.person,
+                                size: 50,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
-                    ),
-                  ],
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF8C00),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFF020C1B), width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.edit_rounded,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -158,7 +205,7 @@ class _SettingPageState extends State<SettingPage> {
                 const SizedBox(height: 4),
                 Text(
                   username,
-                  style: const TextStyle(color: Colors.grey, fontSize: 14),
+                  style: const TextStyle(color: Colors.white38, fontSize: 14),
                 ),
 
                 const SizedBox(height: 32),
@@ -222,13 +269,38 @@ class _SettingPageState extends State<SettingPage> {
                     icon: Icons.handshake_rounded,
                     title: "Ajukan Kemitraan",
                     subtitle: "Gabung sebagai Owner Toko atau Teknisi",
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const AjuanPartnershipPage(),
+                    onTap: () async {
+                      showDialog(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (context) => const Center(
+                          child: CircularProgressIndicator(
+                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8C00)),
+                          ),
                         ),
                       );
+
+                      final hasActiveTransaction = await _checkActiveTransaction();
+
+                      if (context.mounted) {
+                        Navigator.pop(context); // Tutup loading
+
+                        if (hasActiveTransaction) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Akses ditolak. Pastikan Anda tidak memiliki pesanan (invoice) atau perangkat yang belum selesai diservis!"),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const AjuanPartnershipPage(),
+                            ),
+                          );
+                        }
+                      }
                     },
                   ),
                   const SizedBox(height: 24),
@@ -339,26 +411,32 @@ class _SettingPageState extends State<SettingPage> {
                 const SizedBox(height: 32),
 
                 // ── LOGOUT BUTTON ──────────────────────────────────────────────
-                SizedBox(
+                Container(
                   width: double.infinity,
-                  child: TextButton.icon(
-                    onPressed: _isLoggingOut ? null : _showLogoutConfirmation,
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      color: Colors.redAccent,
-                    ),
-                    label: const Text(
-                      "Keluar Akun",
-                      style: TextStyle(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.redAccent.withOpacity(0.3)),
+                    color: Colors.redAccent.withOpacity(0.05),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: TextButton.icon(
+                      onPressed: _isLoggingOut ? null : _showLogoutConfirmation,
+                      icon: const Icon(
+                        Icons.logout_rounded,
                         color: Colors.redAccent,
-                        fontWeight: FontWeight.bold,
+                        size: 20,
                       ),
-                    ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: const BorderSide(color: Colors.redAccent),
+                      label: const Text(
+                        "Keluar Akun",
+                        style: TextStyle(
+                          color: Colors.redAccent,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
                     ),
                   ),
@@ -377,8 +455,9 @@ class _SettingPageState extends State<SettingPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
-          "Keluar",
+          "Keluar Akun",
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: const Text(
@@ -474,34 +553,36 @@ class _SettingPageState extends State<SettingPage> {
       decoration: BoxDecoration(
         color: color ?? const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        border: Border.all(color: Colors.white10),
       ),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: const Color(
-              0xFF1E6AFB,
-            ).withValues(alpha: 0.1), // Background ikon biru transparan
-            borderRadius: BorderRadius.circular(10),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ListTile(
+          onTap: onTap,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E6AFB).withOpacity(0.1), // Background ikon biru transparan
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: const Color(0xFF1E6AFB), size: 24),
           ),
-          child: Icon(icon, color: const Color(0xFF1E6AFB), size: 24),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
+          title: Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
           ),
+          subtitle: subtitle != null
+              ? Text(subtitle, style: const TextStyle(color: Colors.white30, fontSize: 12))
+              : null,
+          trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white30, size: 20),
         ),
-        subtitle: subtitle != null
-            ? Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12))
-            : null,
-        trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
       ),
     );
   }
 }
+

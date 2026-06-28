@@ -17,7 +17,7 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
   List<Map<String, dynamic>> _displayedToko = [];
   bool _isLoading = true;
   
-  String _activeFilter = 'Semua'; 
+  String _activeFilter = 'Populer'; 
   String _searchQuery = '';
 
   static const Color _bgColor = Color(0xFF020C1B);
@@ -220,15 +220,21 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
         ),
       );
     }
-    return SliverList(
-      delegate: SliverChildBuilderDelegate(
-        (context, index) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            child: _buildTokoCard(_displayedToko[index]),
-          );
-        },
-        childCount: _displayedToko.length,
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          childAspectRatio: 0.65,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            return _buildTokoCard(_displayedToko[index]);
+          },
+          childCount: _displayedToko.length,
+        ),
       ),
     );
   }
@@ -238,9 +244,12 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
     final namaToko = (toko['nama_toko'] ?? 'Toko').toString();
     final logoUrl = (toko['logo_toko'] ?? '').toString();
     final deskripsi = (toko['deskripsi'] ?? '').toString();
-    final rating = toko['rating'];
+    final ratingVal = toko['rating'];
+    final ratingStr = ratingVal != null && ratingVal.toString() != '0' && ratingVal.toString() != '0.0' ? ratingVal.toString() : '-';
     final reviewCount = toko['review_count'] as int? ?? 0;
     final totalCabang = toko['total_cabang'] as int? ?? 0;
+    final isOpen = toko['is_open'] == true;
+    final totalLayanan = toko['total_layanan'] as int? ?? 0;
 
     return GestureDetector(
       onTap: () {
@@ -260,104 +269,122 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
         decoration: BoxDecoration(
           color: _cardColor,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _borderColor),
+          border: Border.all(color: isOpen ? Colors.white10 : Colors.red.withOpacity(0.2)),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start, // Mengubah ke start agar logo tetap rapi di atas saat card meninggi
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A2E4A),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: logoUrl.isNotEmpty
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(13),
-                        child: Image.network(logoUrl, fit: BoxFit.cover),
-                      )
-                    : Center(
-                        child: Text(
-                          namaToko.isNotEmpty ? namaToko[0].toUpperCase() : 'T',
-                          style: const TextStyle(
-                            color: _accentBlue,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 22,
-                          ),
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Stack(
                   children: [
-                    Text(namaToko,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 4),
-                    
-                    // DESKRIPSI FIX 3 BARIS (Isi sedikit/banyak/kosong tetap setinggi 3 baris)
-                    SizedBox(
-                      height: 12 * 1.3 * 3, // fontSize * height factor * maxLines
-                      child: Text(
-                        deskripsi,
-                        style: const TextStyle(
-                          color: _textSecondary,
-                          fontSize: 12,
-                          height: 1.3,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white10,
+                          image: logoUrl.isNotEmpty ? DecorationImage(image: NetworkImage(logoUrl), fit: BoxFit.cover) : null,
                         ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+                        child: logoUrl.isEmpty ? const Icon(Icons.store, color: Colors.grey, size: 40) : null,
                       ),
                     ),
-                    const SizedBox(height: 8), // Jarak ke bagian rating di bawahnya
-                    
-                    Row(
-                      children: [
-                        Icon(Icons.star_rounded,
-                            color: rating != null ? Colors.amber : _textSecondary,
-                            size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          rating != null
-                              ? '$rating ($reviewCount ulasan)'
-                              : 'Belum ada ulasan',
-                          style: TextStyle(
-                              color: rating != null ? Colors.amber : _textSecondary,
-                              fontSize: 11),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isOpen ? Colors.green.withOpacity(0.9) : Colors.red.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        if (totalCabang > 0) ...[
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 6),
-                            child: Text('•', style: TextStyle(color: _textSecondary)),
-                          ),
-                          Icon(Icons.location_on_outlined, color: _accentBlue, size: 14),
-                          const SizedBox(width: 2),
-                          Text('$totalCabang Cabang',
-                              style: const TextStyle(color: _textSecondary, fontSize: 11)),
-                        ],
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isOpen ? Icons.check_circle_rounded : Icons.block_rounded,
+                              size: 10,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              isOpen ? "Buka" : "Tutup",
+                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _accentBlue.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.storefront, color: Colors.white, size: 10),
+                            const SizedBox(width: 3),
+                            Text(
+                              "$totalCabang Cabang",
+                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(top: 20), // Memberi sedikit offset ke chevron agar center dengan total tinggi card
-                child: Icon(Icons.chevron_right, color: _textSecondary, size: 20),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 10, bottom: 12, top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(namaToko, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.category, color: Colors.grey, size: 12),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text("Jasa & Produk: $totalLayanan", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 10)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: 36,
+                    child: Text(
+                      deskripsi.isNotEmpty ? deskripsi : '',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white60, fontSize: 9),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 15),
+                      Text(" $ratingStr", style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      Text(reviewCount > 0 ? " ($reviewCount ulasan)" : "", style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+
 }

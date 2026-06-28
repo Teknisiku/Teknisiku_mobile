@@ -8,9 +8,11 @@ import 'package:teknisiku/pages/user/detail_toko_page.dart';
 import 'package:teknisiku/pages/user/toko_lengkap.dart';
 import 'package:teknisiku/service/notification_service.dart';
 import 'package:teknisiku/pages/user/notification_page.dart';
+import 'package:teknisiku/pages/user/daftar_cabang.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  final Function(int)? onSwitchTab;
+  const DashboardPage({super.key, this.onSwitchTab});
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -22,7 +24,8 @@ class _DashboardPageState extends State<DashboardPage> {
   String _selectedFilter = "Terdekat";
   late Future<Map<String, dynamic>?> _profileFuture;
   late Future<List<Map<String, dynamic>>> _brandsFuture; 
-  late Future<List<Map<String, dynamic>>> _branchesFuture; 
+  bool _isLoadingBranches = true;
+  List<Map<String, dynamic>> _branchesList = [];
   Position? _currentPosition;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -45,8 +48,20 @@ class _DashboardPageState extends State<DashboardPage> {
   void _initData() {
     _profileFuture = _dashboardService.getUserProfile();
     _brandsFuture = _dashboardService.getGroupedBrands(); 
-    _branchesFuture = _fetchAndProcessBranches();
+    _loadBranches();
     _loadFavoritIds();
+  }
+
+  void _loadBranches() {
+    setState(() => _isLoadingBranches = true);
+    _fetchAndProcessBranches().then((data) {
+      if (mounted) {
+        setState(() {
+          _branchesList = data;
+          _isLoadingBranches = false;
+        });
+      }
+    });
   }
 
   Future<void> _loadFavoritIds() async {
@@ -86,7 +101,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<List<Map<String, dynamic>>> _fetchAndProcessBranches() async {
-    List<Map<String, dynamic>> branches = await _dashboardService.getNearbyBranches(filter: _selectedFilter);
+    List<Map<String, dynamic>> branches = await _dashboardService.getNearbyBranches(filter: _selectedFilter, searchQuery: _searchQuery);
     
     // Ambil status buka/tutup untuk semua cabang
     final statusMap = await _dashboardService.getBranchStatusMap();
@@ -131,6 +146,12 @@ class _DashboardPageState extends State<DashboardPage> {
           double distB = b['distance'] ?? double.infinity;
           return distA.compareTo(distB);
         });
+      } else if (_selectedFilter == "Terbaru") {
+        branches.sort((a, b) {
+          final dateA = DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime(2000);
+          final dateB = DateTime.tryParse(b['created_at']?.toString() ?? '') ?? DateTime(2000);
+          return dateB.compareTo(dateA);
+        });
       }
     }
 
@@ -142,15 +163,30 @@ class _DashboardPageState extends State<DashboardPage> {
     LocationPermission permission;
 
     serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return null;
+    if (!serviceEnabled) {
+      if (mounted && _selectedFilter == "Terdekat") {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Harap aktifkan GPS untuk fitur Terdekat')));
+      }
+      return null;
+    }
 
     permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return null;
+      if (permission == LocationPermission.denied) {
+        if (mounted && _selectedFilter == "Terdekat") {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Izin lokasi ditolak, filter Terdekat tidak optimal')));
+        }
+        return null;
+      }
     }
 
-    if (permission == LocationPermission.deniedForever) return null;
+    if (permission == LocationPermission.deniedForever) {
+      if (mounted && _selectedFilter == "Terdekat") {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Izin lokasi diblokir permanen')));
+      }
+      return null;
+    }
 
     return await Geolocator.getCurrentPosition();
   }
@@ -173,40 +209,58 @@ class _DashboardPageState extends State<DashboardPage> {
             child: RefreshIndicator(
               onRefresh: () async => _refreshData(),
               color: const Color(0xFF1E6AFB),
-              child: SingleChildScrollView(
+              child: CustomScrollView(
                 physics: const BouncingScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 20),
-                    _buildHeader(),
-                    const SizedBox(height: 24),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: _buildSectionTitle(
-                        "Cari Cabang Brand",
-                        onSeeAllTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const TokoLengkapPage()),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 20),
+                        _buildHeader(),
+                        const SizedBox(height: 24),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _buildSectionTitle(
+                            "Cari Cabang Brand",
+                            onSeeAllTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const TokoLengkapPage()),
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 16),
+                        _buildHorizontalBranches(), 
+                        const SizedBox(height: 20),
+                        _buildSearchBar(),
+                        const SizedBox(height: 12),
+                        _buildFilterSection(),
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _buildSectionTitle(
+                            "Untuk Anda",
+                            onSeeAllTap: () {
+                              if (widget.onSwitchTab != null) {
+                                widget.onSwitchTab!(1);
+                              } else {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const DaftarCabangPage()),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    _buildHorizontalBranches(), 
-                    const SizedBox(height: 20),
-                    _buildSearchBar(),
-                    const SizedBox(height: 12),
-                    _buildFilterSection(),
-                    const SizedBox(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: _buildSectionTitle("Untuk Anda"),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildVerticalShopGrid(),
-                    const SizedBox(height: 40),
-                  ],
-                ),
+                  ),
+                  _buildSliverVerticalShopGrid(),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 40),
+                  ),
+                ],
               ),
             ),
           ),
@@ -311,7 +365,10 @@ Widget _buildHeader() {
           onChanged: (value) {
             _debounceTimer?.cancel();
             _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-              setState(() => _searchQuery = value);
+              setState(() {
+                _searchQuery = value;
+              });
+              _loadBranches();
             });
           },
         ),
@@ -320,7 +377,7 @@ Widget _buildHeader() {
   }
 
   Widget _buildFilterSection() {
-    List<String> filters = ["Terdekat", "Populer", "Terbaik", "Termurah"];
+    List<String> filters = ["Terdekat", "Populer", "Terbaik", "Terbaru"];
     return SizedBox(
       height: 38,
       child: ListView.builder(
@@ -335,8 +392,8 @@ Widget _buildHeader() {
               onTap: () {
                 setState(() {
                   _selectedFilter = filters[index];
-                  _branchesFuture = _fetchAndProcessBranches();
                 });
+                _loadBranches();
               },
               borderRadius: BorderRadius.circular(10),
               child: Container(
@@ -423,10 +480,13 @@ Widget _buildHeader() {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           shape: BoxShape.rectangle,
-          image: DecorationImage(
-            image: NetworkImage(bgImage.isNotEmpty ? bgImage : 'https://sscqrvgfszvahkexzfeh.supabase.co/storage/v1/object/public/teknisiku_storage/gambar/cabang_gambar/1779112457910-xiaomi-service-center-1.jpg'),
-            fit: BoxFit.cover,
-          ),
+          color: bgImage.isEmpty ? const Color(0xFF0A192F) : null,
+          image: bgImage.isNotEmpty
+              ? DecorationImage(
+                  image: NetworkImage(bgImage),
+                  fit: BoxFit.cover,
+                )
+              : null,
         ),
         child: Container(
           decoration: BoxDecoration(
@@ -507,63 +567,68 @@ Widget _buildHeader() {
     );
   }
 
-  Widget _buildVerticalShopGrid() {
-    return Padding(
+  Widget _buildSliverVerticalShopGrid() {
+    if (_isLoadingBranches) {
+      return const SliverToBoxAdapter(
+        child: Center(child: CircularProgressIndicator(color: Color(0xFF1E6AFB))),
+      );
+    }
+
+    if (_branchesList.isEmpty) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20),
+          child: Center(child: Text("Tidak ada toko ditemukan", style: TextStyle(color: Colors.white60, fontSize: 13))),
+        ),
+      );
+    }
+
+    return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _branchesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: Color(0xFF1E6AFB)));
-          }
-
-          final branches = snapshot.data ?? [];
-          final filteredBranches = _searchQuery.isEmpty
-              ? branches
-              : branches.where((b) {
-                  final nama = (b['nama_cabang'] ?? '').toString().toLowerCase();
-                  final alamat = (b['alamat_lengkap'] ?? '').toString().toLowerCase();
-                  final q = _searchQuery.toLowerCase();
-                  return nama.contains(q) || alamat.contains(q);
-                }).toList();
-
-          if (filteredBranches.isEmpty) {
-            return const Center(child: Text("Tidak ada toko ditemukan", style: TextStyle(color: Colors.white60, fontSize: 13)));
-          }
-
-          return GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filteredBranches.length,
+      sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
               childAspectRatio: 0.65,
             ),
-            itemBuilder: (context, index) {
-              final item = filteredBranches[index];
-              final idCabang = (item['id_cabang'] ?? item['id'] ?? '').toString();
-              final isOpen = item['is_open'] == true;
-              final ratingVal = item['rating'];
-              final ratingStr = ratingVal != null ? ratingVal.toString() : null;
-              return _buildShopCard(
-                idCabang: idCabang,
-                name: item['nama_cabang'] ?? "Jakarta Service Center",
-                rating: ratingStr,
-                imageUrl: item['gambar'],
-                address: item['alamat_lengkap'] ?? "-",
-                deskripsi: item['deskripsi_toko']?.toString() ?? '',
-                distance: item['distance'],
-                isOpen: isOpen,
-                isFavorit: _favoritIds.contains(idCabang),
-                onFavoritTap: () => _toggleFavorit(idCabang),
-              );
-            },
-          );
-        },
-      ),
-    );
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final item = _branchesList[index];
+                final idCabang = (item['id_cabang'] ?? item['id'] ?? '').toString();
+                final isOpen = item['is_open'] == true;
+                final ratingVal = item['rating'];
+                final ratingStr = ratingVal != null ? ratingVal.toString() : null;
+
+                bool isNew = false;
+                final createdAtStr = item['created_at'];
+                if (createdAtStr != null) {
+                  try {
+                    final createdAt = DateTime.parse(createdAtStr.toString());
+                    if (DateTime.now().difference(createdAt).inDays < 7) {
+                      isNew = true;
+                    }
+                  } catch (_) {}
+                }
+
+                return _buildShopCard(
+                  idCabang: idCabang,
+                  name: item['nama_cabang'] ?? "Jakarta Service Center",
+                  rating: ratingStr,
+                  imageUrl: item['gambar'],
+                  address: item['alamat_lengkap'] ?? "-",
+                  deskripsi: item['deskripsi_toko']?.toString() ?? '',
+                  distance: item['distance'],
+                  isOpen: isOpen,
+                  isNew: isNew,
+                  isFavorit: _favoritIds.contains(idCabang),
+                  onFavoritTap: () => _toggleFavorit(idCabang),
+                );
+              },
+              childCount: _branchesList.length,
+            ),
+          ),
+        );
   }
 
   Widget _buildShopCard({
@@ -575,6 +640,7 @@ Widget _buildHeader() {
     String deskripsi = '',
     double? distance,
     bool isOpen = false,
+    bool isNew = false,
     bool isFavorit = false,
     VoidCallback? onFavoritTap,
   }) {
@@ -675,6 +741,20 @@ Widget _buildHeader() {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (isNew) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E6AFB),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        "Baru",
+                        style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                   Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Row(

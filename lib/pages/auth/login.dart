@@ -71,7 +71,6 @@ class _LoginPageState extends State<LoginPage> {
               ),
               const SizedBox(height: 16),
 
-              // Input Password dengan Toggle Visibility
               Row(
                 children: [
                   Expanded(
@@ -83,12 +82,12 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  // Button Eye Icon dengan tema biru
+                  // Button Eye Icon
                   Container(
                     height: 58,
                     width: 58,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E6AFB),
+                      color: const Color(0xFFFF8C00),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: IconButton(
@@ -112,16 +111,16 @@ class _LoginPageState extends State<LoginPage> {
                   onPressed: () {},
                   child: const Text(
                     "Lupa password? ketik disini",
-                    style: TextStyle(color: Color(0xFF1E6AFB), fontSize: 12),
+                    style: TextStyle(color: Color(0xFFFF8C00), fontSize: 12),
                   ),
                 ),
               ),
               const SizedBox(height: 24),
 
-              // Tombol Login Orange (Utama)
+              // Tombol Login Biru (Utama)
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF8C00),
+                  backgroundColor: const Color(0xFF1E6AFB),
                   foregroundColor: Colors.white,
                   minimumSize: const Size(double.infinity, 60),
                   shape: RoundedRectangleBorder(
@@ -155,12 +154,12 @@ class _LoginPageState extends State<LoginPage> {
               ),
               const SizedBox(height: 16),
 
-              // Google Login Button (Biru)
+              // Google Login Button
               Container(
                 height: 55,
                 width: 55,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E6AFB),
+                  color: const Color(0xFFFF8C00),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: IconButton(
@@ -184,7 +183,7 @@ class _LoginPageState extends State<LoginPage> {
                 child: const Text(
                   "Tidak punya akun? buat sekarang",
                   style: TextStyle(
-                    color: Color(0xFF1E6AFB),
+                    color: Color(0xFFFF8C00),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -226,9 +225,6 @@ class _LoginPageState extends State<LoginPage> {
 
     if (mounted) {
       if (nextRoute == '/customize-profile' || nextRoute == '/dashboard') {
-        // Update FCM Token setelah login berhasil
-        PushNotificationService.updateToken();
-
         if (nextRoute == '/customize-profile') {
           Navigator.pushReplacement(
             context,
@@ -261,9 +257,6 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     if (success && mounted) {
-      // Update FCM Token setelah login berhasil
-      PushNotificationService.updateToken();
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const MainScreen()),

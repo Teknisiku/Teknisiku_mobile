@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'push_notification_service.dart';
 
 class AuthService {
   static final AuthService _instance = AuthService._internal();
@@ -100,6 +101,9 @@ class AuthService {
       await prefs.setString('user_profile', json.encode(currentUserProfile));
       await prefs.setString('access_token', _accessToken!);
 
+      // Generate dan Update FCM Token setelah login
+      await PushNotificationService.updateToken();
+
       debugPrint("DEBUG: Login Google berhasil untuk user lama: ${profile['nama']}");
       return '/dashboard';
     } catch (e) {
@@ -115,7 +119,7 @@ class AuthService {
     final String? savedEmail = prefs.getString('saved_email');
     final String? savedPassword = prefs.getString('saved_password');
 
-    if (userJson != null && token != null) {
+    if (userJson != null && token != null && token != "null") {
       currentUserProfile = json.decode(userJson);
       _accessToken = token;
 
@@ -137,6 +141,9 @@ class AuthService {
       debugPrint(
         "DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}",
       );
+    } else {
+      _accessToken = null;
+      currentUserProfile = null;
     }
   }
 
@@ -183,7 +190,10 @@ class AuthService {
         await prefs.setString('saved_email', email);
         await prefs.setString('saved_password', password);
 
-        debugPrint("Login Berhasil! Sesi disimpan ke cache.");
+        // Generate dan Update FCM Token setelah login
+        await PushNotificationService.updateToken();
+
+        print("Login Berhasil! Sesi disimpan ke cache.");
         return true;
       }
       return false;
