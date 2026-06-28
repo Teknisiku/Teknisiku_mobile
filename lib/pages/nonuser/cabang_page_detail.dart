@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -17,6 +19,7 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
   final CabangDetailService _detailService = CabangDetailService();
   Map<String, dynamic>? _data;
   bool _isLoading = true;
+  bool _isUploadingGambar = false;
 
   static const Color bgColor = Color(0xFF020C1B);
   static const Color cardColor = Color(0xFF0A192F);
@@ -67,6 +70,48 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
     }
   }
 
+  // ── Pilih gambar dari device (file_picker) lalu upload ke backend ──
+  Future<void> _pickAndUploadGambar() async {
+    if (_isUploadingGambar) return;
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+      );
+
+      if (result == null || result.files.single.path == null) return;
+
+      final file = File(result.files.single.path!);
+
+      setState(() => _isUploadingGambar = true);
+
+      final newUrl = await _detailService.updateGambarCabang(widget.idCabang, file);
+
+      if (!mounted) return;
+
+      if (newUrl != null) {
+        setState(() {
+          _data!['gambar'] = newUrl;
+          _isUploadingGambar = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Gambar cabang berhasil diperbarui")),
+        );
+      } else {
+        setState(() => _isUploadingGambar = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Gagal mengunggah gambar")),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isUploadingGambar = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Terjadi kesalahan: $e")),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -108,22 +153,64 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Gambar Cabang
-            if (data['gambar'] != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  data['gambar'],
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: 200,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    height: 200,
-                    color: cardColor,
-                    child: const Icon(Icons.broken_image, color: Colors.grey, size: 48),
+            // Gambar Cabang (dengan overlay tombol edit)
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: data['gambar'] != null
+                      ? Image.network(
+                          data['gambar'],
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: 200,
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            height: 200,
+                            color: cardColor,
+                            child: const Icon(Icons.broken_image, color: Colors.grey, size: 48),
+                          ),
+                        )
+                      : Container(
+                          height: 200,
+                          width: double.infinity,
+                          color: cardColor,
+                          child: const Icon(Icons.image_outlined, color: Colors.grey, size: 48),
+                        ),
+                ),
+
+                // Overlay loading saat upload berlangsung
+                if (_isUploadingGambar)
+                  Positioned.fill(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.5),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(color: accentColor),
+                      ),
+                    ),
+                  ),
+
+                // Tombol edit gambar (pojok kanan bawah)
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: Material(
+                    color: accentColor,
+                    borderRadius: BorderRadius.circular(30),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(30),
+                      onTap: _isUploadingGambar ? null : _pickAndUploadGambar,
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.edit, color: Colors.white, size: 20),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
+            ),
             const SizedBox(height: 16),
 
             // Informasi Dasar
