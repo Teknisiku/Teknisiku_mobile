@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:teknisiku/pages/nonuser/detail_produk_teknisi_page.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
-// Pastikan path ini sesuai dengan struktur folder Anda
-import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart'; 
+import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart';
 
 class TeknisiItemPage extends StatefulWidget {
   const TeknisiItemPage({super.key});
@@ -70,7 +69,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       if (!mounted) return;
       setState(() {
         _produkList = List<Map<String, dynamic>>.from(data);
-        _filteredProdukList = _produkList;
+        _filteredProdukList = List<Map<String, dynamic>>.from(_produkList);
         _loadingProduk = false;
       });
       if (_searchController.text.isNotEmpty) {
@@ -91,12 +90,10 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
   void _filterProduk(String query) {
     setState(() {
       _filteredProdukList = query.isEmpty
-          ? _produkList
+          ? List<Map<String, dynamic>>.from(_produkList)
           : _produkList.where((p) {
-              final nama =
-                  (p['nama_produk'] ?? '').toString().toLowerCase();
-              final desk =
-                  (p['deskripsi'] ?? '').toString().toLowerCase();
+              final nama = (p['nama_produk'] ?? '').toString().toLowerCase();
+              final desk = (p['deskripsi'] ?? '').toString().toLowerCase();
               return nama.contains(query.toLowerCase()) ||
                   desk.contains(query.toLowerCase());
             }).toList();
@@ -112,11 +109,88 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
     ).format(parsed);
   }
 
+  // ══════════════════════════════════════════════════════════════════
+  // FIX UTAMA: _simpanStok — update stok + status sekaligus
+  // ══════════════════════════════════════════════════════════════════
+  Future<void> _simpanStok(String idKatalog, int stokBaru) async {
+    if (!mounted) return;
+    final scaffoldMsg = ScaffoldMessenger.of(context);
+
+    // Tentukan status dari stok
+    final String statusBaru = stokBaru == 0 ? 'nonaktif' : 'aktif';
+
+    // Tampilkan loading
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: Color(0xFFE8A020)),
+      ),
+    );
+
+    bool okStok = false;
+    bool okStatus = false;
+
+    try {
+      // Jalankan keduanya paralel
+      final results = await Future.wait([
+        _service.updateStok(idKatalog, stokBaru),
+        _service.updateStatusProduk(idKatalog, statusBaru),
+      ]);
+      okStok = results[0] as bool;
+      okStatus = results[1] as bool;
+      debugPrint('🔧 updateStok=$okStok | updateStatus "$statusBaru"=$okStatus');
+    } catch (e) {
+      debugPrint('❌ Error _simpanStok: $e');
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop(); // tutup loading
+
+    // Update state lokal langsung — TANPA reload dari Supabase
+    if (okStok) {
+      setState(() {
+        for (int i = 0; i < _produkList.length; i++) {
+          if (_produkList[i]['id_katalog_produk']?.toString() == idKatalog) {
+            final updated = Map<String, dynamic>.from(_produkList[i]);
+            updated['stok'] = stokBaru;
+            updated['status_produk'] = statusBaru; // ← INI yang hilang sebelumnya
+            _produkList[i] = updated;
+            break;
+          }
+        }
+        // Rebuild filtered list
+        _filteredProdukList = List<Map<String, dynamic>>.from(_produkList);
+        if (_searchController.text.isNotEmpty) {
+          _filterProduk(_searchController.text);
+        }
+      });
+    }
+
+    // Snackbar
+    final String pesan;
+    if (!okStok) {
+      pesan = 'Gagal memperbarui stok';
+    } else if (stokBaru == 0) {
+      pesan = 'Stok diperbarui. Produk otomatis dinonaktifkan.';
+    } else {
+      pesan = 'Stok diperbarui. Produk otomatis diaktifkan.';
+    }
+
+    scaffoldMsg.showSnackBar(
+      SnackBar(
+        content: Text(pesan),
+        backgroundColor: okStok ? const Color(0xFFE8A020) : Colors.redAccent,
+      ),
+    );
+  }
+
   void _showEditStokSheet(Map<String, dynamic> produk) {
-    int stokSaat =
-        int.tryParse(produk['stok']?.toString() ?? '0') ?? 0;
-    final String idKatalog =
-        (produk['id_katalog_produk'] ?? '').toString();
+    final String idKatalog = (produk['id_katalog_produk'] ?? '').toString();
+
+    final stokNotifier = ValueNotifier<int>(
+      int.tryParse(produk['stok']?.toString() ?? '0') ?? 0,
+    );
 
     showModalBottomSheet(
       context: context,
@@ -125,9 +199,10 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) {
-        return StatefulBuilder(
-          builder: (ctx, setSheet) {
+      builder: (sheetCtx) {
+        return ValueListenableBuilder<int>(
+          valueListenable: stokNotifier,
+          builder: (ctx, stokSaat, __) {
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -150,15 +225,15 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                   const Text(
                     'Edit Stok Produk',
                     style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold),
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   const Text(
                     'Perubahan stok hanya berlaku untuk cabang ini',
-                    style:
-                        TextStyle(color: Colors.white38, fontSize: 12),
+                    style: TextStyle(color: Colors.white38, fontSize: 12),
                   ),
                   const SizedBox(height: 28),
                   Row(
@@ -166,7 +241,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                     children: [
                       GestureDetector(
                         onTap: () {
-                          if (stokSaat > 0) setSheet(() => stokSaat--);
+                          if (stokNotifier.value > 0) stokNotifier.value--;
                         },
                         child: Container(
                           width: 50,
@@ -183,13 +258,14 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                       Text(
                         '$stokSaat',
                         style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 36,
-                            fontWeight: FontWeight.bold),
+                          color: Colors.white,
+                          fontSize: 36,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(width: 28),
                       GestureDetector(
-                        onTap: () => setSheet(() => stokSaat++),
+                        onTap: () => stokNotifier.value++,
                         child: Container(
                           width: 50,
                           height: 50,
@@ -209,63 +285,30 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFE8A020),
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 14),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: () async {
-                        // Simpan reference context sebelum async gap
-                        final scaffoldMessenger =
-                            ScaffoldMessenger.of(context);
-                        final nav = Navigator.of(context);
+                        final int stokBaru = stokNotifier.value;
+                        debugPrint(
+                            '🔧 Simpan: id=$idKatalog, stokBaru=$stokBaru');
 
-                        nav.pop(); // tutup bottom sheet
+                        // Tutup sheet sebelum async
+                        Navigator.of(sheetCtx).pop();
+                        stokNotifier.dispose();
 
-                        // loading dialog
-                        showDialog(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) => const Center(
-                            child: CircularProgressIndicator(
-                                color: Color(0xFFE8A020)),
-                          ),
-                        );
-
-                        final ok =
-                            await _service.updateStok(idKatalog, stokSaat);
-
-                        if (mounted) Navigator.of(context).pop();
-
-                        if (ok && mounted) {
-                          setState(() {
-                            for (final p in _produkList) {
-                              if (p['id_katalog_produk']?.toString() ==
-                                  idKatalog) {
-                                p['stok'] = stokSaat;
-                              }
-                            }
-                            _filteredProdukList =
-                                List.from(_produkList);
-                            _filterProduk(_searchController.text);
-                          });
-                        }
-
-                        scaffoldMessenger.showSnackBar(SnackBar(
-                          content: Text(ok
-                              ? 'Stok berhasil diperbarui'
-                              : 'Gagal memperbarui stok'),
-                          backgroundColor: ok
-                              ? const Color(0xFFE8A020)
-                              : Colors.redAccent,
-                        ));
+                        // Panggil simpan terpusat
+                        await _simpanStok(idKatalog, stokBaru);
                       },
                       child: const Text(
                         'Simpan Stok',
                         style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15),
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                   ),
@@ -279,8 +322,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
   }
 
   void _goToDetail(Map<String, dynamic> produk) {
-    final String idKatalog =
-        (produk['id_katalog_produk'] ?? '').toString();
+    final String idKatalog = (produk['id_katalog_produk'] ?? '').toString();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -295,7 +337,8 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
   Widget _buildTabProduk() {
     if (_loadingInit) {
       return const Center(
-          child: CircularProgressIndicator(color: Color(0xFFE8A020)));
+        child: CircularProgressIndicator(color: Color(0xFFE8A020)),
+      );
     }
 
     if (_idCabang == null) {
@@ -330,7 +373,6 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         children: [
-          // Search bar — langsung diikuti card, tanpa label
           TextField(
             controller: _searchController,
             onChanged: _filterProduk,
@@ -342,8 +384,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                   const Icon(Icons.search, color: Color(0xFFE8A020)),
               filled: true,
               fillColor: const Color(0xFF151D30),
-              contentPadding:
-                  const EdgeInsets.symmetric(vertical: 12),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -351,8 +392,6 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
             ),
           ),
           const SizedBox(height: 12),
-
-          // List produk langsung tanpa label "Katalog Produk"
           Expanded(
             child: _loadingProduk
                 ? const Center(
@@ -369,8 +408,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                             const Text(
                               'Produk tidak ditemukan\natau cabang belum memiliki produk.',
                               textAlign: TextAlign.center,
-                              style:
-                                  TextStyle(color: Colors.white38),
+                              style: TextStyle(color: Colors.white38),
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton.icon(
@@ -379,11 +417,9 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                                       const Color(0xFF151D30)),
                               onPressed: _loadProduk,
                               icon: const Icon(Icons.refresh,
-                                  color: Color(0xFFE8A020),
-                                  size: 16),
+                                  color: Color(0xFFE8A020), size: 16),
                               label: const Text('Muat Ulang',
-                                  style: TextStyle(
-                                      color: Colors.white)),
+                                  style: TextStyle(color: Colors.white)),
                             ),
                           ],
                         ),
@@ -400,13 +436,10 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                             return _ProdukCardTeknisi(
                               produk: p,
                               hargaFormatted: _formatHarga(
-                                p['estimasi_harga'] ??
-                                    p['harga'] ??
-                                    0,
+                                p['estimasi_harga'] ?? p['harga'] ?? 0,
                               ),
                               onTap: () => _goToDetail(p),
-                              onEditStok: () =>
-                                  _showEditStokSheet(p),
+                              onEditStok: () => _showEditStokSheet(p),
                             );
                           },
                         ),
@@ -427,9 +460,10 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
         title: const Text(
           'Item & Layanan',
           style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold),
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         actions: [
           IconButton(
@@ -451,10 +485,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       body: TabBarView(
         controller: _tabController,
         children: [
-          // TAB 1: PRODUK (Menggunakan list produk asli)
           _buildTabProduk(),
-          
-          // TAB 2: JASA (Memanggil file teknisi_jasa_tab.dart)
           const TeknisiJasaTab(),
         ],
       ),
@@ -462,7 +493,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
   }
 }
 
-// ── Card ────────────────────────────────────────────────────────────
+// ── Card Widget ──────────────────────────────────────────────────────
 class _ProdukCardTeknisi extends StatelessWidget {
   final Map<String, dynamic> produk;
   final String hargaFormatted;
@@ -478,26 +509,20 @@ class _ProdukCardTeknisi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String nama =
-        (produk['nama_produk'] ?? 'Produk').toString();
-    final String deskripsi =
-        (produk['deskripsi'] ?? '-').toString();
+    final String nama = (produk['nama_produk'] ?? 'Produk').toString();
+    final String deskripsi = (produk['deskripsi'] ?? '-').toString();
     final String garansi = (produk['garansi'] ?? '-').toString();
-    final int stok =
-        int.tryParse(produk['stok']?.toString() ?? '0') ?? 0;
+    final int stok = int.tryParse(produk['stok']?.toString() ?? '0') ?? 0;
     final bool isAktif =
-        (produk['status_produk'] ?? '').toString().toLowerCase() ==
-            'aktif';
+        (produk['status_produk'] ?? '').toString().toLowerCase() == 'aktif';
 
-    // Prioritas gambar: sub_gambar[0] → gambar → url_gambar
     String urlGambar = '';
     final subGambar = produk['sub_gambar'];
     if (subGambar is List && subGambar.isNotEmpty) {
       urlGambar = subGambar.first?.toString() ?? '';
     }
     if (urlGambar.isEmpty) {
-      urlGambar =
-          (produk['gambar'] ?? produk['url_gambar'] ?? '').toString();
+      urlGambar = (produk['gambar'] ?? produk['url_gambar'] ?? '').toString();
     }
 
     return GestureDetector(
@@ -520,8 +545,7 @@ class _ProdukCardTeknisi extends StatelessWidget {
                       width: 85,
                       height: 85,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          _imgPlaceholder(),
+                      errorBuilder: (_, __, ___) => _imgPlaceholder(),
                     )
                   : _imgPlaceholder(),
             ),
@@ -535,33 +559,29 @@ class _ProdukCardTeknisi extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               nama,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15),
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Container(
-                              padding:
-                                  const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: isAktif
                                     ? Colors.green.withOpacity(0.15)
                                     : Colors.grey.withOpacity(0.15),
-                                borderRadius:
-                                    BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
-                                  color: isAktif
-                                      ? Colors.green
-                                      : Colors.grey,
+                                  color: isAktif ? Colors.green : Colors.grey,
                                   width: 1,
                                 ),
                               ),
@@ -593,15 +613,15 @@ class _ProdukCardTeknisi extends StatelessWidget {
                         itemBuilder: (_) => [
                           const PopupMenuItem(
                             value: 'edit_stok',
-                            child: Row(children: [
-                              Icon(Icons.edit_note,
-                                  color: Color(0xFFE8A020),
-                                  size: 20),
-                              SizedBox(width: 8),
-                              Text('Edit Stok',
-                                  style: TextStyle(
-                                      color: Colors.white)),
-                            ]),
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_note,
+                                    color: Color(0xFFE8A020), size: 20),
+                                SizedBox(width: 8),
+                                Text('Edit Stok',
+                                    style: TextStyle(color: Colors.white)),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -612,20 +632,20 @@ class _ProdukCardTeknisi extends StatelessWidget {
                     deskripsi,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white54, fontSize: 12),
+                    style:
+                        const TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                   const SizedBox(height: 10),
                   Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.spaceBetween,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         hargaFormatted,
                         style: const TextStyle(
-                            color: Color(0xFFE8A020),
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold),
+                          color: Color(0xFFE8A020),
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -644,20 +664,23 @@ class _ProdukCardTeknisi extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.inventory_2_outlined,
-                                size: 13,
-                                color: stok > 0
-                                    ? const Color(0xFF1A8FE3)
-                                    : Colors.redAccent),
+                            Icon(
+                              Icons.inventory_2_outlined,
+                              size: 13,
+                              color: stok > 0
+                                  ? const Color(0xFF1A8FE3)
+                                  : Colors.redAccent,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               'Stok: $stok',
                               style: TextStyle(
-                                  color: stok > 0
-                                      ? const Color(0xFF1A8FE3)
-                                      : Colors.redAccent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold),
+                                color: stok > 0
+                                    ? const Color(0xFF1A8FE3)
+                                    : Colors.redAccent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
@@ -665,9 +688,11 @@ class _ProdukCardTeknisi extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text('Garansi: $garansi',
-                      style: const TextStyle(
-                          color: Colors.white38, fontSize: 11)),
+                  Text(
+                    'Garansi: $garansi',
+                    style: const TextStyle(
+                        color: Colors.white38, fontSize: 11),
+                  ),
                 ],
               ),
             ),
@@ -684,7 +709,10 @@ class _ProdukCardTeknisi extends StatelessWidget {
           color: const Color(0xFF0A0E1A),
           borderRadius: BorderRadius.circular(10),
         ),
-        child: const Icon(Icons.image_not_supported,
-            color: Colors.white24, size: 28),
+        child: const Icon(
+          Icons.image_not_supported,
+          color: Colors.white24,
+          size: 28,
+        ),
       );
 }
