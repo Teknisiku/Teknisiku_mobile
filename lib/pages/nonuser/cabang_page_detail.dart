@@ -112,6 +112,62 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
     }
   }
 
+  void _showKriteriaDialog(bool hasTeknisi, bool hasCash, bool hasJam, bool hasProdukJasa) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: cardColor,
+          title: const Text("Kriteria Belum Terpenuhi", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text("Untuk mengaktifkan cabang ini, Anda harus memenuhi kriteria berikut:", style: TextStyle(color: Colors.grey)),
+              const SizedBox(height: 16),
+              _buildChecklistItem("Minimal 1 teknisi aktif di cabang ini", hasTeknisi),
+              _buildChecklistItem("Metode pembayaran Cash aktif", hasCash),
+              _buildChecklistItem("Minimal 1 jam operasional diatur", hasJam),
+              _buildChecklistItem("Minimal 1 Produk ATAU 1 Jasa tersedia", hasProdukJasa),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Tutup", style: TextStyle(color: accentColor)),
+            )
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildChecklistItem(String title, bool isMet) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isMet ? Icons.check_circle : Icons.cancel,
+            color: isMet ? Colors.green : Colors.red,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                color: isMet ? Colors.white : Colors.grey,
+                decoration: isMet ? TextDecoration.lineThrough : TextDecoration.none,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -233,6 +289,21 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
                 value: data['status_toko'] ?? false,
                 activeColor: accentColor,
                 onChanged: (val) async {
+                  if (val == true) {
+                    final kriteria = data['kriteria_aktif'] as Map<String, dynamic>?;
+                    if (kriteria != null) {
+                      bool hasTeknisi = kriteria['has_teknisi'] == true;
+                      bool hasCash = kriteria['has_cash'] == true;
+                      bool hasJam = kriteria['has_jam_operasional'] == true;
+                      bool hasProdukJasa = kriteria['has_produk'] == true || kriteria['has_jasa'] == true;
+                      
+                      if (!hasTeknisi || !hasCash || !hasJam || !hasProdukJasa) {
+                        _showKriteriaDialog(hasTeknisi, hasCash, hasJam, hasProdukJasa);
+                        return;
+                      }
+                    }
+                  }
+
                   bool success = await _detailService.updateStatusToko(widget.idCabang, val);
                   if (success) {
                     setState(() => data['status_toko'] = val);

@@ -941,21 +941,94 @@ class _CabangDetailPageState extends State<CabangDetailPage> {
           width: double.infinity,
           height: 50,
           child: ElevatedButton.icon(
-            onPressed: () {
+            onPressed: () async {
               final noTelp = AuthService.currentUserProfile?['no_telp']?.toString() ?? '';
               if (noTelp.trim().isEmpty) {
                 _showNoTelpWarning();
                 return;
               }
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => KonsultasiPage(
-                    idCabang: widget.idCabang,
-                    initialDeviceId: _selectedDevice?['id_perangkat'],
+
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (context) => const Center(
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8C00)),
                   ),
                 ),
               );
+
+              final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+              bool hasPendingAjuan = false;
+              bool hasPendingTeknisi = false;
+              if (userId != null) {
+                try {
+                  final response = await AuthService().supabase
+                      .from('cabang')
+                      .select('id_cabang')
+                      .eq('id_owner', userId)
+                      .neq('status_approval', 'banned')
+                      .limit(1)
+                      .maybeSingle();
+                  hasPendingAjuan = response != null;
+                } catch (e) {
+                  debugPrint("Error check pending ajuan: $e");
+                }
+
+                try {
+                  final responseTeknisi = await AuthService().supabase
+                      .from('teknisi')
+                      .select('id_teknisi')
+                      .eq('id_user', userId)
+                      .limit(1)
+                      .maybeSingle();
+                  hasPendingTeknisi = responseTeknisi != null;
+                } catch (e) {
+                  debugPrint("Error check pending teknisi: $e");
+                }
+              }
+
+              if (context.mounted) {
+                Navigator.pop(context); // Tutup loading
+
+                if (hasPendingAjuan || hasPendingTeknisi) {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      backgroundColor: const Color(0xFF0A192F),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      title: const Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 24),
+                          SizedBox(width: 12),
+                          Expanded(child: Text("Akses Ditolak", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16))),
+                        ],
+                      ),
+                      content: const Text(
+                        "Anda tidak dapat melakukan konsultasi karena sedang memiliki pengajuan kemitraan yang sedang diproses.",
+                        style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text("MENGERTI", style: TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  );
+                  return;
+                }
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => KonsultasiPage(
+                      idCabang: widget.idCabang,
+                      initialDeviceId: _selectedDevice?['id_perangkat'],
+                    ),
+                  ),
+                );
+              }
             },
             icon: const Icon(Icons.chat_bubble_outline, size: 18),
             label: Text(isLibur ? "Konsultasi (akan diproses setelah libur)" : "Konsultasi dengan teknisi", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),

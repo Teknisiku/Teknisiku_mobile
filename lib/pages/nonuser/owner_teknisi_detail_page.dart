@@ -76,6 +76,54 @@ class _OwnerTeknisiDetailPageState extends State<OwnerTeknisiDetailPage> {
     }
   }
 
+  Future<void> _approve() async {
+    setState(() => _isProcessing = true);
+    final success = await _teknisiService.approveTeknisi(widget.teknisi['id_teknisi'].toString());
+    
+    if (mounted) {
+      setState(() => _isProcessing = false);
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Teknisi disetujui!"), backgroundColor: Colors.green));
+        Navigator.pop(context, true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal menyetujui teknisi"), backgroundColor: Colors.redAccent));
+      }
+    }
+  }
+
+  Future<void> _reject() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        title: const Text("Tolak Pengajuan", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        content: const Text("Apakah Anda yakin ingin menolak pengajuan teknisi ini?", style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Batal", style: TextStyle(color: Colors.grey))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Tolak", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      setState(() => _isProcessing = true);
+      final success = await _teknisiService.rejectTeknisi(widget.teknisi['id_teknisi'].toString());
+      
+      if (mounted) {
+        setState(() => _isProcessing = false);
+        if (success) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pengajuan ditolak"), backgroundColor: Colors.green));
+          Navigator.pop(context, true);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal menolak pengajuan"), backgroundColor: Colors.redAccent));
+        }
+      }
+    }
+  }
+
   void _openDocument(String? url) async {
     if (url == null || url.isEmpty) return;
     final uri = Uri.parse(url);
@@ -139,29 +187,68 @@ class _OwnerTeknisiDetailPageState extends State<OwnerTeknisiDetailPage> {
                 ),
                 const SizedBox(height: 32),
 
-                // 2. STATUS TOGGLE
+                // 2. STATUS TOGGLE ATAU PERSETUJUAN
                 _buildSectionHeader("Manajemen Status"),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: secondaryBg, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text("Status Aktif", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          Text(_isAktif ? "Dapat menerima pekerjaan" : "Sedang tidak aktif", style: const TextStyle(color: Colors.white38, fontSize: 12)),
-                        ],
-                      ),
-                      Switch(
-                        value: _isAktif,
-                        onChanged: _isProcessing ? null : _toggleStatus,
-                        activeColor: accentOrange,
-                      ),
-                    ],
+                if (widget.teknisi['status_aktif'] == null)
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(color: secondaryBg, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+                    child: Column(
+                      children: [
+                        const Text("Teknisi ini sedang menunggu persetujuan Anda.", style: TextStyle(color: Colors.white70, fontSize: 13), textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _isProcessing ? null : _reject,
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  side: const BorderSide(color: Colors.redAccent),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                child: const Text("Tolak", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: _isProcessing ? null : _approve,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.green,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                child: const Text("Setujui", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(color: secondaryBg, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text("Status Aktif", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            Text(_isAktif ? "Dapat menerima pekerjaan" : "Sedang tidak aktif", style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                          ],
+                        ),
+                        Switch(
+                          value: _isAktif,
+                          onChanged: _isProcessing ? null : _toggleStatus,
+                          activeColor: accentOrange,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                 const SizedBox(height: 24),
 
                 // 3. PERSONAL INFO
@@ -176,22 +263,24 @@ class _OwnerTeknisiDetailPageState extends State<OwnerTeknisiDetailPage> {
                 _buildDocCard("Sertifikat Keahlian", widget.teknisi['sertifikat']),
                 _buildDocCard("KTP (Kartu Tanda Penduduk)", widget.teknisi['ktp']),
                 
-                const SizedBox(height: 40),
+                if (widget.teknisi['status_aktif'] != null) ...[
+                  const SizedBox(height: 40),
 
-                // 5. FIRE BUTTON
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton.icon(
-                    onPressed: _isProcessing ? null : _fireTeknisi,
-                    icon: const Icon(Icons.person_remove_rounded, color: Colors.redAccent),
-                    label: const Text("Keluarkan Teknisi", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Colors.redAccent, width: 1.5)),
+                  // 5. FIRE BUTTON
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: _isProcessing ? null : _fireTeknisi,
+                      icon: const Icon(Icons.person_remove_rounded, color: Colors.redAccent),
+                      label: const Text("Keluarkan Teknisi", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Colors.redAccent, width: 1.5)),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 30),
+                  const SizedBox(height: 30),
+                ],
               ],
             ),
           ),

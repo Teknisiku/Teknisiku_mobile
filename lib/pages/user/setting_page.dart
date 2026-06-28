@@ -60,11 +60,32 @@ class _SettingPageState extends State<SettingPage> {
           .from('cabang')
           .select('id_cabang')
           .eq('id_owner', userId)
+          .neq('status_approval', 'banned')
+          .limit(1)
           .maybeSingle();
       
       return response != null;
     } catch (e) {
       debugPrint("DEBUG ERROR _checkPendingAjuan: $e");
+      return false;
+    }
+  }
+
+  Future<bool> _checkPendingTeknisi() async {
+    final userId = AuthService.currentUserProfile?['id_user'] ?? AuthService.currentUserProfile?['id'];
+    if (userId == null) return false;
+
+    try {
+      final response = await _authService.supabase
+          .from('teknisi')
+          .select('id_teknisi')
+          .eq('id_user', userId)
+          .limit(1)
+          .maybeSingle();
+      
+      return response != null;
+    } catch (e) {
+      debugPrint("DEBUG ERROR _checkPendingTeknisi: $e");
       return false;
     }
   }
@@ -281,11 +302,20 @@ class _SettingPageState extends State<SettingPage> {
                       );
 
                       final hasActiveTransaction = await _checkActiveTransaction();
+                      final hasPendingAjuan = await _checkPendingAjuan();
+                      final hasPendingTeknisi = await _checkPendingTeknisi();
 
                       if (context.mounted) {
                         Navigator.pop(context); // Tutup loading
 
-                        if (hasActiveTransaction) {
+                        if (hasPendingAjuan || hasPendingTeknisi) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Akses ditolak. Anda sudah memiliki pengajuan kemitraan yang sedang diproses."),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                        } else if (hasActiveTransaction) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text("Akses ditolak. Pastikan Anda tidak memiliki pesanan (invoice) atau perangkat yang belum selesai diservis!"),

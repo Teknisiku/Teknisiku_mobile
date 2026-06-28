@@ -59,7 +59,7 @@ class _CabangPageState extends State<CabangPage> {
                         child: Row(
                           children: [
                             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(cabang['nama_cabang'] ?? "Nama Cabang", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), Text(cabang['alamat_lengkap'] ?? "-", style: const TextStyle(color: Colors.grey, fontSize: 13))])),
-                            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: isActive ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2), borderRadius: BorderRadius.circular(8)), child: Text(isActive ? "Aktif" : "Non-Aktif", style: TextStyle(color: isActive ? Colors.green : Colors.red, fontSize: 12))),
+                            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: isActive ? Colors.blueAccent.withOpacity(0.2) : Colors.grey.withOpacity(0.2), borderRadius: BorderRadius.circular(8)), child: Text(isActive ? "BUKA" : "TUTUP", style: TextStyle(color: isActive ? Colors.blueAccent : Colors.grey, fontSize: 12))),
                           ],
                         ),
                       ),

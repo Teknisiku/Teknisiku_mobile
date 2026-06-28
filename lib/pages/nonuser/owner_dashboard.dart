@@ -198,15 +198,15 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              if (_dashboardData['cabang_list'] != null && (_dashboardData['cabang_list'] as List).isNotEmpty)
-                ...(_dashboardData['cabang_list'] as List).take(3).map((cabang) {
+              if (_dashboardData['cabang_list'] != null && 
+                  (_dashboardData['cabang_list'] as List).where((c) => c['status_approval']?.toString().toLowerCase() != 'banned').isNotEmpty)
+                ...(_dashboardData['cabang_list'] as List).where((c) => c['status_approval']?.toString().toLowerCase() != 'banned').take(3).map((cabang) {
                   return _buildListCard(
                     title: cabang['nama_cabang']?.toString() ?? "Cabang",
                     subtitle: cabang['alamat_lengkap']?.toString() ?? "-",
                     icon: Icons.store_rounded,
                     color: accentBlue,
-                    statusApproval: cabang['status_approval']?.toString(),
-                    statusToko: cabang['status_toko'] as bool?,
+                    statusApproval: (cabang['status_toko'] == true) ? 'AKTIF' : 'TIDAK AKTIF',
                     imageUrl: cabang['gambar']?.toString(),
                     rating: cabang['rating']?.toString(),
                     reviewCount: cabang['review_count']?.toString(),
@@ -250,7 +250,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                      imageUrl = teknisi['pengguna']['gambar_profile'];
                   }
                   String deskripsi = teknisi['deskripsi']?.toString() ?? "-";
+                  bool isPending = teknisi['status_aktif'] == null;
                   bool statusAktif = teknisi['status_aktif'] == true;
+                  String displayStatus = isPending ? 'PENGAJUAN' : (statusAktif ? 'AKTIF' : 'NON AKTIF');
                   
                   return _buildListCard(
                     title: nama,
@@ -258,7 +260,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                     icon: Icons.person_rounded,
                     color: Colors.green,
                     imageUrl: imageUrl,
-                    statusApproval: statusAktif ? 'AKTIF' : 'NON AKTIF',
+                    statusApproval: displayStatus,
                     onTap: () {
                       Navigator.push(
                         context,
@@ -364,8 +366,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                         if (statusApproval != null) ...[
                           _buildBadge(
                             text: statusApproval.toUpperCase(),
-                            color: statusApproval.toLowerCase() == 'aktif' ? Colors.green
-                                 : statusApproval.toLowerCase() == 'pending' ? Colors.orange
+                            color: (statusApproval.toLowerCase() == 'aktif' || statusApproval.toLowerCase() == 'disetujui') ? Colors.green
+                                 : (statusApproval.toLowerCase() == 'pending' || statusApproval.toLowerCase() == 'pengajuan') ? Colors.orange
                                  : Colors.red,
                           ),
                           if (statusToko != null) const SizedBox(width: 6),
