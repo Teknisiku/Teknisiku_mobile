@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/nonuser/owner_pengaturan_pembayaran.dart';
 import 'package:teknisiku/pages/nonuser/owner_pengaturan_antrian.dart';
 import 'package:teknisiku/pages/nonuser/owner_jam_operasional_page.dart';
+import 'package:teknisiku/service/owner_dashboard_service.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -11,6 +12,26 @@ class OwnerDashboardPage extends StatefulWidget {
 }
 
 class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  final OwnerDashboardService _dashboardService = OwnerDashboardService();
+  bool _isLoading = true;
+  Map<String, dynamic> _dashboardData = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final data = await _dashboardService.getDashboardData();
+    if (mounted) {
+      setState(() {
+        _dashboardData = data;
+        _isLoading = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     const Color primaryBg = Color(0xFF020C1B);
@@ -21,7 +42,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     return Scaffold(
       backgroundColor: primaryBg,
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: _isLoading 
+            ? const Center(child: CircularProgressIndicator(color: accentBlue))
+            : SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
@@ -62,10 +85,10 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 crossAxisSpacing: 14,
                 mainAxisSpacing: 14,
                 children: [
-                  _buildStatCard("3", "Total Cabang", accentBlue),
-                  _buildStatCard("12", "Total Teknisi", Colors.green),
-                  _buildStatCard("45", "Total Produk", accentOrange),
-                  _buildStatCard("28", "Total Jasa", Colors.purpleAccent),
+                  _buildStatCard(_dashboardData['total_cabang']?.toString() ?? "0", "Total Cabang", accentBlue),
+                  _buildStatCard(_dashboardData['total_teknisi']?.toString() ?? "0", "Total Teknisi", Colors.green),
+                  _buildStatCard(_dashboardData['total_produk']?.toString() ?? "0", "Total Produk", accentOrange),
+                  _buildStatCard(_dashboardData['total_jasa']?.toString() ?? "0", "Total Jasa", Colors.purpleAccent),
                 ],
               ),
               const SizedBox(height: 24),
@@ -173,18 +196,20 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              _buildListCard(
-                title: "TeknisiKu Cabang Batam",
-                subtitle: "Pusat • Batam Center",
-                icon: Icons.store_rounded,
-                color: accentBlue,
-              ),
-              _buildListCard(
-                title: "TeknisiKu Cabang Sekupang",
-                subtitle: "Reguler • Sekupang",
-                icon: Icons.store_rounded,
-                color: Colors.grey,
-              ),
+              if (_dashboardData['cabang_list'] != null && (_dashboardData['cabang_list'] as List).isNotEmpty)
+                ...(_dashboardData['cabang_list'] as List).take(3).map((cabang) {
+                  return _buildListCard(
+                    title: cabang['nama_cabang']?.toString() ?? "Cabang",
+                    subtitle: cabang['alamat_lengkap']?.toString() ?? "-",
+                    icon: Icons.store_rounded,
+                    color: accentBlue,
+                  );
+                })
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Text("Belum ada cabang", style: TextStyle(color: Colors.white54)),
+                ),
 
               const SizedBox(height: 24),
 
@@ -197,18 +222,25 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              _buildListCard(
-                title: "Ahmad Teknisi",
-                subtitle: "Spesialis Laptop • Cabang Batam",
-                icon: Icons.person_rounded,
-                color: Colors.green,
-              ),
-              _buildListCard(
-                title: "Siti Rahma",
-                subtitle: "Spesialis HP • Cabang Sekupang",
-                icon: Icons.person_rounded,
-                color: Colors.green,
-              ),
+              if (_dashboardData['teknisi_list'] != null && (_dashboardData['teknisi_list'] as List).isNotEmpty)
+                ...(_dashboardData['teknisi_list'] as List).take(3).map((teknisi) {
+                  String nama = "Teknisi";
+                  if (teknisi['pengguna'] != null && teknisi['pengguna']['nama'] != null) {
+                     nama = teknisi['pengguna']['nama'];
+                  }
+                  String spesialisasi = teknisi['spesialisasi']?.toString() ?? "-";
+                  return _buildListCard(
+                    title: nama,
+                    subtitle: "Spesialis $spesialisasi",
+                    icon: Icons.person_rounded,
+                    color: Colors.green,
+                  );
+                })
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Text("Belum ada teknisi", style: TextStyle(color: Colors.white54)),
+                ),
 
               const SizedBox(height: 30),
             ],
