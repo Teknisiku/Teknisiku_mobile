@@ -73,20 +73,15 @@ class _TeknisiJasaTabState extends State<TeknisiJasaTab> {
 
   @override
   Widget build(BuildContext context) {
-    const Color cardBg = Color(0xFF0A192F);
-    const Color accentColor = Color(0xFFFF8C00);
-
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: accentColor));
+      return const Center(child: CircularProgressIndicator(color: Color(0xFFE8A020)));
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 20),
-          
           // Search Bar
           TextField(
             controller: _searchController,
@@ -94,14 +89,12 @@ class _TeknisiJasaTabState extends State<TeknisiJasaTab> {
             style: const TextStyle(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'Cari layanan jasa...',
-              hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
-              prefixIcon: const Icon(Icons.search, color: accentColor, size: 20),
+              hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
+              prefixIcon: const Icon(Icons.search, color: Color(0xFFE8A020), size: 20),
               filled: true,
-              fillColor: cardBg,
+              fillColor: const Color(0xFF151D30),
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.white10)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.white10)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: accentColor)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
             ),
           ),
           const SizedBox(height: 16),
@@ -110,26 +103,50 @@ class _TeknisiJasaTabState extends State<TeknisiJasaTab> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: _loadJasa,
-              color: accentColor,
+              color: const Color(0xFFE8A020),
               child: _filteredJasaList.isEmpty
                   ? ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-                        const Center(
-                          child: Text('Layanan jasa tidak ditemukan di cabang ini', style: TextStyle(color: Colors.grey)),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.build_circle_outlined,
+                              color: Colors.white24,
+                              size: 48,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Layanan jasa tidak ditemukan\natau cabang belum memiliki layanan.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.white38),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF151D30),
+                              ),
+                              onPressed: _loadJasa,
+                              icon: const Icon(Icons.refresh,
+                                  color: Color(0xFFE8A020), size: 16),
+                              label: const Text('Muat Ulang',
+                                  style: TextStyle(color: Colors.white)),
+                            ),
+                          ],
                         ),
                       ],
                     )
-                  : ListView.builder(
+                  : ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
                       itemCount: _filteredJasaList.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (_, i) {
                         final item = _filteredJasaList[i];
-                        final isAktif = (item['status_jasa'] ?? '').toString().toLowerCase() == 'aktif';
-                        final String? gambarUrl = item['gambar'];
-
-                        return GestureDetector(
+                        return _JasaCardTeknisi(
+                          item: item,
+                          hargaFormatted: _formatHarga(item['estimasi_harga']),
                           onTap: () {
                             final String branchId = (item['id_cabang'] ?? item['cabang_id'] ?? AuthService.currentUserProfile?['id_cabang'] ?? '').toString();
                             final List<String> branchList = branchId.isNotEmpty ? [branchId] : [];
@@ -143,85 +160,6 @@ class _TeknisiJasaTabState extends State<TeknisiJasaTab> {
                               ),
                             );
                           },
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: cardBg, 
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white10)
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Ikon atau Gambar
-                                Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.05),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: (gambarUrl != null && gambarUrl.isNotEmpty)
-                                        ? Image.network(gambarUrl, width: 56, height: 56, fit: BoxFit.cover, 
-                                            errorBuilder: (_, __, ___) => const Icon(Icons.build_rounded, color: accentColor, size: 28))
-                                        : const Icon(Icons.build_rounded, color: accentColor, size: 28),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                
-                                // Detail Jasa
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              item['nama_layanan'] ?? 'Tanpa Nama',
-                                              maxLines: 1, overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                                            ),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: isAktif ? Colors.green.withOpacity(0.15) : Colors.grey.withOpacity(0.15),
-                                              borderRadius: BorderRadius.circular(4),
-                                              border: Border.all(color: isAktif ? Colors.green : Colors.grey, width: 1),
-                                            ),
-                                            child: Text(
-                                              isAktif ? 'Aktif' : 'Nonaktif',
-                                              style: TextStyle(color: isAktif ? Colors.greenAccent : Colors.grey, fontSize: 10, fontWeight: FontWeight.w600),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        item['deskripsi'] ?? 'Tidak ada deskripsi', 
-                                        maxLines: 2, 
-                                        overflow: TextOverflow.ellipsis, 
-                                        style: const TextStyle(color: Colors.grey, fontSize: 11)
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text(_formatHarga(item['estimasi_harga']), style: const TextStyle(color: accentColor, fontSize: 13, fontWeight: FontWeight.bold)),
-                                          Text('Garansi: ${item['garansi'] ?? '-'}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         );
                       },
                     ),
@@ -231,4 +169,147 @@ class _TeknisiJasaTabState extends State<TeknisiJasaTab> {
       ),
     );
   }
+}
+
+class _JasaCardTeknisi extends StatelessWidget {
+  final Map<String, dynamic> item;
+  final String hargaFormatted;
+  final VoidCallback onTap;
+
+  const _JasaCardTeknisi({
+    required this.item,
+    required this.hargaFormatted,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final String nama = (item['nama_layanan'] ?? 'Tanpa Nama').toString();
+    final String deskripsi = (item['deskripsi'] ?? 'Tidak ada deskripsi').toString();
+    final String garansi = (item['garansi'] ?? '-').toString();
+    final bool isAktif = (item['status_jasa'] ?? '').toString().toLowerCase() == 'aktif';
+    final String urlGambar = (item['gambar'] ?? '').toString();
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF151D30),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withOpacity(0.04)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: urlGambar.isNotEmpty
+                  ? Image.network(
+                      urlGambar,
+                      width: 85,
+                      height: 85,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _imgPlaceholder(),
+                    )
+                  : _imgPlaceholder(),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              nama,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isAktif
+                                    ? Colors.green.withOpacity(0.15)
+                                    : Colors.grey.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: isAktif ? Colors.green : Colors.grey,
+                                  width: 1,
+                                ),
+                              ),
+                              child: Text(
+                                isAktif ? 'Aktif' : 'Nonaktif',
+                                style: TextStyle(
+                                  color: isAktif ? Colors.greenAccent : Colors.white54,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    deskripsi,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        hargaFormatted,
+                        style: const TextStyle(
+                          color: Color(0xFFE8A020),
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Garansi: $garansi',
+                    style: const TextStyle(color: Colors.white38, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _imgPlaceholder() => Container(
+        width: 85,
+        height: 85,
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A0E1A),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(
+          Icons.build_rounded,
+          color: Color(0xFFE8A020),
+          size: 28,
+        ),
+      );
 }
