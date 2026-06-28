@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:teknisiku/pages/nonuser/jasa_page_detail.dart';
+import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/teknisi_jasa_service.dart'; 
 
 class TeknisiJasaTab extends StatefulWidget {
@@ -130,12 +131,14 @@ class _TeknisiJasaTabState extends State<TeknisiJasaTab> {
 
                         return GestureDetector(
                           onTap: () {
+                            final String branchId = (item['id_cabang'] ?? item['cabang_id'] ?? AuthService.currentUserProfile?['id_cabang'] ?? '').toString();
+                            final List<String> branchList = branchId.isNotEmpty ? [branchId] : [];
                             Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (context) => JasaPageDetail(
                                   jasaData: item,
-                                  semuaIdCabang: const [], // Teknisi tidak perlu list semua cabang
+                                  semuaIdCabang: branchList,
                                 ),
                               ),
                             );
