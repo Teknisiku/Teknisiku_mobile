@@ -25,7 +25,7 @@ class _TransaksiDetailPageState extends State<TransaksiDetailPage> {
   }
 
   Future<void> _loadDetailTransaksi() async {
-    final String idTransaksi = (widget.transaksi['id_transaksi'] ?? '').toString();
+    final String idTransaksi = (widget.transaksi['id_transaksi'] ?? widget.transaksi['id'] ?? widget.transaksi['transaksi_id'] ?? '').toString();
     
     // Cegah error jika id_transaksi kosong
     if (idTransaksi.isEmpty || idTransaksi == 'null') {

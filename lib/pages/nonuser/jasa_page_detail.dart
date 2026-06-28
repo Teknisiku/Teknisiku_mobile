@@ -64,9 +64,13 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
       void addRiwayat(List<dynamic> listData) {
         for (var t in listData) {
           if (t is Map) {
-            final String trxId = t['id_transaksi']?.toString() ?? t.hashCode.toString();
+            final String trxId = t['id_transaksi']?.toString() ?? t['id']?.toString() ?? t['transaksi_id']?.toString() ?? t.hashCode.toString();
             if (!processedIds.contains(trxId)) {
-              allRiwayat.add(Map<String, dynamic>.from(t));
+              final Map<String, dynamic> item = Map<String, dynamic>.from(t);
+              if (item['id_transaksi'] == null) {
+                item['id_transaksi'] = t['id'] ?? t['transaksi_id'];
+              }
+              allRiwayat.add(item);
               processedIds.add(trxId);
             }
           }
@@ -108,10 +112,10 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
                 }
 
                 if (match) {
-                  final String trxId = r['id_transaksi']?.toString() ?? r.hashCode.toString();
+                  final String trxId = r['id_transaksi']?.toString() ?? r['id']?.toString() ?? r['transaksi_id']?.toString() ?? r.hashCode.toString();
                   if (!processedIds.contains(trxId)) {
                     allRiwayat.add({
-                      'id_transaksi': r['id_transaksi'], // Memastikan ID transaksi ada untuk di-passing
+                      'id_transaksi': r['id_transaksi'] ?? r['id'] ?? r['transaksi_id'], // Memastikan ID transaksi ada untuk di-passing
                       'status_servis': 'Selesai',
                       'tanggal': r['created_at'],
                       'nama_user': r['user'],
@@ -379,7 +383,7 @@ class _JasaPageDetailState extends State<JasaPageDetail> {
     final skor = int.tryParse(t['skor_review']?.toString() ?? '0') ?? 0;
     final komentar = t['komentar_review']?.toString() ?? t['comment']?.toString() ?? '';
     final gambarReview = t['gambar_review']?.toString() ?? '';
-    final String idTransaksi = (t['id_transaksi'] ?? '').toString();
+    final String idTransaksi = (t['id_transaksi'] ?? t['id'] ?? t['transaksi_id'] ?? '').toString();
 
     return GestureDetector(
       onTap: () {
