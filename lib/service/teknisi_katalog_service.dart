@@ -2,15 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'package:teknisiku/service/auth_service.dart';
 
 class TeknisiKatalogService {
   final String _baseUrl = dotenv.env['GATEWAY_URL'] ?? '';
   final _supabase = Supabase.instance.client;
 
-  String get _baseUrlClean => _baseUrl.endsWith('/')
-      ? _baseUrl.substring(0, _baseUrl.length - 1)
-      : _baseUrl;
+  String get _baseUrlClean {
+    String base = _baseUrl;
+    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+    // Hapus '/api' jika ada di akhir untuk menghindari double '/api'
+    if (base.endsWith('/api')) {
+      base = base.substring(0, base.length - 4);
+    }
+    return base;
+  }
 
   Future<String?> _getToken() async {
     String? token = AuthService.accessToken;
@@ -76,7 +84,7 @@ class TeknisiKatalogService {
     }
   }
 
-  // ── Ambil produk by cabang — langsung Supabase (bypass gateway) ──
+  // ── Ambil produk by cabang ─────────────────────────────────────
   Future<List<Map<String, dynamic>>> getProdukByCabang(String idCabang) async {
     try {
       final String cleanTarget = idCabang.replaceAll('"', '').trim();
@@ -226,22 +234,13 @@ class TeknisiKatalogService {
     }
   }
 
-  // ── Update stok — langsung ke Supabase (bypass gateway) ──────
+  // ── Update stok ──────────────────────────────────────────────────
   Future<bool> updateStokProduk({
     required String idKatalogProduk,
     required int stokBaru,
   }) async {
     try {
       final cleanId = idKatalogProduk.replaceAll('"', '').trim();
-
-      final session = _supabase.auth.currentSession;
-      debugPrint('🔑 Session user: ${session?.user.id}');
-      debugPrint('🔑 Token ada: ${session?.accessToken != null}');
-      if (session?.accessToken != null) {
-        debugPrint(
-          '🔑 Token (50 char): ${session!.accessToken.substring(0, 50)}',
-        );
-      }
 
       debugPrint('Supabase UPDATE stok → id: $cleanId, stok: $stokBaru');
 
@@ -259,7 +258,6 @@ class TeknisiKatalogService {
     }
   }
 
-  // Bridge alias
   Future<bool> updateStok(String idKatalogProduk, int stokBaru) async {
     return updateStokProduk(
       idKatalogProduk: idKatalogProduk,
@@ -267,17 +265,13 @@ class TeknisiKatalogService {
     );
   }
 
-  // ── Update status aktif/nonaktif — langsung ke Supabase ──────
+  // ── Update status aktif/nonaktif ───────────────────────────────
   Future<bool> updateStatusProduk(
     String idKatalogProduk,
     String statusBaru,
   ) async {
     try {
       final cleanId = idKatalogProduk.replaceAll('"', '').trim();
-
-      final session = _supabase.auth.currentSession;
-      debugPrint('🔑 Session user (status): ${session?.user.id}');
-      debugPrint('🔑 Token ada (status): ${session?.accessToken != null}');
 
       debugPrint('Supabase UPDATE status → id: $cleanId, status: $statusBaru');
 
@@ -295,12 +289,125 @@ class TeknisiKatalogService {
     }
   }
 
-  // ── Ambil Riwayat Transaksi Menggunakan Join Relasi Supabase ──
+  // ═══════════════════════════════════════════════════════════════════
+  // GET TRANSAKSI DENGAN ULASAN - VIA API GATEWAY
+  // SAMA SEPERTI DI JASA PAGE DETAIL
+  // ═══════════════════════════════════════════════════════════════════
+  Future<List<Map<String, dynamic>>> getTransaksiProduk(String idKatalogProduk) async {
+    debugPrint('🚀🚀🚀 getTransaksiProduk DIPANGGIL dengan id: $idKatalogProduk');
+    
+    try {
+      final cleanId = idKatalogProduk.replaceAll('"', '').trim();
+
+      // 1. Ambil detail produk (nama_produk dan id_cabang)
+      final produkResponse = await _supabase
+          .from('katalog_produk')
+          .select('nama_produk, id_cabang')
+          .eq('id_katalog_produk', cleanId)
+          .maybeSingle();
+
+      if (produkResponse == null) {
+        debugPrint('⚠️ Produk tidak ditemukan');
+        return [];
+      }
+
+      final String namaProduk = produkResponse['nama_produk']?.toString() ?? 'Produk';
+      final String idCabang = produkResponse['id_cabang']?.toString() ?? '';
+
+      debugPrint('🔍 Nama produk: $namaProduk, ID Cabang: $idCabang');
+
+      // 2. Ambil token
+      final token = await _getToken();
+      if (token == null) {
+        debugPrint('❌ Token tidak ditemukan');
+        return [];
+      }
+
+      // 3. Panggil API Gateway untuk mendapatkan data cabang detail
+      // Karena GATEWAY_URL = http://10.251.153.223:3000/api
+      // Maka _baseUrlClean = http://10.251.153.223:3000
+      final url = '$_baseUrlClean/api/cabang/$idCabang';
+      debugPrint('🔍 Fetching cabang detail from: $url');
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: _headersJson(token),
+      );
+
+      if (response.statusCode != 200) {
+        debugPrint('❌ API Error: ${response.statusCode} - ${response.body}');
+        return [];
+      }
+
+      final Map<String, dynamic> cabangData = json.decode(response.body);
+      final List<dynamic> reviews = cabangData['reviews'] ?? [];
+
+      debugPrint('🔍 Total reviews dari cabang: ${reviews.length}');
+
+      // 4. Filter reviews yang terkait dengan produk ini
+      final filteredReviews = reviews.where((r) {
+        final review = r as Map<String, dynamic>;
+        final layanan = review['layanan'] ?? review['nama_produk'] ?? review['produk'] ?? '';
+        
+        if (layanan is List) {
+          return layanan.any((l) => 
+            l.toString().trim().toLowerCase() == namaProduk.trim().toLowerCase()
+          );
+        } else if (layanan is String) {
+          return layanan.trim().toLowerCase() == namaProduk.trim().toLowerCase();
+        }
+        return false;
+      }).toList();
+
+      debugPrint('🔍 Reviews yang sesuai dengan produk: ${filteredReviews.length}');
+
+      if (filteredReviews.isEmpty) {
+        debugPrint('⚠️ Tidak ada review untuk produk ini');
+        return [];
+      }
+
+      // 5. Format data seperti yang diharapkan DetailProdukTeknisiPage
+      final List<Map<String, dynamic>> result = [];
+      for (final item in filteredReviews) {
+        final review = item as Map<String, dynamic>;
+        final Map<String, dynamic> data = {
+          'id_transaksi': review['id_transaksi'] ?? '',
+          'id_user': review['id_user'] ?? '',
+          'skor_review': review['skor_review'] ?? 0,
+          'komentar_review': review['komentar_review'] ?? review['comment'] ?? '',
+          'gambar_review': review['gambar_review'] ?? '',
+          'tanggal_order': review['tanggal'] ?? review['created_at'] ?? '',
+          'created_at': review['created_at'] ?? '',
+          'deskripsi_konsultasi': review['deskripsi_konsultasi'] ?? '',
+          'nama_produk': namaProduk,
+          'pengguna': {
+            'id_user': review['id_user'] ?? '',
+            'nama': review['user'] ?? 'Pengguna',
+            'gambar_profile': review['gambar_profile'] ?? '',
+          },
+          'jumlah': review['jumlah'] ?? 1,
+          'harga_produk': review['harga_produk'] ?? 0,
+        };
+        result.add(data);
+        
+        final komentar = data['komentar_review']?.toString() ?? '';
+        final preview = komentar.length > 30 ? '${komentar.substring(0, 30)}...' : komentar;
+        debugPrint('📝 Review: skor=${data['skor_review']}, komentar=$preview');
+      }
+
+      debugPrint('✅ getTransaksiProduk: ${result.length} ulasan ditemukan');
+      return result;
+    } catch (e) {
+      debugPrint('❌❌❌ ERROR getTransaksiProduk: $e');
+      debugPrint('❌❌❌ Stacktrace: ${StackTrace.current}');
+      return [];
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getTransaksiByProduk(String idKatalogProduk) async {
     try {
       final cleanId = idKatalogProduk.replaceAll('"', '').trim();
 
-      // Melakukan join ke tabel transaksi untuk mengambil ulasan dan metadata order terkait
       final List<dynamic> response = await _supabase
           .from('detail_transaksi')
           .select('''
