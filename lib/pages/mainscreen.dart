@@ -195,7 +195,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   // --- LAYOUT USER / ADMIN ---
   Widget _buildUserOrAdminLayout() {
     final List<Widget> userPages = [
-      const DashboardPage(),
+      DashboardPage(onSwitchTab: (index) => setState(() => _selectedIndex = index)),
       const DaftarCabangPage(),
       const DaftarInvoicePage(),
       // const ChatListPage(),

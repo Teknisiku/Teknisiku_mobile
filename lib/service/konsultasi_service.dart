@@ -34,7 +34,6 @@ class KonsultasiService {
           'id_teknisi': null, // Menunggu teknisi meng-acc
           'tipe_antrian': tipeAntrian,
           'deskripsi_konsultasi': deskripsiKonsultasi,
-          'metode_bayar': 'cash', // Default awal
         }),
       );
 

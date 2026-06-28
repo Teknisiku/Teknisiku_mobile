@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknisiku/service/cabangdetail_service.dart';
 
 class CabangJasaDetailPage extends StatefulWidget {
@@ -19,11 +20,26 @@ class _CabangJasaDetailPageState extends State<CabangJasaDetailPage> {
   final CabangDetailService _detailService = CabangDetailService();
   List<Map<String, dynamic>> _reviews = [];
   bool _isLoading = true;
+  double? _averagePrice;
 
   @override
   void initState() {
     super.initState();
     _loadReviews();
+    _loadAveragePrice();
+  }
+
+  Future<void> _loadAveragePrice() async {
+    final idCabang = widget.idCabang;
+    final idKatalogJasa = widget.jasa['id_katalog_jasa'];
+    if (idCabang == null || idKatalogJasa == null) return;
+
+    final avg = await _detailService.getAveragePrice(idCabang, idKatalogJasa);
+    if (avg != null && mounted) {
+      setState(() {
+        _averagePrice = avg;
+      });
+    }
   }
 
   Future<void> _loadReviews() async {
@@ -137,6 +153,21 @@ class _CabangJasaDetailPageState extends State<CabangJasaDetailPage> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                if (_averagePrice != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.info_outline, color: Colors.white54, size: 14),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Harga rata-rata pengerjaan di cabang ini: Rp ${_formatHarga(_averagePrice)}',
+                          style: const TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 16),
 
                 Text(
@@ -372,10 +403,13 @@ class _CabangJasaDetailPageState extends State<CabangJasaDetailPage> {
   // ═════════════════════════════════════════════════════════════════════════
   String _formatHarga(dynamic value) {
     if (value == null) return '0';
-    String valStr = value.toString().replaceAll(RegExp(r'\D'), '');
-    if (valStr.isEmpty) return '0';
-    final parsed = int.tryParse(valStr);
-    if (parsed == null) return valStr;
+    double valDouble = 0.0;
+    if (value is num) {
+      valDouble = value.toDouble();
+    } else {
+      valDouble = double.tryParse(value.toString()) ?? 0.0;
+    }
+    int parsed = valDouble.round();
     String str = parsed.toString();
     String result = '';
     int count = 0;

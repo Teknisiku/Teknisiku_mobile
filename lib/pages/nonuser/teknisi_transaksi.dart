@@ -24,6 +24,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
   String? _idTeknisi;
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isAktif = true;
 
   List<Map<String, dynamic>> _selectedLayanan = [];
   List<Map<String, dynamic>> _selectedProduk = [];
@@ -34,12 +35,19 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
   StreamSubscription<List<Map<String, dynamic>>>? _transaksiSub;
   StreamSubscription<List<Map<String, dynamic>>>? _layananSub;
   StreamSubscription<List<Map<String, dynamic>>>? _produkSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _notifSub;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
     _fetchData();
     _setupRealtime();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && !_isSaving && !_isModified) {
+        _fetchData(silent: true);
+      }
+    });
   }
 
   @override
@@ -47,18 +55,40 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     _transaksiSub?.cancel();
     _layananSub?.cancel();
     _produkSub?.cancel();
+    _notifSub?.cancel();
+    _pollingTimer?.cancel();
+    _debounceTimer?.cancel();
     super.dispose();
   }
 
+  Timer? _debounceTimer;
+
   void _setupRealtime() {
+    void onRealtimeUpdate(String source) {
+      if (!mounted) return;
+      if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted && !_isLoading) {
+          _fetchData(silent: true);
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Memperbarui data pesanan...'),
+              backgroundColor: Color(0xFFFF8C00),
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
+    }
+
     try {
       _transaksiSub = Supabase.instance.client
           .from('transaksi')
           .stream(primaryKey: ['id_transaksi'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _fetchData(silent: true);
-          });
+          .listen((_) => onRealtimeUpdate('transaksi'));
     } catch (e) {
       debugPrint('Realtime stream transaksi tidak tersedia: $e');
     }
@@ -68,9 +98,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           .from('layanan_servis')
           .stream(primaryKey: ['id'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _fetchData(silent: true);
-          });
+          .listen((_) => onRealtimeUpdate('layanan'));
     } catch (e) {
       debugPrint('Realtime stream layanan_servis tidak tersedia: $e');
     }
@@ -80,11 +108,22 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           .from('detail_transaksi')
           .stream(primaryKey: ['id'])
           .eq('id_transaksi', widget.idTransaksi)
-          .listen((_) {
-            if (mounted) _fetchData(silent: true);
-          });
+          .listen((_) => onRealtimeUpdate('produk'));
     } catch (e) {
       debugPrint('Realtime stream detail_transaksi tidak tersedia: $e');
+    }
+
+    try {
+      final userId = AuthService.currentUserProfile?['id_user']?.toString();
+      if (userId != null) {
+        _notifSub = Supabase.instance.client
+            .from('notifikasi')
+            .stream(primaryKey: ['id'])
+            .eq('id_user', userId)
+            .listen((_) => onRealtimeUpdate('notifikasi'));
+      }
+    } catch (e) {
+      debugPrint('Realtime stream notifikasi tidak tersedia: $e');
     }
   }
 
@@ -101,12 +140,12 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         setState(() {
           _transaksi = data;
           _idTeknisi = techProfile?['id_teknisi'];
+          _isAktif = techProfile?['status_aktif'] == true;
           
-          if (data != null) {
+          if (data != null && !_isModified) {
             _selectedLayanan = List<Map<String, dynamic>>.from(data['layanan_servis'] ?? []);
             _selectedProduk = List<Map<String, dynamic>>.from(data['detail_transaksi'] ?? []);
           }
-          _isModified = false;
           if (!silent) _isLoading = false;
         });
       }
@@ -184,6 +223,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     final success = await action();
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMsg)));
+      setState(() => _isModified = false);
       await _fetchData();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Gagal melakukan aksi")));
@@ -213,9 +253,9 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     final isAssignedToMe = _idTeknisi != null && idTeknisiTrx == _idTeknisi;
     final isNotTaken = idTeknisiTrx.isEmpty || idTeknisiTrx == "null";
     
-    bool canChangeItems = (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'dikerjakan') && status != 'verifikasi_perubahan';
+    bool canChangeItems = (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'dikerjakan') && status != 'verifikasi_perubahan' && isAssignedToMe && _isAktif;
     bool canExitOrCancel = (status == 'menunggu'); 
-    bool isReadOnly = (status == 'selesai' || status == 'dibatalkan');
+    bool isReadOnly = (status == 'selesai' || status == 'dibatalkan' || !_isAktif);
 
     final String noTelpPelanggan = _transaksi?['pengguna']?['no_telp']?.toString() ?? '';
 
@@ -241,28 +281,57 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         title: const Text("Pengerjaan Servis", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
         leading: IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 20), onPressed: () => Navigator.pop(context)),
       ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // TIMELINE PROGRESS
-            _buildTimeline(status),
-            const SizedBox(height: 32),
+      body: RefreshIndicator(
+        color: const Color(0xFFFF8C00),
+        backgroundColor: const Color(0xFF020C1B),
+        onRefresh: () => _fetchData(silent: false),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // TIMELINE PROGRESS
+              _buildTimeline(status),
+              const SizedBox(height: 32),
             
             // STATUS HEADER
             _buildStatusHeader(status, idTrxDisplay),
             const SizedBox(height: 24),
-            
-            // TAKE/EXIT BUTTONS (Main Body)
-            if (canExitOrCancel && status == 'menunggu') ...[
+
+            if (!_isAktif) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.redAccent.withOpacity(0.3)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.block, color: Colors.redAccent),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        "Akun teknisi Anda sedang dinonaktifkan. Anda tidak dapat melakukan perubahan pada pesanan ini.",
+                        style: TextStyle(color: Colors.redAccent, fontSize: 13, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+            ] else if (canExitOrCancel && status == 'menunggu') ...[
               if (isAssignedToMe)
                 _buildBodyButton(
                   "KELUAR DARI PESANAN INI", 
                   Colors.redAccent, 
                   Icons.exit_to_app_rounded, 
-                  () => _handleAction(() => _transaksiService.lepasPesanan(widget.idTransaksi), "Berhasil keluar dari pesanan")
+                  () => _showConfirmationDialog(
+                    title: "Keluar dari Pesanan",
+                    message: "Apakah Anda yakin ingin keluar dari pesanan ini? Pesanan ini akan tersedia kembali untuk teknisi lain.",
+                    onConfirm: () => _handleAction(() => _transaksiService.lepasPesanan(widget.idTransaksi), "Berhasil keluar dari pesanan"),
+                  ),
                 )
               else if (isNotTaken)
                 _buildBodyButton(
@@ -284,14 +353,10 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
               icon: Icons.person_rounded,
               extra: noTelpPelanggan.isNotEmpty ? noTelpPelanggan : "-",
               trailing: _buildWhatsappButton(noTelpPelanggan),
+              imageUrl: _transaksi?['pengguna']?['gambar_profile']?.toString(),
             ),
             const SizedBox(height: 12),
-            _buildInfoCard(
-              title: "${_transaksi?['perangkat']?['merk'] ?? ''} ${_transaksi?['perangkat']?['model'] ?? ''}",
-              subtitle: "Jenis Perangkat",
-              icon: Icons.laptop_mac_rounded,
-              extra: "S/N: ${_transaksi?['perangkat']?['sn']?.toString() ?? "-"}",
-            ),
+            _buildDeviceCard(_transaksi?['perangkat']),
             const SizedBox(height: 24),
 
             // MENU ANTRIAN
@@ -354,7 +419,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
               decoration: BoxDecoration(
                 color: const Color(0xFF0A192F),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.2)),
+                border: Border.all(color: Colors.white.withOpacity(0.05)),
               ),
               child: Text(
                 deskripsiKonsultasi,
@@ -365,7 +430,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
             
             // ITEMS LIST
             _buildSectionTitle("Daftar Pekerjaan & Komponen"),
-            _buildItemsContainer(canChangeItems),
+            _buildItemsContainer(canChangeItems, status),
             const SizedBox(height: 24),
 
             // TOTAL SECTION
@@ -378,8 +443,9 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildWhatsappButton(String noTelp) {
     return GestureDetector(
@@ -528,20 +594,94 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     return 0.0;
   }
 
+  void _showPriceEditDialog(String name, double currentPrice, Function(double) onUpdate) {
+    final TextEditingController controller = TextEditingController(text: currentPrice.toInt().toString());
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text("Ubah Harga $name", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            labelText: "Harga Jasa (Rp)",
+            labelStyle: TextStyle(color: Colors.grey),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFFF8C00))),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("BATAL", style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF8C00), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            onPressed: () {
+              final String cleanedText = controller.text.replaceAll(RegExp(r'[^0-9]'), '');
+              final double? val = double.tryParse(cleanedText);
+              if (val != null) {
+                onUpdate(val);
+              }
+              Navigator.pop(context);
+            },
+            child: const Text("SIMPAN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showConfirmationDialog({
+    required String title,
+    required String message,
+    required VoidCallback onConfirm,
+  }) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF0A192F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+        content: Text(message, style: const TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("BATAL", style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent, 
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+            ),
+            onPressed: () {
+              Navigator.pop(context);
+              onConfirm();
+            },
+            child: const Text("YA, YAKIN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatusHeader(String status, String id) {
-    Color color = const Color(0xFF1E6AFB);
+    Color color = const Color(0xFFFF8C00);
     if (status == 'selesai') color = Colors.green;
     if (status == 'dibatalkan') color = Colors.redAccent;
-    if (status == 'menunggu' || status == 'menunggu verifikasi' || status == 'menunggu pembayaran') color = const Color(0xFFFF8C00);
+    if (status == 'dikerjakan') color = const Color(0xFF1E6AFB);
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.3)), // Contour Biru
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
         boxShadow: [
-          BoxShadow(color: const Color(0xFF1E6AFB).withOpacity(0.05), blurRadius: 10, spreadRadius: 0),
+          BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, spreadRadius: 0),
         ],
       ),
       child: Row(
@@ -569,25 +709,41 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
 
   Widget _buildSectionTitle(String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12, left: 4),
-      child: Text(title.toUpperCase(), style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
+      padding: const EdgeInsets.only(top: 24, bottom: 12),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 
-  Widget _buildInfoCard({required String title, required String subtitle, required IconData icon, required String extra, Widget? trailing}) {
+  Widget _buildInfoCard({required String title, required String subtitle, required IconData icon, required String extra, Widget? trailing, String? imageUrl}) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.2)), // Tetap Contour Biru
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: const Color(0xFFFF8C00).withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: const Color(0xFFFF8C00), size: 22),
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFF8C00).withOpacity(0.1), 
+              borderRadius: BorderRadius.circular(12),
+              image: imageUrl != null && imageUrl.isNotEmpty
+                  ? DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover)
+                  : null,
+            ),
+            child: imageUrl != null && imageUrl.isNotEmpty
+                ? null
+                : Icon(icon, color: const Color(0xFFFF8C00), size: 22),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -609,12 +765,156 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     );
   }
 
-  Widget _buildItemsContainer(bool canEdit) {
+  Widget _buildDeviceStatusBadge(String status) {
+    Color backgroundColor;
+    Color textColor;
+    String label;
+
+    switch (status.toLowerCase()) {
+      case "normal":
+        backgroundColor = Colors.green.withOpacity(0.15);
+        textColor = Colors.green;
+        label = "Normal";
+        break;
+      case "menunggu":
+      case "dalam antrian":
+      case "dikerjakan":
+        backgroundColor = const Color(0xFFFF8C00).withOpacity(0.15);
+        textColor = const Color(0xFFFF8C00);
+        label = "Sedang Diperbaiki";
+        break;
+      case "selesai":
+        backgroundColor = const Color(0xFF1E6AFB).withOpacity(0.15);
+        textColor = const Color(0xFF1E6AFB);
+        label = "Selesai Servis";
+        break;
+      case "dibatalkan":
+        backgroundColor = Colors.red.withOpacity(0.15);
+        textColor = Colors.red;
+        label = "Dibatalkan";
+        break;
+      default:
+        backgroundColor = Colors.grey.withOpacity(0.15);
+        textColor = Colors.grey;
+        label = status.toUpperCase();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeviceCard(Map<String, dynamic>? perangkat) {
+    if (perangkat == null) return const SizedBox();
+    
+    final String nama = perangkat['nama']?.toString() ?? '-';
+    final String merk = perangkat['merk']?.toString() ?? '';
+    final String model = perangkat['model']?.toString() ?? '';
+    final String sn = perangkat['serial_number']?.toString() ?? perangkat['sn']?.toString() ?? '-';
+    final String deskripsi = perangkat['deskripsi']?.toString() ?? '';
+    final String? foto = perangkat['foto_perangkat']?.toString();
+    final String status = (perangkat['status'] ?? 'normal').toString();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: foto != null && foto.isNotEmpty
+                    ? Image.network(
+                        foto,
+                        width: 70,
+                        height: 70,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 70,
+                          height: 70,
+                          color: Colors.white10,
+                          child: const Icon(Icons.devices, color: Colors.white54),
+                        ),
+                      )
+                    : Container(
+                        width: 70,
+                        height: 70,
+                        color: Colors.white10,
+                        child: const Icon(Icons.devices, color: Colors.white54),
+                      ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildDeviceStatusBadge(status),
+                    const SizedBox(height: 8),
+                    Text(
+                      nama,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "$merk $model".trim(),
+                      style: const TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white10, height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text("Serial Number (S/N)", style: TextStyle(color: Colors.grey, fontSize: 12)),
+              Text(sn, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          if (deskripsi.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text("Deskripsi / Spesifikasi", style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text(
+              deskripsi,
+              style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemsContainer(bool canEdit, String status) {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0A192F),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.2)), // Tetap Contour Biru
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
       ),
       child: Column(
         children: [
@@ -627,20 +927,34 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           ..._selectedLayanan.map((l) {
             final harga = _parsePrice(l['harga_jasa'] ?? l['katalog_jasa']?['estimasi_harga']);
             final nama = (l['katalog_jasa']?['nama_layanan'] ?? l['katalog_jasa']?['nama_jasa'])?.toString() ?? "Layanan Jasa";
-            return _buildItemRow(nama, harga, canEdit, () {
-              setState(() { _selectedLayanan.remove(l); _isModified = true; });
-            });
+            final bool? isVerify = l['is_verify'] != null ? l['is_verify'] as bool : null;
+            return _buildItemRow(
+              nama, 
+              harga, 
+              canEdit, 
+              () {
+                setState(() { _selectedLayanan.remove(l); _isModified = true; });
+              },
+              onUpdatePrice: canEdit ? (newPrice) {
+                setState(() {
+                  l['harga_jasa'] = newPrice;
+                  _isModified = true;
+                });
+              } : null,
+              isVerify: isVerify,
+            );
           }),
 
           ..._selectedProduk.map((p) {
             final hargaSatuan = _parsePrice(p['harga_produk'] ?? p['katalog_produk']?['estimasi_harga']);
             final qty = p['jumlah'] ?? 1;
             final nama = p['katalog_produk']?['nama_produk']?.toString() ?? "Komponen/Produk";
+            final bool? isVerify = p['is_verify'] != null ? p['is_verify'] as bool : null;
             return _buildItemRow("$nama", hargaSatuan * qty, canEdit, () {
                setState(() { _selectedProduk.remove(p); _isModified = true; });
             }, onUpdateQty: (val) {
               setState(() { p['jumlah'] = val; _isModified = true; });
-            }, currentQty: qty);
+            }, currentQty: qty, isVerify: isVerify);
           }),
 
           if (canEdit) 
@@ -653,7 +967,7 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: const Color(0xFF1E6AFB).withOpacity(0.1))),
+                    border: Border(top: BorderSide(color: Colors.white.withOpacity(0.05))),
                   ),
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -671,11 +985,20 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     );
   }
 
-  Widget _buildItemRow(String name, double price, bool canEdit, VoidCallback onDelete, {Function(int)? onUpdateQty, int? currentQty}) {
+  Widget _buildItemRow(
+    String name, 
+    double price, 
+    bool canEdit, 
+    VoidCallback onDelete, {
+    Function(int)? onUpdateQty, 
+    int? currentQty,
+    Function(double)? onUpdatePrice,
+    bool? isVerify,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: const Color(0xFF1E6AFB).withOpacity(0.05))),
+        border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.05))),
       ),
       child: Row(
         children: [
@@ -683,11 +1006,49 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                    ),
+                    if (isVerify != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isVerify ? Colors.green.withOpacity(0.15) : Colors.orange.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: isVerify ? Colors.green.withOpacity(0.4) : Colors.orange.withOpacity(0.4),
+                          ),
+                        ),
+                        child: Text(
+                          isVerify ? 'Disetujui' : 'Belum Disetujui',
+                          style: TextStyle(
+                            color: isVerify ? Colors.greenAccent : Colors.orangeAccent,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 6),
-                Text(
-                  "Rp ${NumberFormat('#,###', 'id').format(price)}", 
-                  style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13),
+                Row(
+                  children: [
+                    Text(
+                      "Rp ${NumberFormat('#,###', 'id').format(price)}", 
+                      style: const TextStyle(color: Color(0xFFFF8C00), fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    if (onUpdatePrice != null && canEdit) ...[
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () => _showPriceEditDialog(name, price, onUpdatePrice),
+                        child: const Icon(Icons.edit_rounded, color: Colors.white70, size: 16),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
@@ -1016,18 +1377,9 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
     }
 
     if (status == 'menunggu pembayaran') {
-      final String metodeBayar = _transaksi?['metode_bayar']?.toString().toLowerCase() ?? 'cash';
+      final String? metodeBayar = _transaksi?['metode_bayar']?.toString().toLowerCase();
 
-      if (metodeBayar == 'cash') {
-        // Teknisi: konfirmasi pembayaran tunai
-        return _buildPrimaryButton(
-          "KONFIRMASI PEMBAYARAN TUNAI",
-          Colors.green,
-          () => _confirmNextStep("Konfirmasi Pembayaran", status),
-          icon: Icons.verified_rounded,
-        );
-      } else {
-        // Online payment (Midtrans, dll) — menunggu pembayaran dari pengguna
+      if (metodeBayar == null || metodeBayar.isEmpty) {
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -1038,7 +1390,45 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
           child: const Row(
             children: [
               Icon(Icons.hourglass_empty_rounded, color: Color(0xFF1E6AFB), size: 24),
-              SizedBox(width: 14),
+              SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Menunggu Pemilihan Metode Pembayaran",
+                      style: TextStyle(color: Color(0xFF1E6AFB), fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      "Pelanggan sedang memilih metode pembayaran. Tombol konfirmasi akan muncul setelah metode pembayaran dipilih.",
+                      style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      } else if (metodeBayar.contains('cash') || metodeBayar.contains('tunai')) {
+        return _buildPrimaryButton(
+          "KONFIRMASI PEMBAYARAN TUNAI",
+          Colors.green,
+          () => _confirmNextStep("Konfirmasi Pembayaran", status),
+          icon: Icons.verified_rounded,
+        );
+      } else {
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E6AFB).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF1E6AFB).withOpacity(0.3)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.hourglass_empty_rounded, color: Color(0xFF1E6AFB), size: 24),
+              SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1134,7 +1524,11 @@ class _TeknisiTransaksiPageState extends State<TeknisiTransaksiPage> {
         if (status == 'menunggu' && !_isModified) ...[
           const SizedBox(height: 16),
           TextButton(
-            onPressed: () => _handleAction(() => _transaksiService.batalkanPesanan(widget.idTransaksi), "Pesanan telah dibatalkan"),
+            onPressed: () => _showConfirmationDialog(
+              title: "Batalkan Pesanan",
+              message: "Apakah Anda yakin ingin membatalkan pesanan ini? Tindakan ini tidak dapat dibatalkan.",
+              onConfirm: () => _handleAction(() => _transaksiService.batalkanPesanan(widget.idTransaksi), "Pesanan telah dibatalkan"),
+            ),
             child: const Text("BATALKAN PESANAN INI", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.2)),
           ),
         ]

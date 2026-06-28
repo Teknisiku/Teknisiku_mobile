@@ -16,7 +16,8 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
   final DashboardService _dashboardService = DashboardService();
   final FavoritService _favoritService = FavoritService();
   String _selectedFilter = "Terdekat";
-  Future<List<Map<String, dynamic>>> _branchesFuture = Future.value([]);
+  bool _isLoadingBranches = true;
+  List<Map<String, dynamic>> _branchesList = [];
   Position? _currentPosition;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -37,8 +38,20 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
   }
 
   void _initData() {
-    _branchesFuture = _fetchAndProcessBranches();
+    _loadBranches();
     _loadFavoritIds();
+  }
+
+  void _loadBranches() {
+    setState(() => _isLoadingBranches = true);
+    _fetchAndProcessBranches().then((data) {
+      if (mounted) {
+        setState(() {
+          _branchesList = data;
+          _isLoadingBranches = false;
+        });
+      }
+    });
   }
 
   Future<void> _loadFavoritIds() async {
@@ -162,27 +175,28 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
             child: RefreshIndicator(
               onRefresh: () async => _refreshData(),
               color: const Color(0xFF1E6AFB),
-              child: SingleChildScrollView(
+              child: CustomScrollView(
                 physics: const BouncingScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 20),
-                    _buildHeader(),
-                    const SizedBox(height: 8),
-                    _buildSearchBar(),
-                    const SizedBox(height: 12),
-                    _buildFilterSection(),
-                    const SizedBox(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: _buildSectionTitle("Untuk Anda"),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 20),
+                        _buildHeader(),
+                        const SizedBox(height: 8),
+                        _buildSearchBar(),
+                        const SizedBox(height: 12),
+                        _buildFilterSection(),
+                        const SizedBox(height: 16),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    _buildVerticalShopGrid(),
-                    const SizedBox(height: 40),
-                  ],
-                ),
+                  ),
+                  _buildSliverVerticalShopGrid(),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 40),
+                  ),
+                ],
               ),
             ),
           ),
@@ -242,7 +256,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
   }
 
   Widget _buildFilterSection() {
-    List<String> filters = ["Terdekat", "Populer", "Terbaik", "Termurah"];
+    List<String> filters = ["Terdekat", "Populer", "Terbaik", "Terbaru"];
     return SizedBox(
       height: 38,
       child: ListView.builder(
@@ -257,8 +271,8 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
               onTap: () {
                 setState(() {
                   _selectedFilter = filters[index];
-                  _branchesFuture = _fetchAndProcessBranches();
                 });
+                _loadBranches();
               },
               borderRadius: BorderRadius.circular(10),
               child: Container(
@@ -285,63 +299,77 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
     );
   }
 
-  Widget _buildVerticalShopGrid() {
-    return Padding(
+  Widget _buildSliverVerticalShopGrid() {
+    if (_isLoadingBranches) {
+      return const SliverToBoxAdapter(
+        child: Center(child: CircularProgressIndicator(color: Color(0xFF1E6AFB))),
+      );
+    }
+
+    final filteredBranches = _searchQuery.isEmpty
+        ? _branchesList
+        : _branchesList.where((b) {
+            final nama = (b['nama_cabang'] ?? '').toString().toLowerCase();
+            final alamat = (b['alamat_lengkap'] ?? '').toString().toLowerCase();
+            final q = _searchQuery.toLowerCase();
+            return nama.contains(q) || alamat.contains(q);
+          }).toList();
+
+    if (filteredBranches.isEmpty) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20),
+          child: Center(child: Text("Tidak ada toko ditemukan", style: TextStyle(color: Colors.white60, fontSize: 13))),
+        ),
+      );
+    }
+
+    return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _branchesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: Color(0xFF1E6AFB)));
-          }
-
-          final branches = snapshot.data ?? [];
-          final filteredBranches = _searchQuery.isEmpty
-              ? branches
-              : branches.where((b) {
-                  final nama = (b['nama_cabang'] ?? '').toString().toLowerCase();
-                  final alamat = (b['alamat_lengkap'] ?? '').toString().toLowerCase();
-                  final q = _searchQuery.toLowerCase();
-                  return nama.contains(q) || alamat.contains(q);
-                }).toList();
-
-          if (filteredBranches.isEmpty) {
-            return const Center(child: Text("Tidak ada toko ditemukan", style: TextStyle(color: Colors.white60, fontSize: 13)));
-          }
-
-          return GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filteredBranches.length,
+      sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
               childAspectRatio: 0.65,
             ),
-            itemBuilder: (context, index) {
-              final item = filteredBranches[index];
-              final idCabang = (item['id_cabang'] ?? item['id'] ?? '').toString();
-              final isOpen = item['is_open'] == true;
-              final ratingVal = item['rating'];
-              final ratingStr = ratingVal != null ? ratingVal.toString() : null;
-              return _buildShopCard(
-                idCabang: idCabang,
-                name: item['nama_cabang'] ?? "Jakarta Service Center",
-                rating: ratingStr,
-                imageUrl: item['gambar'],
-                address: item['alamat_lengkap'] ?? "-",
-                deskripsi: item['deskripsi_toko']?.toString() ?? '',
-                distance: item['distance'],
-                isOpen: isOpen,
-                isFavorit: _favoritIds.contains(idCabang),
-                onFavoritTap: () => _toggleFavorit(idCabang),
-              );
-            },
-          );
-        },
-      ),
-    );
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final item = filteredBranches[index];
+                final idCabang = (item['id_cabang'] ?? item['id'] ?? '').toString();
+                final isOpen = item['is_open'] == true;
+                final ratingVal = item['rating'];
+                final ratingStr = ratingVal != null ? ratingVal.toString() : null;
+
+                bool isNew = false;
+                final createdAtStr = item['created_at'];
+                if (createdAtStr != null) {
+                  try {
+                    final createdAt = DateTime.parse(createdAtStr.toString());
+                    if (DateTime.now().difference(createdAt).inDays < 7) {
+                      isNew = true;
+                    }
+                  } catch (_) {}
+                }
+
+                return _buildShopCard(
+                  idCabang: idCabang,
+                  name: item['nama_cabang'] ?? "Jakarta Service Center",
+                  rating: ratingStr,
+                  imageUrl: item['gambar'],
+                  address: item['alamat_lengkap'] ?? "-",
+                  deskripsi: item['deskripsi_toko']?.toString() ?? '',
+                  distance: item['distance'],
+                  isOpen: isOpen,
+                  isNew: isNew,
+                  isFavorit: _favoritIds.contains(idCabang),
+                  onFavoritTap: () => _toggleFavorit(idCabang),
+                );
+              },
+              childCount: filteredBranches.length,
+            ),
+          ),
+        );
   }
 
   Widget _buildShopCard({
@@ -353,6 +381,7 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
     String deskripsi = '',
     double? distance,
     bool isOpen = false,
+    bool isNew = false,
     bool isFavorit = false,
     VoidCallback? onFavoritTap,
   }) {
@@ -451,6 +480,13 @@ class _DaftarCabangPageState extends State<DaftarCabangPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (isNew)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xFF1E6AFB), borderRadius: BorderRadius.circular(4)),
+                      child: const Text("Baru", style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
+                    ),
                   Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Row(

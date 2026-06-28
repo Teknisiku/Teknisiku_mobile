@@ -81,7 +81,6 @@ class _SignUpPageState extends State<SignUpPage> {
   Widget build(BuildContext context) {
     const Color primaryBg = Color(0xFF020C1B);
     const Color cardBg = Color(0xFF0A192F);
-    const Color accentBlue = Color(0xFF1E6AFB);
     const Color accentOrange = Color(0xFFFF8C00);
 
     return Scaffold(
@@ -130,7 +129,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 keyboardType: TextInputType.emailAddress,
               ),
               const SizedBox(height: 20),
-              _buildPasswordField(cardBg, accentBlue),
+              _buildPasswordField(cardBg, accentOrange),
               const SizedBox(height: 40),
               SizedBox(
                 width: double.infinity,
@@ -138,8 +137,8 @@ class _SignUpPageState extends State<SignUpPage> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _submit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: accentBlue,
-                    disabledBackgroundColor: accentBlue.withValues(alpha: 0.5),
+                    backgroundColor: const Color(0xFF1E6AFB),
+                    disabledBackgroundColor: const Color(0xFF1E6AFB).withValues(alpha: 0.5),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -169,19 +168,21 @@ class _SignUpPageState extends State<SignUpPage> {
                 style: TextStyle(color: Colors.white54, fontSize: 12),
               ),
               const SizedBox(height: 20),
-              GestureDetector(
-                onTap: _isLoading ? null : _handleGoogleLogin,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: accentBlue,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
+              // Google Login Button
+              Container(
+                height: 55,
+                width: 55,
+                decoration: BoxDecoration(
+                  color: accentOrange,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: IconButton(
+                  icon: const Icon(
                     Icons.g_mobiledata,
+                    size: 40,
                     color: Colors.white,
-                    size: 30,
                   ),
+                  onPressed: _isLoading ? null : _handleGoogleLogin,
                 ),
               ),
               const SizedBox(height: 20),
@@ -190,7 +191,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 child: const Text(
                   "Sudah punya akun? Klik di sini",
                   style: TextStyle(
-                    color: accentBlue,
+                    color: accentOrange,
                     fontSize: 12,
                     decoration: TextDecoration.underline,
                   ),
@@ -232,70 +233,61 @@ class _SignUpPageState extends State<SignUpPage> {
     required Color bgColor,
     TextInputType? keyboardType,
   }) {
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(
-          icon: Icon(icon, color: Colors.white38),
-          hintText: hint,
-          hintStyle: const TextStyle(color: Colors.white38),
-          border: InputBorder.none,
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: Colors.grey),
+        filled: true,
+        fillColor: bgColor,
+        prefixIcon: Icon(icon, color: Colors.grey),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
         ),
       ),
     );
   }
 
-  Widget _buildPasswordField(Color bgColor, Color blue) {
+  Widget _buildPasswordField(Color bgColor, Color themeColor) {
     return Row(
       children: [
         Expanded(
-          child: Container(
-            height: 60,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: TextField(
-              controller: _passwordController,
-              obscureText: _obscurePassword,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
-                icon: Icon(Icons.lock, color: Colors.white38),
-                hintText: "Password",
-                hintStyle: TextStyle(color: Colors.white38),
-                border: InputBorder.none,
+          child: TextFormField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: "Password",
+              hintStyle: const TextStyle(color: Colors.grey),
+              filled: true,
+              fillColor: bgColor,
+              prefixIcon: const Icon(Icons.lock_outline, color: Colors.grey),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
               ),
             ),
           ),
         ),
         const SizedBox(width: 12),
-        InkWell(
-          onTap: () {
-            setState(() => _obscurePassword = !_obscurePassword);
-          },
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            height: 60,
-            width: 60,
-            decoration: BoxDecoration(
-              color: blue,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
+        Container(
+          height: 58,
+          width: 58,
+          decoration: BoxDecoration(
+            color: themeColor,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: IconButton(
+            icon: Icon(
               _obscurePassword ? Icons.visibility : Icons.visibility_off,
               color: Colors.white,
             ),
+            onPressed: () {
+              setState(() => _obscurePassword = !_obscurePassword);
+            },
           ),
         ),
       ],
