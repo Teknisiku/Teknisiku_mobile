@@ -31,20 +31,28 @@ class _LoginPageState extends State<LoginPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               // Logo Placeholder dengan aksen Orange
+              // --- Logo dengan Background Orange ---
               Container(
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.accentOrange.withValues(alpha: 0.1),
+                  color: AppColors.accentOrange, // Memberikan background orange
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: AppColors.accentOrange.withValues(alpha: 0.2),
-                  ),
+                  // Opsional: Tambahkan shadow agar lebih menonjol
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.accentOrange.withValues(alpha: 0.3),
+                      blurRadius: 15,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.phonelink_setup_rounded,
-                  size: 50,
-                  color: AppColors.accentOrange,
+                child: Padding(
+                  padding: const EdgeInsets.all(15.0), // Beri jarak agar logo tidak terlalu mepet
+                  child: Image.asset(
+                    'assets/logo2.png',
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
               const SizedBox(height: 32),
