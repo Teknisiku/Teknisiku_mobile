@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/ajuan_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class AjuanCabangOwnerPage extends StatefulWidget {
   final String idToko;
@@ -26,8 +27,6 @@ class _AjuanCabangOwnerPageState extends State<AjuanCabangOwnerPage> {
   final TextEditingController _alamatController = TextEditingController();
   final TextEditingController _gpsController = TextEditingController();
   LatLng? _pickedLocation;
-  
-  final ImagePicker _imagePicker = ImagePicker();
   Uint8List? _gambarCabangBytes;
   String? _gambarCabangName;
 
@@ -44,7 +43,7 @@ class _AjuanCabangOwnerPageState extends State<AjuanCabangOwnerPage> {
   }
 
   Future<void> _pickGambarCabang() async {
-    final pickedImage = await _imagePicker.pickImage(source: ImageSource.gallery);
+    final pickedImage = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
     if (pickedImage == null) return;
 
     final bytes = await pickedImage.readAsBytes();

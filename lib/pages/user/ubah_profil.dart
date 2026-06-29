@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/auth_service.dart';
-
+import 'package:teknisiku/utils/file_helper.dart';
 class UbahProfilPage extends StatefulWidget {
   const UbahProfilPage({super.key});
 
@@ -13,7 +13,6 @@ class UbahProfilPage extends StatefulWidget {
 
 class _UbahProfilPageState extends State<UbahProfilPage> {
   final AuthService _authService = AuthService();
-  final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _nameController = TextEditingController();
 
   Uint8List? _imageBytes;
@@ -38,7 +37,7 @@ class _UbahProfilPageState extends State<UbahProfilPage> {
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final pickedImage = await _imagePicker.pickImage(source: source);
+    final pickedImage = await FileHelper.pickImageWithValidation(context, source);
 
     if (pickedImage == null) return;
 

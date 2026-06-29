@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:teknisiku/service/ajuan_service.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class AjuanTeknisiPage extends StatefulWidget {
   const AjuanTeknisiPage({super.key});
@@ -34,11 +35,7 @@ class _AjuanTeknisiPageState extends State<AjuanTeknisiPage> {
 
   Future<void> _pickFile(String type) async {
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-        withData: true,
-      );
+      FilePickerResult? result = await FileHelper.pickFileWithValidation(context);
 
       if (result != null) {
         final platformFile = result.files.single;

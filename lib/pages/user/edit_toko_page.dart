@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/ajuan_service.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class EditTokoPage extends StatefulWidget {
   final Map<String, dynamic> toko;
@@ -15,8 +16,6 @@ class EditTokoPage extends StatefulWidget {
 class _EditTokoPageState extends State<EditTokoPage> {
   final TextEditingController _namaTokoController = TextEditingController();
   final TextEditingController _deskripsiController = TextEditingController();
-  final ImagePicker _imagePicker = ImagePicker();
-
   Uint8List? _logoBytes;
   String? _logoName;
   String? _currentLogoUrl;
@@ -42,7 +41,7 @@ class _EditTokoPageState extends State<EditTokoPage> {
   }
 
   Future<void> _pickLogo(ImageSource source) async {
-    final pickedImage = await _imagePicker.pickImage(source: source);
+    final pickedImage = await FileHelper.pickImageWithValidation(context, source);
     if (pickedImage == null) return;
 
     final bytes = await pickedImage.readAsBytes();

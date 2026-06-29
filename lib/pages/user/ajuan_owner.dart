@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:teknisiku/pages/user/ajuan_cabang_utama.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class AjuanOwnerPage extends StatefulWidget {
   const AjuanOwnerPage({super.key});
@@ -16,7 +17,6 @@ class _AjuanOwnerPageState extends State<AjuanOwnerPage> {
   // Controller untuk menangani input teks
   final TextEditingController _namaTokoController = TextEditingController();
   final TextEditingController _deskripsiController = TextEditingController();
-  final ImagePicker _imagePicker = ImagePicker();
 
   // State untuk file Logo Toko
   Uint8List? _logoBytes;
@@ -35,7 +35,7 @@ class _AjuanOwnerPageState extends State<AjuanOwnerPage> {
 
   // Fungsi untuk memilih Logo Toko (Gambar)
   Future<void> _pickLogo(ImageSource source) async {
-    final pickedImage = await _imagePicker.pickImage(source: source);
+    final pickedImage = await FileHelper.pickImageWithValidation(context, source);
     if (pickedImage == null) return;
 
     final bytes = await pickedImage.readAsBytes();
@@ -48,11 +48,7 @@ class _AjuanOwnerPageState extends State<AjuanOwnerPage> {
   // Fungsi untuk memilih Dokumen SIUP (PDF atau Gambar)
   Future<void> _pickSIUP() async {
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-        withData: true, // Memastikan bytes terisi untuk web/beberapa platform mobile
-      );
+      FilePickerResult? result = await FileHelper.pickFileWithValidation(context);
 
       if (result != null) {
         final platformFile = result.files.single;

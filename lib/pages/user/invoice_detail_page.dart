@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 import 'package:teknisiku/service/auth_service.dart';
 
 // ── Helper class koordinat
@@ -2335,12 +2336,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                                           onTap: () async {
                                             Navigator.pop(ctx2);
                                             setSheetState(() => isUploading = true);
-                                            final picker = ImagePicker();
-                                            final picked = await picker.pickImage(
-                                              source: ImageSource.gallery,
-                                              maxWidth: 1200,
-                                              imageQuality: 80,
-                                            );
+                                            final picked = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
                                             if (picked == null) {
                                               setSheetState(() => isUploading = false);
                                               return;
@@ -2361,12 +2357,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                                           onTap: () async {
                                             Navigator.pop(ctx2);
                                             setSheetState(() => isUploading = true);
-                                            final picker = ImagePicker();
-                                            final picked = await picker.pickImage(
-                                              source: ImageSource.camera,
-                                              maxWidth: 1200,
-                                              imageQuality: 80,
-                                            );
+                                            final picked = await FileHelper.pickImageWithValidation(context, ImageSource.camera);
                                             if (picked == null) {
                                               setSheetState(() => isUploading = false);
                                               return;
