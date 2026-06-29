@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:pinput/pinput.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/theme/app_colors.dart';
 import 'costumize_profile.dart';
 
 class OtpVerificationPage extends StatefulWidget {
@@ -19,34 +21,55 @@ class OtpVerificationPage extends StatefulWidget {
 
 class _OtpVerificationPageState extends State<OtpVerificationPage> {
   final AuthService _authService = AuthService();
-  final List<TextEditingController> _otpControllers = List.generate(
-    6,
-    (_) => TextEditingController(),
-  );
-  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final TextEditingController _pinController = TextEditingController();
 
   bool _isVerifying = false;
   bool _isResending = false;
 
+  Timer? _timer;
+  int _start = 60;
+  bool _isTimerActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
   @override
   void dispose() {
-    for (var controller in _otpControllers) {
-      controller.dispose();
-    }
-    for (var node in _focusNodes) {
-      node.dispose();
-    }
+    _timer?.cancel();
+    _pinController.dispose();
     super.dispose();
   }
 
+  void _startTimer() {
+    setState(() {
+      _isTimerActive = true;
+      _start = 60;
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (_start == 0) {
+        setState(() {
+          timer.cancel();
+          _isTimerActive = false;
+        });
+      } else {
+        setState(() {
+          _start--;
+        });
+      }
+    });
+  }
+
   String _getOtpCode() {
-    return _otpControllers.map((controller) => controller.text).join();
+    return _pinController.text;
   }
 
   Future<void> _verifyOtp() async {
     final otp = _getOtpCode();
     if (otp.length != 6) {
-      _showMessage("Masukkan 6 digit kode OTP.");
+      _showMessage("Masukkan 6 digit kode OTP.", isError: true);
       return;
     }
 
@@ -60,7 +83,7 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
     setState(() => _isVerifying = false);
 
     if (profile == null) {
-      _showMessage("Kode OTP tidak valid atau sudah kedaluwarsa.");
+      _showMessage("Kode OTP tidak valid atau sudah kedaluwarsa.", isError: true);
       return;
     }
 
@@ -72,7 +95,7 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   Future<void> _resendOtp() async {
     setState(() => _isResending = true);
-    final success = await _authService.resendSignUpOtp(
+    final errorMessage = await _authService.resendSignUpOtp(
       email: widget.email,
       password: widget.password,
     );
@@ -80,31 +103,27 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
     if (!mounted) return;
     setState(() => _isResending = false);
 
-    _showMessage(
-      success
-          ? "Kode OTP dikirim ulang ke ${widget.email}."
-          : "Gagal mengirim ulang kode OTP.",
-    );
+    if (errorMessage == null) {
+      _showMessage("Kode OTP dikirim ulang ke ${widget.email}.");
+      _startTimer();
+    } else {
+      _showMessage("Gagal: $errorMessage", isError: true);
+    }
   }
 
-  void _showMessage(String message) {
+  void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: const Color(0xFF0A192F),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        backgroundColor: isError ? Colors.redAccent : AppColors.cardBg,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color primaryBg = Color(0xFF020C1B);
-    const Color cardBg = Color(0xFF0A192F);
-    const Color accentBlue = Color(0xFF1E6AFB);
-    const Color accentOrange = Color(0xFFFF8C00);
-
     return Scaffold(
-      backgroundColor: primaryBg,
+      backgroundColor: AppColors.primaryBg,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -122,12 +141,12 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
               child: Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: cardBg,
+                  color: AppColors.cardBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Icon(
                   Icons.settings_suggest_rounded,
-                  color: accentOrange,
+                  color: AppColors.accentOrange,
                   size: 60,
                 ),
               ),
@@ -148,7 +167,7 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
               style: const TextStyle(color: Colors.white54, fontSize: 13),
             ),
             const SizedBox(height: 40),
-            _buildEmailDisplay(cardBg),
+            _buildEmailDisplay(AppColors.cardBg),
             const SizedBox(height: 24),
             const Align(
               alignment: Alignment.centerLeft,
@@ -163,23 +182,60 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
             ),
             const SizedBox(height: 12),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(
-                6,
-                (index) => _buildOtpBox(index, cardBg, accentBlue),
-              ),
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Pinput(
+                  length: 6,
+                  controller: _pinController,
+                  defaultPinTheme: PinTheme(
+                    width: 45,
+                    height: 55,
+                    textStyle: const TextStyle(
+                      fontSize: 20,
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white10, width: 1.5),
+                    ),
+                  ),
+                  focusedPinTheme: PinTheme(
+                    width: 45,
+                    height: 55,
+                    textStyle: const TextStyle(
+                      fontSize: 20,
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.accentBlue,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: _isResending ? null : _resendOtp,
+                onPressed: (_isResending || _isTimerActive) ? null : _resendOtp,
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 child: Text(
-                  _isResending ? "Mengirim ulang..." : "Kirim ulang kode",
-                  style: const TextStyle(
-                    color: Colors.white38,
-                    fontSize: 11,
+                  _isResending
+                      ? "Mengirim ulang..."
+                      : _isTimerActive
+                      ? "Kirim ulang kode ($_start s)"
+                      : "Kirim ulang kode",
+                  style: TextStyle(
+                    color: _isTimerActive ? Colors.white24 : Colors.white60,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -192,8 +248,10 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
               child: ElevatedButton(
                 onPressed: _isVerifying ? null : _verifyOtp,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: accentBlue,
-                  disabledBackgroundColor: accentBlue.withValues(alpha: 0.5),
+                  backgroundColor: AppColors.accentBlue,
+                  disabledBackgroundColor: AppColors.accentBlue.withValues(
+                    alpha: 0.5,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -244,49 +302,6 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildOtpBox(int index, Color bgColor, Color focusColor) {
-    return Container(
-      height: 55,
-      width: 45,
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: _focusNodes[index].hasFocus ? focusColor : Colors.white10,
-          width: 1.5,
-        ),
-      ),
-      child: TextField(
-        controller: _otpControllers[index],
-        focusNode: _focusNodes[index],
-        keyboardType: TextInputType.number,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-        ),
-        textAlign: TextAlign.center,
-        inputFormatters: [
-          LengthLimitingTextInputFormatter(1),
-          FilteringTextInputFormatter.digitsOnly,
-        ],
-        onChanged: (value) {
-          if (value.isNotEmpty && index < 5) {
-            FocusScope.of(context).requestFocus(_focusNodes[index + 1]);
-          }
-          if (value.isEmpty && index > 0) {
-            FocusScope.of(context).requestFocus(_focusNodes[index - 1]);
-          }
-          setState(() {});
-        },
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-        ),
       ),
     );
   }
