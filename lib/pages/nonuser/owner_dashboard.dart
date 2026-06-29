@@ -5,6 +5,10 @@ import 'package:teknisiku/pages/nonuser/owner_jam_operasional_page.dart';
 import 'package:teknisiku/service/owner_dashboard_service.dart';
 import 'package:teknisiku/pages/nonuser/cabang_page_detail.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_detail_page.dart';
+import 'package:teknisiku/pages/nonuser/cabang_page.dart';
+import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
+import 'package:teknisiku/service/notification_service.dart';
+import 'package:teknisiku/pages/user/notification_page.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -69,10 +73,67 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: secondaryBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white10)),
-                    child: const Icon(Icons.notifications_none_rounded, color: accentOrange),
+                  StreamBuilder<List<Map<String, dynamic>>>(
+                    stream: NotificationService().getNotificationStream(),
+                    builder: (context, snapshot) {
+                      final hasNotifications = snapshot.hasData && snapshot.data!.isNotEmpty;
+                      final unreadCount = hasNotifications 
+                          ? snapshot.data!.where((n) => n['is_read'] != true).length 
+                          : 0;
+
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const NotificationPage()),
+                          );
+                        },
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: secondaryBg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.white10),
+                              ),
+                              child: Icon(
+                                unreadCount > 0 
+                                    ? Icons.notifications_active_rounded 
+                                    : Icons.notifications_none_rounded,
+                                color: accentOrange,
+                              ),
+                            ),
+                            if (unreadCount > 0)
+                              Positioned(
+                                right: -4,
+                                top: -4,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.red,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 16,
+                                    minHeight: 16,
+                                  ),
+                                  child: Text(
+                                    '$unreadCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
                   )
                 ],
               ),
@@ -190,11 +251,19 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const SizedBox(height: 32),
 
               // 3. CABANG TERAKHIR
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Cabang Terdaftar", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  const Text("Cabang Terdaftar", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const CabangPage()),
+                      );
+                    },
+                    child: const Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -232,11 +301,19 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const SizedBox(height: 24),
 
               // 4. DAFTAR TEKNISI SINGKAT
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Teknisi", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  const Text("Teknisi", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const OwnerTeknisiPage()),
+                      );
+                    },
+                    child: const Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -397,18 +474,30 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 ),
                 if ((rating != null && reviewCount != null) || teknisiCount != null) ...[
                   const SizedBox(height: 6),
-                  Row(
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (rating != null && reviewCount != null) ...[
-                        const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
-                        const SizedBox(width: 4),
-                        Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
-                        const SizedBox(width: 12),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
+                            const SizedBox(width: 4),
+                            Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
                       ],
                       if (teknisiCount != null) ...[
-                        const Icon(Icons.people_alt_rounded, color: Colors.green, size: 14),
-                        const SizedBox(width: 4),
-                        Text("$teknisiCount Teknisi Aktif", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.people_alt_rounded, color: Colors.green, size: 14),
+                            const SizedBox(width: 4),
+                            Text("$teknisiCount Teknisi Aktif", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
                       ],
                     ],
                   ),

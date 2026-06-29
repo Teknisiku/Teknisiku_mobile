@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:teknisiku/service/ajuan_service.dart';
 import 'package:teknisiku/utils/file_helper.dart';
+import 'package:teknisiku/service/notification_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AjuanTeknisiPage extends StatefulWidget {
   const AjuanTeknisiPage({super.key});
@@ -18,6 +20,7 @@ class _AjuanTeknisiPageState extends State<AjuanTeknisiPage> {
 
   String? _selectedBranchId;
   String? _selectedBranchName;
+  String? _selectedBranchOwnerId;
   bool _isSubmitting = false;
 
   Uint8List? _ijazahBytes;
@@ -84,10 +87,11 @@ class _AjuanTeknisiPageState extends State<AjuanTeknisiPage> {
       builder: (context) {
         return _BranchPickerModal(
           branches: branches,
-          onSelected: (id, name) {
+          onSelected: (id, name, ownerId) {
             setState(() {
               _selectedBranchId = id;
               _selectedBranchName = name;
+              _selectedBranchOwnerId = ownerId;
             });
           },
         );
@@ -119,6 +123,37 @@ class _AjuanTeknisiPageState extends State<AjuanTeknisiPage> {
     if (mounted) {
       setState(() => _isSubmitting = false);
       if (success) {
+        if (_selectedBranchOwnerId != null && _selectedBranchOwnerId!.isNotEmpty) {
+          // Attempt to get the newly created id_teknisi
+          String? relationId = _selectedBranchId;
+          try {
+            final userId = Supabase.instance.client.auth.currentUser?.id;
+            if (userId != null) {
+              final latestTeknisi = await Supabase.instance.client
+                  .from('teknisi')
+                  .select('id_teknisi')
+                  .eq('id_user', userId)
+                  .order('created_at', ascending: false)
+                  .limit(1)
+                  .maybeSingle();
+              if (latestTeknisi != null && latestTeknisi['id_teknisi'] != null) {
+                relationId = latestTeknisi['id_teknisi'].toString();
+              }
+            }
+          } catch (e) {
+            debugPrint("Error fetching latest id_teknisi: $e");
+          }
+
+          // Send notification to branch owner
+          NotificationService().sendNotification(
+            idUser: _selectedBranchOwnerId!,
+            title: "Ada Pelamar Teknisi Baru",
+            body: "Seorang teknisi baru telah melamar ke cabang Anda (${_selectedBranchName ?? 'Cabang'}). Silakan periksa berkas lamaran.",
+            type: "pendaftaran_teknisi",
+            relationId: relationId,
+          );
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Pengajuan teknisi berhasil dikirim!"), backgroundColor: Colors.green),
         );
@@ -296,7 +331,7 @@ class _AjuanTeknisiPageState extends State<AjuanTeknisiPage> {
 
 class _BranchPickerModal extends StatefulWidget {
   final List<dynamic> branches;
-  final Function(String, String) onSelected;
+  final Function(String, String, String) onSelected;
   const _BranchPickerModal({required this.branches, required this.onSelected});
 
   @override
@@ -355,7 +390,11 @@ class _BranchPickerModalState extends State<_BranchPickerModal> {
                       subtitle: Text(branch['alamat_lengkap'], style: const TextStyle(color: Colors.white54, fontSize: 12)),
                       leading: const Icon(Icons.store_rounded, color: Color(0xFFFF8C00)),
                       onTap: () {
-                        widget.onSelected(branch['id_cabang'].toString(), branch['nama_cabang']);
+                        widget.onSelected(
+                          branch['id_cabang'].toString(),
+                          branch['nama_cabang']?.toString() ?? "Cabang",
+                          branch['id_owner']?.toString() ?? "",
+                        );
                         Navigator.pop(context);
                       },
                     );
