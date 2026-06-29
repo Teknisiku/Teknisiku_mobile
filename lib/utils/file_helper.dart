@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as img;
@@ -13,7 +14,9 @@ class FileHelper {
     // Gunakan imageQuality awal 85 agar file dari kamera yang besar bisa terkompres sedikit sejak awal
     final XFile? pickedFile = await picker.pickImage(
       source: source,
-      imageQuality: 85,
+      imageQuality: 80,
+      maxWidth: 1200,
+      maxHeight: 1200,
     );
 
     if (pickedFile == null) return null;
@@ -98,18 +101,11 @@ class FileHelper {
   static Future<File?> _compressImage(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      // Decode image
-      img.Image? image = img.decodeImage(bytes);
-      if (image == null) return null;
-
-      // Encode as JPG dengan kualitas diturunkan (75) untuk target sekitar 1.8MB
-      List<int> compressedBytes = img.encodeJpg(image, quality: 75);
       
-      // Jika masih lebih besar dari 2 MB, perkecil resolusi agar tidak terlalu memakan memori
-      if (compressedBytes.length > maxSize) {
-        img.Image resized = img.copyResize(image, width: image.width ~/ 2);
-        compressedBytes = img.encodeJpg(resized, quality: 75);
-      }
+      // Menggunakan compute agar proses kompresi berjalan di Isolate terpisah
+      // sehingga tidak memblokir main UI thread dan menghindari aplikasi freeze/crash.
+      final compressedBytes = await compute(_compressInIsolate, bytes);
+      if (compressedBytes == null) return null;
 
       // Simpan di temporary direktori sistem
       final targetPath = "${Directory.systemTemp.path}/compressed_${DateTime.now().millisecondsSinceEpoch}.jpg";
@@ -117,6 +113,26 @@ class FileHelper {
       await targetFile.writeAsBytes(compressedBytes);
       
       return targetFile;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Fungsi kompresi yang dijalankan di luar Main Thread
+  static List<int>? _compressInIsolate(Uint8List bytes) {
+    try {
+      img.Image? image = img.decodeImage(bytes);
+      if (image == null) return null;
+
+      List<int> compressedBytes = img.encodeJpg(image, quality: 75);
+      
+      // Jika ukuran masih melebihi 2MB, lakukan resize dimensi.
+      if (compressedBytes.length > 2 * 1024 * 1024) {
+        img.Image resized = img.copyResize(image, width: image.width ~/ 2);
+        compressedBytes = img.encodeJpg(resized, quality: 75);
+      }
+      
+      return compressedBytes;
     } catch (e) {
       return null;
     }
