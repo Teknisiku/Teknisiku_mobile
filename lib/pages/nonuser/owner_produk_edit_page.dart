@@ -9,7 +9,7 @@ import 'package:teknisiku/utils/file_helper.dart';
 class OwnerProdukEditPage extends StatefulWidget {
   final KatalogProdukService service;
   final String idCabang;
-  final List<String> semuaIdCabang; // ← semua cabang owner
+  final List<String> semuaIdCabang;
   final KatalogProdukModel? produk;
 
   const OwnerProdukEditPage({
@@ -31,14 +31,12 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
   late TextEditingController _harga;
   late TextEditingController _stok;
   late TextEditingController _garansi;
+  late TextEditingController _spesifikasi;
   String _status = 'aktif';
   bool _loading = false;
 
-  // Mengubah ke tipe List untuk menampung maks 5 gambar
   final List<Uint8List> _gambarBytesList = [];
   final List<String> _gambarExtList = [];
-  
-  // Untuk menyimpan URL gambar lama saat mode edit (jika ada)
   List<String> _gambarLamaUrlList = [];
 
   bool get _isEdit => widget.produk != null;
@@ -53,10 +51,10 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
         text: p != null ? p.estimasiHarga.toInt().toString() : '');
     _stok = TextEditingController(text: p?.stok.toString() ?? '');
     _garansi = TextEditingController(text: p?.garansi ?? '');
-    
+    _spesifikasi = TextEditingController(text: p?.spesifikasi ?? '');
+
     if (p != null) {
       _status = p.statusProduk.toLowerCase() == 'aktif' ? 'aktif' : 'nonaktif';
-      // Masukkan gambar utama saat ini sebagai list gambar lama jika ada
       if (p.gambar.isNotEmpty) {
         _gambarLamaUrlList = [p.gambar];
       }
@@ -70,10 +68,10 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
     _harga.dispose();
     _stok.dispose();
     _garansi.dispose();
+    _spesifikasi.dispose();
     super.dispose();
   }
 
-  // Fungsi untuk mengambil multi-image dari galeri (Maksimal 5)
   Future<void> _pickImages() async {
     final sisaSlot = 5 - (_gambarBytesList.length + _gambarLamaUrlList.length);
     if (sisaSlot <= 0) {
@@ -84,25 +82,22 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
       return;
     }
 
-    final pickedList = await FileHelper.pickMultiImageWithValidation(context);
-    
+    final picker = ImagePicker();
+    final pickedList = await picker.pickMultiImage();
+
     if (pickedList.isNotEmpty) {
-      // Potong list jika user memilih melebihi sisa slot yang tersedia
       final yangDiambil = pickedList.take(sisaSlot);
-      
       for (var picked in yangDiambil) {
         final bytes = await picked.readAsBytes();
         final ext = picked.name.split('.').last;
         _gambarBytesList.add(bytes);
         _gambarExtList.add(ext);
       }
-
       if (!mounted) return;
       setState(() {});
     }
   }
 
-  // Menghapus gambar baru yang baru saja dipilih di list
   void _hapusGambarBaru(int index) {
     setState(() {
       _gambarBytesList.removeAt(index);
@@ -110,7 +105,6 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
     });
   }
 
-  // Menghapus gambar lama (untuk mode edit)
   void _hapusGambarLama(int index) {
     setState(() {
       _gambarLamaUrlList.removeAt(index);
@@ -119,8 +113,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    
-    // Validasi minimal harus ada 1 gambar (baik gambar lama atau gambar baru)
+
     if (_gambarBytesList.isEmpty && _gambarLamaUrlList.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Wajib menyertakan minimal 1 gambar produk'),
@@ -134,7 +127,6 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
     bool ok;
     try {
       if (!_isEdit) {
-        // Tambah ke SEMUA cabang (Kirim list data gambar ke service)
         ok = await widget.service.tambahProdukSemuaCabang(
           idCabangList: widget.semuaIdCabang,
           namaProduk: _nama.text,
@@ -143,11 +135,11 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
           stok: int.parse(_stok.text),
           statusProduk: _status,
           garansi: _garansi.text,
-          gambarBytesList: _gambarBytesList, 
-          gambarExtList: _gambarExtList,     
+          spesifikasi: _spesifikasi.text,
+          gambarBytesList: _gambarBytesList,
+          gambarExtList: _gambarExtList,
         );
       } else {
-        // Update di SEMUA cabang (Kirim list data gambar baru beserta sisa gambar lama)
         ok = await widget.service.updateProdukSemuaCabang(
           idProdukUtama: widget.produk!.idKatalogProduk,
           idCabangList: widget.semuaIdCabang,
@@ -157,9 +149,10 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
           estimasiHarga: double.parse(_harga.text),
           statusProduk: _status,
           garansi: _garansi.text,
+          spesifikasi: _spesifikasi.text,
           gambarBytesList: _gambarBytesList,
           gambarExtList: _gambarExtList,
-          gambarLamaTetapList: _gambarLamaUrlList, 
+          gambarLamaTetapList: _gambarLamaUrlList,
         );
       }
     } catch (e) {
@@ -199,8 +192,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide:
-              const BorderSide(color: Color(0xFFE8A020), width: 1.5),
+          borderSide: const BorderSide(color: Color(0xFFE8A020), width: 1.5),
         ),
       );
 
@@ -267,7 +259,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
               ),
               const SizedBox(height: 20),
 
-              // Bagian Upload Multi-Image (Maksimal 5)
+              // Upload Gambar
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -277,19 +269,19 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                   ),
                   Text(
                     '$totalGambar / 5',
-                    style: const TextStyle(color: Color(0xFFE8A020), fontSize: 13, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        color: Color(0xFFE8A020),
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              
-              // Horizontal Preview Gallery
               SizedBox(
                 height: 110,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
-                    // Tombol Tambah Gambar (Muncul jika total gambar belum sampai 5)
                     if (totalGambar < 5)
                       GestureDetector(
                         onTap: _pickImages,
@@ -308,13 +300,12 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                                   color: Colors.white38, size: 32),
                               SizedBox(height: 4),
                               Text('Tambah',
-                                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+                                  style: TextStyle(
+                                      color: Colors.white38, fontSize: 11)),
                             ],
                           ),
                         ),
                       ),
-
-                    // 1. Render Gambar Lama (Dari Database) jika Mode Edit
                     ...List.generate(_gambarLamaUrlList.length, (index) {
                       return Container(
                         width: 100,
@@ -330,7 +321,8 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => Container(
                                   color: const Color(0xFF1A2236),
-                                  child: const Icon(Icons.broken_image, color: Colors.white24),
+                                  child: const Icon(Icons.broken_image,
+                                      color: Colors.white24),
                                 ),
                               ),
                             ),
@@ -345,7 +337,8 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                                     color: Colors.red,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.close, color: Colors.white, size: 14),
+                                  child: const Icon(Icons.close,
+                                      color: Colors.white, size: 14),
                                 ),
                               ),
                             ),
@@ -353,8 +346,6 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                         ),
                       );
                     }),
-
-                    // 2. Render Gambar Baru yang baru dipilih dari Image Picker
                     ...List.generate(_gambarBytesList.length, (index) {
                       return Container(
                         width: 100,
@@ -381,7 +372,8 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                                     color: Colors.black54,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.close, color: Colors.white, size: 14),
+                                  child: const Icon(Icons.close,
+                                      color: Colors.white, size: 14),
                                 ),
                               ),
                             ),
@@ -394,6 +386,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
               ),
               const SizedBox(height: 20),
 
+              // Nama Produk
               const Text('Nama Produk *',
                   style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 6),
@@ -406,6 +399,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
               ),
               const SizedBox(height: 16),
 
+              // Deskripsi
               const Text('Deskripsi *',
                   style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 6),
@@ -419,6 +413,19 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
               ),
               const SizedBox(height: 16),
 
+              // Spesifikasi
+              const Text('Spesifikasi',
+                  style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _spesifikasi,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Spesifikasi (opsional)'),
+                maxLines: 5,
+              ),
+              const SizedBox(height: 16),
+
+              // Estimasi Harga
               const Text('Estimasi Harga *',
                   style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 6),
@@ -428,12 +435,11 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                 decoration: _inputDeco('Estimasi Harga'),
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (v) =>
-                    v!.isEmpty ? 'Harga wajib diisi' : null,
+                validator: (v) => v!.isEmpty ? 'Harga wajib diisi' : null,
               ),
               const SizedBox(height: 16),
 
-              // Stok hanya ditampilkan saat tambah baru
+              // Stok (hanya saat tambah baru)
               if (!_isEdit) ...[
                 const Text('Stok Awal *',
                     style: TextStyle(color: Colors.white70, fontSize: 13)),
@@ -441,15 +447,16 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
                 TextFormField(
                   controller: _stok,
                   style: const TextStyle(color: Colors.white),
-                  decoration: _inputDeco('Stok Awal (sama untuk semua cabang)'),
+                  decoration:
+                      _inputDeco('Stok Awal (sama untuk semua cabang)'),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  validator: (v) =>
-                      v!.isEmpty ? 'Stok wajib diisi' : null,
+                  validator: (v) => v!.isEmpty ? 'Stok wajib diisi' : null,
                 ),
                 const SizedBox(height: 16),
               ],
 
+              // Garansi
               const Text('Garansi *',
                   style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 6),
@@ -462,6 +469,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
               ),
               const SizedBox(height: 16),
 
+              // Status
               const Text('Status Produk *',
                   style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 6),
@@ -491,6 +499,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
               ),
               const SizedBox(height: 30),
 
+              // Tombol Submit
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(

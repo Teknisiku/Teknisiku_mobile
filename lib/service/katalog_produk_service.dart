@@ -47,7 +47,7 @@ class KatalogProdukService {
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
-        
+
         final filtered = data
             .map((e) {
               final mapData = Map<String, dynamic>.from(e);
@@ -58,7 +58,7 @@ class KatalogProdukService {
             })
             .where((c) => c['id_owner']?.toString() == idOwner)
             .toList();
-            
+
         print('DEBUG getCabangOwner filtered: ${filtered.length} cabang');
         return filtered;
       }
@@ -120,7 +120,7 @@ class KatalogProdukService {
     }
   }
 
-  // POST tambah produk ke SEMUA cabang milik owner (FIXED TOKEN & MULTI-IMAGE)
+  // POST tambah produk ke SEMUA cabang milik owner
   Future<bool> tambahProdukSemuaCabang({
     required List<String> idCabangList,
     required String namaProduk,
@@ -129,6 +129,7 @@ class KatalogProdukService {
     required int stok,
     required String statusProduk,
     required String garansi,
+    String? spesifikasi,
     required List<Uint8List> gambarBytesList,
     required List<String> gambarExtList,
   }) async {
@@ -144,7 +145,6 @@ class KatalogProdukService {
           Uri.parse('$_baseUrlClean/katalog-produk'),
         );
 
-        // PERBAIKAN: Gunakan _headers() agar token terkirim dengan format valid
         request.headers.addAll(_headers(token));
 
         request.fields['id_cabang'] = idCabang;
@@ -154,12 +154,14 @@ class KatalogProdukService {
         request.fields['stok'] = stok.toString();
         request.fields['status_produk'] = statusProduk;
         request.fields['garansi'] = garansi;
+        if (spesifikasi != null && spesifikasi.isNotEmpty) {
+          request.fields['spesifikasi'] = spesifikasi;
+        }
 
-        // Loop kirim gambar (Gunakan key 'gambar' sesuai backend)
         for (int i = 0; i < gambarBytesList.length; i++) {
           final ext = gambarExtList[i];
           request.files.add(http.MultipartFile.fromBytes(
-            'gambar', 
+            'gambar',
             gambarBytesList[i],
             filename: 'produk_${i}_${DateTime.now().millisecondsSinceEpoch}.$ext',
           ));
@@ -183,7 +185,7 @@ class KatalogProdukService {
     }
   }
 
-  // PATCH update produk di SEMUA cabang (FIXED BAD STATE NO ELEMENT & TOKEN)
+  // PATCH update produk di SEMUA cabang
   Future<bool> updateProdukSemuaCabang({
     required String idProdukUtama,
     required List<String> idCabangList,
@@ -193,6 +195,7 @@ class KatalogProdukService {
     required double estimasiHarga,
     required String statusProduk,
     required String garansi,
+    String? spesifikasi,
     required List<Uint8List> gambarBytesList,
     required List<String> gambarExtList,
     required List<String> gambarLamaTetapList,
@@ -215,17 +218,14 @@ class KatalogProdukService {
       bool semuaBerhasil = true;
 
       for (final idProduk in idSet) {
-        // PERBAIKAN: Try-catch aman agar terhindar dari eror 'Bad state: No element'
         KatalogProdukModel produkIni;
         try {
           produkIni = semuaProduk.firstWhere(
-            (p) => p.idKatalogProduk.toString() == idProduk.toString()
-          );
+              (p) => p.idKatalogProduk.toString() == idProduk.toString());
         } catch (_) {
           try {
-            produkIni = semuaProduk.firstWhere(
-              (p) => p.idKatalogProduk.toString() == idProdukUtama.toString()
-            );
+            produkIni = semuaProduk.firstWhere((p) =>
+                p.idKatalogProduk.toString() == idProdukUtama.toString());
           } catch (_) {
             produkIni = KatalogProdukModel(
               idKatalogProduk: idProduk,
@@ -246,7 +246,6 @@ class KatalogProdukService {
           Uri.parse('$_baseUrlClean/katalog-produk/$idProduk'),
         );
 
-        // PERBAIKAN: Gunakan _headers() agar token terkirim dengan format valid
         request.headers.addAll(_headers(token));
 
         request.fields['nama_produk'] = namaProduk;
@@ -255,17 +254,18 @@ class KatalogProdukService {
         request.fields['stok'] = produkIni.stok.toString();
         request.fields['status_produk'] = statusProduk;
         request.fields['garansi'] = garansi;
-        
-        // Kirim list gambar lama dalam bentuk JSON String
         request.fields['gambar_lama_tetap'] = json.encode(gambarLamaTetapList);
+        if (spesifikasi != null) {
+          request.fields['spesifikasi'] = spesifikasi;
+        }
 
-        // Tambahkan file gambar baru jika ada
         for (int i = 0; i < gambarBytesList.length; i++) {
           final ext = gambarExtList[i];
           request.files.add(http.MultipartFile.fromBytes(
             'gambar',
             gambarBytesList[i],
-            filename: 'produk_new_${i}_${DateTime.now().millisecondsSinceEpoch}.$ext',
+            filename:
+                'produk_new_${i}_${DateTime.now().millisecondsSinceEpoch}.$ext',
           ));
         }
 
