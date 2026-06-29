@@ -137,17 +137,26 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
         child: Column(
           children: [
             const SizedBox(height: 20),
+            // --- Ganti Container berisi Icon dengan ini ---
             Center(
               child: Container(
-                padding: const EdgeInsets.all(20),
+                width: 100, // Menyamakan ukuran dengan halaman lain
+                height: 100,
+                padding: const EdgeInsets.all(20), // Memberi ruang agar logo tidak mepet
                 decoration: BoxDecoration(
-                  color: AppColors.cardBg,
-                  borderRadius: BorderRadius.circular(20),
+                  color: AppColors.accentOrange, // Warna background solid
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.accentOrange.withValues(alpha: 0.3),
+                      blurRadius: 15,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.settings_suggest_rounded,
-                  color: AppColors.accentOrange,
-                  size: 60,
+                child: Image.asset(
+                  'assets/logo2.png',
+                  fit: BoxFit.contain,
                 ),
               ),
             ),
