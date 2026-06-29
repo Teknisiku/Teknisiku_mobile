@@ -5,6 +5,8 @@ import 'package:teknisiku/pages/nonuser/owner_jam_operasional_page.dart';
 import 'package:teknisiku/service/owner_dashboard_service.dart';
 import 'package:teknisiku/pages/nonuser/cabang_page_detail.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_detail_page.dart';
+import 'package:teknisiku/pages/nonuser/cabang_page.dart';
+import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -190,11 +192,19 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const SizedBox(height: 32),
 
               // 3. CABANG TERAKHIR
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Cabang Terdaftar", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  const Text("Cabang Terdaftar", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const CabangPage()),
+                      );
+                    },
+                    child: const Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -232,11 +242,19 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               const SizedBox(height: 24),
 
               // 4. DAFTAR TEKNISI SINGKAT
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Teknisi", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  const Text("Teknisi", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const OwnerTeknisiPage()),
+                      );
+                    },
+                    child: const Text("Lihat Semua", style: TextStyle(color: accentBlue, fontSize: 13)),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
