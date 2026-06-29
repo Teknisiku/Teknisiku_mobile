@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'dart:convert';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -98,6 +99,41 @@ class NotificationService {
       return response.statusCode == 200;
     } catch (e) {
       print("Error deleteAllNotifications: $e");
+      return false;
+    }
+  }
+
+  Future<bool> sendNotification({
+    required String idUser,
+    required String title,
+    required String body,
+    required String type,
+    String? relationId,
+  }) async {
+    try {
+      final token = AuthService.accessToken?.replaceAll('"', '').trim();
+      final response = await http.post(
+        Uri.parse("$gatewayUrl/kirim"),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'id_user': idUser,
+          'title': title,
+          'body': body,
+          'type': type,
+          'relation_id': relationId,
+        }),
+      );
+      
+      if (response.statusCode != 200) {
+        print("Gagal kirim notif: ${response.statusCode} - ${response.body}");
+      }
+      
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error sendNotification: $e");
       return false;
     }
   }

@@ -11,7 +11,7 @@ class TeknisiAntrianService {
 
   final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
-  Future<List<Map<String, dynamic>>> getAntrian() async {
+  Future<List<Map<String, dynamic>>> getAntrian({bool includeAll = false}) async {
     try {
       final String? token = AuthService.accessToken;
       if (token == null) {
@@ -20,10 +20,12 @@ class TeknisiAntrianService {
       }
       final cleanToken = token.replaceAll('"', '').trim();
 
-      // ── PERBAIKAN BUG 1: Pakai endpoint khusus teknisi ──
-      // Endpoint ini sudah otomatis filter by id_teknisi di backend
+      final uri = Uri.parse(
+        "$gatewayUrl/transaksi/untuk-teknisi${includeAll ? '?include_all=true' : ''}",
+      );
+
       final response = await http.get(
-        Uri.parse("$gatewayUrl/transaksi/untuk-teknisi"),
+        uri,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $cleanToken',
@@ -50,41 +52,27 @@ class TeknisiAntrianService {
       final List<dynamic> raw = json.decode(response.body);
       print('DEBUG total transaksi dari backend: ${raw.length}');
 
-      // ── PERBAIKAN BUG 2 & 3: TIDAK perlu filter manual ──
-      // Backend /untuk-teknisi sudah handle:
-      //   - Transaksi milik teknisi ini (by id_teknisi)
-      //   - Transaksi menunggu tanpa teknisi (bisa diambil siapapun)
-      //   - Exclude status selesai & dibatalkan
-      final all =
-          raw.map((e) => Map<String, dynamic>.from(e)).toList();
+      final all = raw.map((e) => Map<String, dynamic>.from(e)).toList();
 
-      // Hanya sort: menunggu tanpa teknisi paling atas, lalu terbaru
+      // Sort: menunggu tanpa teknisi paling atas, lalu terbaru
       all.sort((a, b) {
         final aTeknisi = a['id_teknisi']?.toString();
         final bTeknisi = b['id_teknisi']?.toString();
-        final aStatus =
-            (a['status_servis'] ?? '').toString().toLowerCase();
-        final bStatus =
-            (b['status_servis'] ?? '').toString().toLowerCase();
+        final aStatus = (a['status_servis'] ?? '').toString().toLowerCase();
+        final bStatus = (b['status_servis'] ?? '').toString().toLowerCase();
 
         final aBelum = aStatus == 'menunggu' &&
-            (aTeknisi == null ||
-                aTeknisi.isEmpty ||
-                aTeknisi == 'null');
+            (aTeknisi == null || aTeknisi.isEmpty || aTeknisi == 'null');
         final bBelum = bStatus == 'menunggu' &&
-            (bTeknisi == null ||
-                bTeknisi.isEmpty ||
-                bTeknisi == 'null');
+            (bTeknisi == null || bTeknisi.isEmpty || bTeknisi == 'null');
 
         if (aBelum && !bBelum) return -1;
         if (!aBelum && bBelum) return 1;
 
         final aTime =
-            DateTime.tryParse(a['created_at']?.toString() ?? '') ??
-                DateTime(0);
+            DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime(0);
         final bTime =
-            DateTime.tryParse(b['created_at']?.toString() ?? '') ??
-                DateTime(0);
+            DateTime.tryParse(b['created_at']?.toString() ?? '') ?? DateTime(0);
         return bTime.compareTo(aTime);
       });
 
