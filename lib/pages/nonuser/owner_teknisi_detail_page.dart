@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/teknisi_service.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:teknisiku/service/notification_service.dart';
 
 class OwnerTeknisiDetailPage extends StatefulWidget {
   final dynamic teknisi;
@@ -80,6 +81,21 @@ class _OwnerTeknisiDetailPageState extends State<OwnerTeknisiDetailPage> {
     setState(() => _isProcessing = true);
     final success = await _teknisiService.approveTeknisi(widget.teknisi['id_teknisi'].toString());
     
+    if (success) {
+      final String? techUserId = widget.teknisi['id_user']?.toString() ?? 
+                                 widget.teknisi['pengguna']?['id_user']?.toString() ?? 
+                                 widget.teknisi['_pengguna']?['id_user']?.toString();
+      if (techUserId != null && techUserId.isNotEmpty) {
+        NotificationService().sendNotification(
+          idUser: techUserId,
+          title: "Pengajuan Kemitraan Disetujui",
+          body: "Selamat! Pengajuan kemitraan teknisi Anda di cabang ${widget.teknisi['cabang']?['nama_cabang'] ?? widget.teknisi['_cabang']?['nama_cabang'] ?? 'mitra'} telah disetujui.",
+          type: "persetujuan_owner",
+          relationId: widget.teknisi['id_teknisi'].toString(),
+        );
+      }
+    }
+
     if (mounted) {
       setState(() => _isProcessing = false);
       if (success) {
@@ -112,6 +128,21 @@ class _OwnerTeknisiDetailPageState extends State<OwnerTeknisiDetailPage> {
       setState(() => _isProcessing = true);
       final success = await _teknisiService.rejectTeknisi(widget.teknisi['id_teknisi'].toString());
       
+      if (success) {
+        final String? techUserId = widget.teknisi['id_user']?.toString() ?? 
+                                   widget.teknisi['pengguna']?['id_user']?.toString() ?? 
+                                   widget.teknisi['_pengguna']?['id_user']?.toString();
+        if (techUserId != null && techUserId.isNotEmpty) {
+          NotificationService().sendNotification(
+            idUser: techUserId,
+            title: "Pengajuan Kemitraan Ditolak",
+            body: "Mohon maaf, pengajuan kemitraan teknisi Anda di cabang ${widget.teknisi['cabang']?['nama_cabang'] ?? widget.teknisi['_cabang']?['nama_cabang'] ?? 'mitra'} ditolak oleh owner.",
+            type: "persetujuan_owner",
+            relationId: widget.teknisi['id_teknisi'].toString(),
+          );
+        }
+      }
+
       if (mounted) {
         setState(() => _isProcessing = false);
         if (success) {

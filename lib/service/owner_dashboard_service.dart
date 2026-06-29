@@ -39,7 +39,7 @@ class OwnerDashboardService {
       
       // 3. Ambil data Teknisi, Produk, dan Jasa secara paralel langsung dari database
       final responses = await Future.wait([
-        _supabase.from('teknisi').select('id_teknisi, id_cabang, deskripsi, status_aktif, ijazah, sertifikat, ktp, pengguna(nama, no_telp, gambar_profile, email), cabang(nama_cabang)').inFilter('id_cabang', cabangIds),
+        _supabase.from('teknisi').select('id_user, id_teknisi, id_cabang, deskripsi, status_aktif, ijazah, sertifikat, ktp, pengguna(id_user, nama, no_telp, gambar_profile, email), cabang(nama_cabang)').inFilter('id_cabang', cabangIds),
         
         if (cabangPusatId.isNotEmpty) 
           // Perbaikan nama tabel menjadi katalog_produk

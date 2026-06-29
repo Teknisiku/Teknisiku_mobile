@@ -4,6 +4,11 @@ import 'package:intl/intl.dart';
 import 'package:teknisiku/service/notification_service.dart';
 import 'package:teknisiku/pages/user/invoice_detail_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
+import 'package:teknisiku/pages/nonuser/cabang_page.dart';
+import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
+import 'package:teknisiku/pages/nonuser/cabang_page_detail.dart';
+import 'package:teknisiku/pages/nonuser/owner_teknisi_detail_page.dart';
+import 'package:teknisiku/service/teknisi_service.dart';
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key});
@@ -133,7 +138,7 @@ class _NotificationPageState extends State<NotificationPage> {
                           await _notificationService.markAsRead(notifId);
                         }
 
-                        // Try to extract transaksi id from common fields and navigate to detail
+                        // Try to extract relation_id / transaksi id from common fields
                         String? trxId;
                         try {
                           if (item.containsKey('data') && item['data'] != null) {
@@ -156,12 +161,58 @@ class _NotificationPageState extends State<NotificationPage> {
                           }
                         } catch (_) { trxId = null; }
 
-                        if (trxId != null && trxId.isNotEmpty) {
-                          // Open invoice detail page
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetailPage(idTransaksi: trxId!)));
+                        String notifType = (item['type'] ?? 'default').toString().toLowerCase();
+
+                        if (notifType == 'persetujuan_owner') {
+                          // Pop back to first screen to refresh state
+                          Navigator.of(context).popUntil((route) => route.isFirst);
+                        } else if (notifType.contains('teknisi') || notifType.contains('melamar')) {
+                          if (trxId != null && trxId.isNotEmpty) {
+                            // Show loading dialog
+                            showDialog(
+                              context: context,
+                              barrierDismissible: false,
+                              builder: (context) => const Center(child: CircularProgressIndicator(color: Colors.orange)),
+                            );
+                            
+                            // Fetch technician details
+                            final teknisiDetail = await TeknisiService().getDetailTeknisi(trxId);
+                            
+                            if (context.mounted) {
+                              Navigator.pop(context); // Close loading dialog
+                              if (teknisiDetail != null) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => OwnerTeknisiDetailPage(teknisi: teknisiDetail),
+                                  ),
+                                );
+                              } else {
+                                Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerTeknisiPage()));
+                              }
+                            }
+                          } else {
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerTeknisiPage()));
+                          }
+                        } else if (notifType.contains('cabang') || notifType.contains('approval') || notifType.contains('persetujuan')) {
+                          if (trxId != null && trxId.isNotEmpty) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => CabangPageDetail(idCabang: trxId!),
+                              ),
+                            );
+                          } else {
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => const CabangPage()));
+                          }
                         } else {
-                          // fallback: open invoice list
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => const DaftarInvoicePage()));
+                          if (trxId != null && trxId.isNotEmpty) {
+                            // Open invoice detail page
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetailPage(idTransaksi: trxId!)));
+                          } else {
+                            // fallback: open invoice list
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => const DaftarInvoicePage()));
+                          }
                         }
 
                         // Auto-delete the notification after a short delay so UI disappears

@@ -7,6 +7,8 @@ import 'package:teknisiku/pages/nonuser/cabang_page_detail.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_detail_page.dart';
 import 'package:teknisiku/pages/nonuser/cabang_page.dart';
 import 'package:teknisiku/pages/nonuser/owner_teknisi_page.dart';
+import 'package:teknisiku/service/notification_service.dart';
+import 'package:teknisiku/pages/user/notification_page.dart';
 
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
@@ -71,10 +73,67 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: secondaryBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white10)),
-                    child: const Icon(Icons.notifications_none_rounded, color: accentOrange),
+                  StreamBuilder<List<Map<String, dynamic>>>(
+                    stream: NotificationService().getNotificationStream(),
+                    builder: (context, snapshot) {
+                      final hasNotifications = snapshot.hasData && snapshot.data!.isNotEmpty;
+                      final unreadCount = hasNotifications 
+                          ? snapshot.data!.where((n) => n['is_read'] != true).length 
+                          : 0;
+
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const NotificationPage()),
+                          );
+                        },
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: secondaryBg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.white10),
+                              ),
+                              child: Icon(
+                                unreadCount > 0 
+                                    ? Icons.notifications_active_rounded 
+                                    : Icons.notifications_none_rounded,
+                                color: accentOrange,
+                              ),
+                            ),
+                            if (unreadCount > 0)
+                              Positioned(
+                                right: -4,
+                                top: -4,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.red,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 16,
+                                    minHeight: 16,
+                                  ),
+                                  child: Text(
+                                    '$unreadCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
                   )
                 ],
               ),
