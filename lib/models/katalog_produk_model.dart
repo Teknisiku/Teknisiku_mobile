@@ -8,7 +8,8 @@ class KatalogProdukModel {
   final String statusProduk;
   final String gambar;
   final String garansi;
-  final List<String> subGambar; // ← TAMBAH INI
+  final String spesifikasi;
+  final List<String> subGambar;
 
   KatalogProdukModel({
     required this.idKatalogProduk,
@@ -20,11 +21,11 @@ class KatalogProdukModel {
     required this.statusProduk,
     required this.gambar,
     required this.garansi,
-    this.subGambar = const [], // ← default kosong
+    this.spesifikasi = '',
+    this.subGambar = const [],
   });
 
   factory KatalogProdukModel.fromJson(Map<String, dynamic> json) {
-    // Parse sub_gambar dari response backend Express
     List<String> parseSubGambar = [];
     if (json['sub_gambar'] != null) {
       parseSubGambar = (json['sub_gambar'] as List)
@@ -43,7 +44,8 @@ class KatalogProdukModel {
       statusProduk: json['status_produk'] ?? 'aktif',
       gambar: json['gambar'] ?? '',
       garansi: json['garansi'] ?? '',
-      subGambar: parseSubGambar, // ← TAMBAH INI
+      spesifikasi: json['spesifikasi'] ?? '',
+      subGambar: parseSubGambar,
     );
   }
 }

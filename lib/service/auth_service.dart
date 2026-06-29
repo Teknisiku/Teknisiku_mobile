@@ -9,7 +9,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'push_notification_service.dart';
 
 class AuthService {
-  // Pattern Singleton supaya instance-nya cuma satu di seluruh aplikasi
   static final AuthService _instance = AuthService._internal();
   factory AuthService() => _instance;
   AuthService._internal();
@@ -17,7 +16,6 @@ class AuthService {
   final supabase = Supabase.instance.client;
   final String gatewayUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
-  // Data ini akan awet selama aplikasi tidak di-restart total
   static Map<String, dynamic>? currentUserProfile;
   static String? _accessToken;
 
@@ -25,18 +23,14 @@ class AuthService {
 
   Future<String?> signInWithGoogle() async {
     try {
-      // 1. Inisialisasi Google Sign In
-      // serverClientId (Wajib tipe WEB) diperlukan agar Supabase bisa memverifikasi token
       final GoogleSignIn googleSignIn = GoogleSignIn(
         serverClientId: dotenv.env['GOOGLE_SERVER_CLIENT_ID'],
       );
 
-      // Force account selection by signing out first
       if (await googleSignIn.isSignedIn()) {
         await googleSignIn.signOut();
       }
 
-      // Trigger flow login google
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
       if (googleUser == null) {
         debugPrint("DEBUG: User membatalkan login Google (googleUser is null).");
@@ -45,7 +39,6 @@ class AuthService {
 
       debugPrint("DEBUG: Google User ditemukan: ${googleUser.email}");
 
-      // Ambil detail autentikasi dari google
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
       final accessToken = googleAuth.accessToken;
@@ -61,7 +54,6 @@ class AuthService {
 
       debugPrint("DEBUG: Mencoba login ke Supabase...");
 
-      // 2. Login ke Supabase menggunakan ID Token dari Google
       final AuthResponse response = await supabase.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
@@ -81,37 +73,30 @@ class AuthService {
 
       debugPrint("DEBUG: Mencoba mengambil profil dari Gateway...");
 
-      // 3. Cek profil di Gateway (Tabel 'pengguna' di Database)
       final profile = await _fetchProfileFromGateway(_accessToken!);
 
-      // Jika profil belum ada di database 'pengguna', maka user dianggap baru
       if (profile == null) {
         debugPrint("DEBUG: User baru terdeteksi (belum ada di tabel pengguna).");
 
-        // Set data minimal ke memori
         currentUserProfile = {
           'id_user': user.id,
           'email': user.email,
           'nama': googleUser.displayName ?? user.email?.split('@').first,
           'role': 'user',
           'gambar_profile': googleUser.photoUrl,
-          'is_new_user': true, // Tandai sebagai user baru
+          'is_new_user': true,
         };
 
-        // Simpan sesi sementara ke cache
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('user_profile', json.encode(currentUserProfile));
         await prefs.setString('access_token', _accessToken!);
 
-        // Redirect ke halaman kostumisasi
         return '/customize-profile';
       }
 
-      // User lama ditemukan
       currentUserProfile = {...profile, 'is_new_user': false};
       _accessToken = session.accessToken;
 
-      // Simpan ke cache
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_profile', json.encode(currentUserProfile));
       await prefs.setString('access_token', _accessToken!);
@@ -127,15 +112,31 @@ class AuthService {
     }
   }
 
-  // Fungsi untuk memuat data dari cache saat aplikasi pertama kali dibuka
   Future<void> loadSession() async {
     final prefs = await SharedPreferences.getInstance();
     final String? userJson = prefs.getString('user_profile');
     final String? token = prefs.getString('access_token');
+    final String? savedEmail = prefs.getString('saved_email');
+    final String? savedPassword = prefs.getString('saved_password');
 
     if (userJson != null && token != null && token != "null") {
       currentUserProfile = json.decode(userJson);
       _accessToken = token;
+
+      // Restore Supabase session — kalau belum ada session aktif
+      if (supabase.auth.currentSession == null) {
+        if (savedEmail != null && savedPassword != null) {
+          try {
+            await supabase.auth.signInWithPassword(
+              email: savedEmail,
+              password: savedPassword,
+            );
+            debugPrint("DEBUG: Supabase session di-restore via signInWithPassword");
+          } catch (e) {
+            debugPrint("DEBUG: Gagal restore session: $e");
+          }
+        }
+      }
 
       debugPrint(
         "DEBUG: Sesi lama ditemukan untuk: ${currentUserProfile?['nama']}",
@@ -156,26 +157,38 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        print("DEBUG DATA DARI BACKEND: $data");
-        final token = (data['token'] ?? data['access_token']).toString().replaceAll('"', '').trim();
+        debugPrint("DEBUG DATA DARI BACKEND: $data");
 
+        final token = (data['token'] ?? data['access_token'])
+            .toString()
+            .replaceAll('"', '')
+            .trim();
+
+        // Set session Supabase langsung via signInWithPassword
+        // karena backend tidak mengembalikan refresh_token
         try {
-          // Gunakan recoverSession atau setSession dengan object yang benar
-          // Jika token dari backend kamu adalah JWT Supabase, cara ini harusnya berhasil:
-          await supabase.auth.setSession(token);
-          print("DEBUG: Session berhasil di-set ke Supabase");
+          final authResponse = await supabase.auth.signInWithPassword(
+            email: email,
+            password: password,
+          );
+          if (authResponse.session != null) {
+            debugPrint("DEBUG: Supabase session berhasil di-set via signInWithPassword");
+            debugPrint("DEBUG: Session user ID: ${authResponse.session!.user.id}");
+          }
         } catch (e) {
-          print("DEBUG: Gagal setSession: $e");
+          debugPrint("DEBUG: signInWithPassword ke Supabase gagal: $e");
         }
 
         // Simpan ke static memory
         currentUserProfile = {...data['user'], 'is_new_user': false};
         _accessToken = token;
 
-        // SIMPAN KE CACHE (SharedPreferences)
+        // Simpan ke cache termasuk kredensial untuk restore session
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('user_profile', json.encode(currentUserProfile));
         await prefs.setString('access_token', _accessToken!);
+        await prefs.setString('saved_email', email);
+        await prefs.setString('saved_password', password);
 
         // Generate dan Update FCM Token setelah login
         await PushNotificationService.updateToken();
@@ -185,7 +198,7 @@ class AuthService {
       }
       return false;
     } catch (e) {
-      print("Login Error: $e");
+      debugPrint("Login Error: $e");
       return false;
     }
   }
@@ -243,13 +256,13 @@ class AuthService {
           profile != null
               ? {...profile, 'is_new_user': false}
               : {
-                'id_user': user.id,
-                'email': user.email ?? email,
-                'nama': email.split('@').first,
-                'role': 'user',
-                'gambar_profile': null,
-                'is_new_user': true,
-              };
+                  'id_user': user.id,
+                  'email': user.email ?? email,
+                  'nama': email.split('@').first,
+                  'role': 'user',
+                  'gambar_profile': null,
+                  'is_new_user': true,
+                };
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_profile', json.encode(currentUserProfile));
@@ -334,7 +347,6 @@ class AuthService {
         final decoded = json.decode(response.body);
         final updatedProfile = Map<String, dynamic>.from(decoded['data']);
 
-        // Update profile and set is_new_user to false
         currentUserProfile = {
           ...?currentUserProfile,
           ...updatedProfile,
@@ -399,7 +411,6 @@ class AuthService {
   }
 
   Future<List<dynamic>> getUserDevices() async {
-    // Ambil ID dari profile, coba beberapa kemungkinan key
     final userId = currentUserProfile?['id_user'] ?? currentUserProfile?['id'];
 
     if (userId == null) {
@@ -412,7 +423,6 @@ class AuthService {
         "DEBUG: Mengambil perangkat untuk userId: $userId dari Supabase...",
       );
 
-      // Ambil dari tabel 'perangkat' di Supabase dengan filter userId
       final List<dynamic> response = await supabase
           .from('perangkat')
           .select("*")
@@ -422,7 +432,6 @@ class AuthService {
         "DEBUG: Ditemukan ${response.length} perangkat dari Supabase.",
       );
 
-      // Jika kosong (mungkin RLS memblokir anon), coba fallback ke Gateway
       if (response.isEmpty) {
         return await _fetchDevicesFromGateway(userId);
       }
@@ -434,7 +443,6 @@ class AuthService {
     }
   }
 
-  /// Helper untuk mengambil data perangkat dari API Gateway Express
   Future<List<dynamic>> _fetchDevicesFromGateway(dynamic userId) async {
     if (_accessToken == null) {
       debugPrint("DEBUG: Fallback Gateway gagal karena token null.");
@@ -490,11 +498,11 @@ class AuthService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('user_profile');
       await prefs.remove('access_token');
+      await prefs.remove('saved_email');
+      await prefs.remove('saved_password');
 
-      // 2. Sign out dari Supabase
       await Supabase.instance.client.auth.signOut();
 
-      // 3. Bersihkan memori
       _accessToken = null;
       currentUserProfile = null;
 

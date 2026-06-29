@@ -10,7 +10,6 @@ import 'package:teknisiku/pages/user/dashboard.dart';
 import 'package:teknisiku/pages/user/setting_page.dart';
 import 'package:teknisiku/service/dashboard_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
-import 'package:teknisiku/pages/user/chat_list_page.dart';
 import 'package:teknisiku/pages/user/daftar_invoice.dart';
 import 'package:teknisiku/pages/user/invoice_detail_page.dart';
 import 'package:teknisiku/pages/user/daftar_cabang.dart';
@@ -91,7 +90,10 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
                           if (dataField is Map && dataField['id_transaksi'] != null) {
                             trxId = dataField['id_transaksi'].toString();
                           } else if (dataField is String) {
-                            try {                               final parsed = jsonDecode(dataField);                               if (parsed is Map && parsed['id_transaksi'] != null) trxId = parsed['id_transaksi'].toString();                             } catch (_) {}
+                            try {
+                               final parsed = jsonDecode(dataField);
+                               if (parsed is Map && parsed['id_transaksi'] != null) trxId = parsed['id_transaksi'].toString();
+                             } catch (_) {}
                           }
                         }
 
