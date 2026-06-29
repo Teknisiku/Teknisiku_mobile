@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/theme/app_colors.dart';
 
 class CustomizeProfilePage extends StatefulWidget {
   const CustomizeProfilePage({super.key});
@@ -34,20 +36,26 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final pickedImage = await _imagePicker.pickImage(source: source);
-    if (pickedImage == null) return;
+    try {
+      final pickedImage = await _imagePicker.pickImage(source: source);
+      if (pickedImage == null) return;
 
-    final bytes = await pickedImage.readAsBytes();
-    setState(() {
-      _imageBytes = bytes;
-      _imageExtension = pickedImage.name.split('.').last;
-    });
+      final bytes = await pickedImage.readAsBytes();
+      setState(() {
+        _imageBytes = bytes;
+        _imageExtension = pickedImage.name.split('.').last;
+      });
+    } on PlatformException catch (e) {
+      _showMessage("Akses ke kamera/galeri ditolak: ${e.message}", isError: true);
+    } catch (e) {
+      _showMessage("Gagal mengambil gambar: $e", isError: true);
+    }
   }
 
   void _showImageOptions() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF0A192F),
+      backgroundColor: AppColors.cardBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -102,7 +110,7 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
   Future<void> _saveProfile() async {
     final nama = _nameController.text.trim();
     if (nama.isEmpty) {
-      _showMessage("Nama panggilan wajib diisi atau pilih Lewati.");
+      _showMessage("Nama panggilan wajib diisi atau pilih Lewati.", isError: true);
       return;
     }
 
@@ -117,7 +125,7 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
     setState(() => _isSaving = false);
 
     if (updatedProfile == null) {
-      _showMessage("Gagal menyimpan profil.");
+      _showMessage("Gagal menyimpan profil.", isError: true);
       return;
     }
 
@@ -131,24 +139,19 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
     ).pushNamedAndRemoveUntil('/dashboard', (route) => false);
   }
 
-  void _showMessage(String message) {
+  void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: const Color(0xFF0A192F),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        backgroundColor: isError ? Colors.redAccent : AppColors.cardBg,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color primaryBg = Color(0xFF020C1B);
-    const Color cardBg = Color(0xFF0A192F);
-    const Color accentBlue = Color(0xFF1E6AFB);
-    const Color accentOrange = Color(0xFFFF8C00);
-
     return Scaffold(
-      backgroundColor: primaryBg,
+      backgroundColor: AppColors.primaryBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -159,12 +162,12 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: cardBg,
+                    color: AppColors.cardBg,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Icon(
                     Icons.settings_suggest_rounded,
-                    color: accentOrange,
+                    color: AppColors.accentOrange,
                     size: 60,
                   ),
                 ),
@@ -192,9 +195,9 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: cardBg,
+                      color: AppColors.cardBg,
                       border: Border.all(
-                        color: accentBlue.withValues(alpha: 0.5),
+                        color: AppColors.accentBlue.withValues(alpha: 0.5),
                         width: 2,
                       ),
                     ),
@@ -213,7 +216,7 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
                       margin: const EdgeInsets.all(5),
                       padding: const EdgeInsets.all(8),
                       decoration: const BoxDecoration(
-                        color: accentBlue,
+                        color: AppColors.accentBlue,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -230,7 +233,7 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
                 height: 60,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: cardBg,
+                  color: AppColors.cardBg,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.white10),
                 ),
@@ -252,8 +255,10 @@ class _CustomizeProfilePageState extends State<CustomizeProfilePage> {
                 child: ElevatedButton(
                   onPressed: _isSaving ? null : _saveProfile,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: accentBlue,
-                    disabledBackgroundColor: accentBlue.withValues(alpha: 0.5),
+                    backgroundColor: AppColors.accentBlue,
+                    disabledBackgroundColor: AppColors.accentBlue.withValues(
+                      alpha: 0.5,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
