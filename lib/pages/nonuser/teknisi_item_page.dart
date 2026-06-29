@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:teknisiku/pages/nonuser/detail_produk_teknisi_page.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
 import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart';
 
@@ -109,17 +108,12 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
     ).format(parsed);
   }
 
-  // ══════════════════════════════════════════════════════════════════
-  // FIX UTAMA: _simpanStok — update stok + status sekaligus
-  // ══════════════════════════════════════════════════════════════════
   Future<void> _simpanStok(String idKatalog, int stokBaru) async {
     if (!mounted) return;
     final scaffoldMsg = ScaffoldMessenger.of(context);
 
-    // Tentukan status dari stok
     final String statusBaru = stokBaru == 0 ? 'nonaktif' : 'aktif';
 
-    // Tampilkan loading
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -132,7 +126,6 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
     bool okStatus = false;
 
     try {
-      // Jalankan keduanya paralel
       final results = await Future.wait([
         _service.updateStok(idKatalog, stokBaru),
         _service.updateStatusProduk(idKatalog, statusBaru),
@@ -145,21 +138,19 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
     }
 
     if (!mounted) return;
-    Navigator.of(context).pop(); // tutup loading
+    Navigator.of(context).pop();
 
-    // Update state lokal langsung — TANPA reload dari Supabase
     if (okStok) {
       setState(() {
         for (int i = 0; i < _produkList.length; i++) {
           if (_produkList[i]['id_katalog_produk']?.toString() == idKatalog) {
             final updated = Map<String, dynamic>.from(_produkList[i]);
             updated['stok'] = stokBaru;
-            updated['status_produk'] = statusBaru; // ← INI yang hilang sebelumnya
+            updated['status_produk'] = statusBaru;
             _produkList[i] = updated;
             break;
           }
         }
-        // Rebuild filtered list
         _filteredProdukList = List<Map<String, dynamic>>.from(_produkList);
         if (_searchController.text.isNotEmpty) {
           _filterProduk(_searchController.text);
@@ -167,7 +158,6 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       });
     }
 
-    // Snackbar
     final String pesan;
     if (!okStok) {
       pesan = 'Gagal memperbarui stok';
@@ -294,12 +284,8 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                         final int stokBaru = stokNotifier.value;
                         debugPrint(
                             '🔧 Simpan: id=$idKatalog, stokBaru=$stokBaru');
-
-                        // Tutup sheet sebelum async
                         Navigator.of(sheetCtx).pop();
                         stokNotifier.dispose();
-
-                        // Panggil simpan terpusat
                         await _simpanStok(idKatalog, stokBaru);
                       },
                       child: const Text(
@@ -380,8 +366,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
             decoration: InputDecoration(
               hintText: 'Cari katalog produk...',
               hintStyle: const TextStyle(color: Colors.white38),
-              prefixIcon:
-                  const Icon(Icons.search, color: Color(0xFFE8A020)),
+              prefixIcon: const Icon(Icons.search, color: Color(0xFFE8A020)),
               filled: true,
               fillColor: const Color(0xFF151D30),
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -395,8 +380,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
           Expanded(
             child: _loadingProduk
                 ? const Center(
-                    child: CircularProgressIndicator(
-                        color: Color(0xFFE8A020)))
+                    child: CircularProgressIndicator(color: Color(0xFFE8A020)))
                 : _filteredProdukList.isEmpty
                     ? Center(
                         child: Column(
@@ -413,8 +397,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
                             const SizedBox(height: 16),
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                      const Color(0xFF151D30)),
+                                  backgroundColor: const Color(0xFF151D30)),
                               onPressed: _loadProduk,
                               icon: const Icon(Icons.refresh,
                                   color: Color(0xFFE8A020), size: 16),
@@ -485,7 +468,7 @@ class _TeknisiItemPageState extends State<TeknisiItemPage>
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildTabProduk(),
+          _buildTabProduk(),   // ← versi lengkap kamu
           const TeknisiJasaTab(),
         ],
       ),
@@ -632,8 +615,7 @@ class _ProdukCardTeknisi extends StatelessWidget {
                     deskripsi,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style:
-                        const TextStyle(color: Colors.white54, fontSize: 12),
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -690,8 +672,7 @@ class _ProdukCardTeknisi extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     'Garansi: $garansi',
-                    style: const TextStyle(
-                        color: Colors.white38, fontSize: 11),
+                    style: const TextStyle(color: Colors.white38, fontSize: 11),
                   ),
                 ],
               ),

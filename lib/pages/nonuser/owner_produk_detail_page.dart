@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:teknisiku/models/katalog_produk_model.dart';
 import 'package:teknisiku/service/katalog_produk_service.dart';
 import 'package:teknisiku/service/katalog_produk_detail_service.dart';
+import 'package:teknisiku/service/cabangdetail_service.dart';
 import 'package:teknisiku/pages/nonuser/owner_produk_edit_page.dart';
 
 class OwnerProdukDetailPage extends StatefulWidget {
@@ -29,14 +30,17 @@ class OwnerProdukDetailPage extends StatefulWidget {
 class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
   final KatalogProdukDetailService _detailService =
       KatalogProdukDetailService();
+  final CabangDetailService _cabangDetailService = CabangDetailService();
 
   late KatalogProdukModel _produkLokal;
   List<String> _gambarList = [];
   int _totalTerjual = 0;
-  List<Map<String, dynamic>> _transaksiList = [];
+  List<Map<String, dynamic>> _reviews = [];
   bool _loadingData = true;
   bool _updatingStatus = false;
   late bool _isAktif;
+
+  // FIX #1: satu nama konsisten untuk index carousel
   int _currentGambarIndex = 0;
 
   @override
@@ -69,12 +73,83 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
       _detailService.getTransaksiProduk(_produkLokal.idKatalogProduk),
     ]);
 
+    final int totalTerjualLocal = results[0] as int;
+    final List<Map<String, dynamic>> rawTransaksi =
+        results[1] as List<Map<String, dynamic>>;
+
+    List<Map<String, dynamic>> compiledReviews = [];
+    Set<String> processedTrxIds = {};
+
+    void addReviewFromTransaksi(List<Map<String, dynamic>> listData) {
+      for (var dt in listData) {
+        if (dt['transaksi'] is Map) {
+          final t = Map<String, dynamic>.from(dt['transaksi'] as Map);
+          if (t['skor_review'] != null) {
+            final String trxId = t['id_transaksi']?.toString() ??
+                t['id']?.toString() ??
+                t.hashCode.toString();
+            if (!processedTrxIds.contains(trxId)) {
+              compiledReviews.add(t);
+              processedTrxIds.add(trxId);
+            }
+          }
+        }
+      }
+    }
+
+    addReviewFromTransaksi(rawTransaksi);
+
+    final String namaProdukSearch =
+        _produkLokal.namaProduk.trim().toLowerCase();
+
+    for (String idCabang in widget.semuaIdCabang) {
+      try {
+        final detailCabang =
+            await _cabangDetailService.getDetailCabang(idCabang);
+        if (detailCabang != null && detailCabang['reviews'] is List) {
+          for (var r in (detailCabang['reviews'] as List)) {
+            if (r is Map) {
+              final produkField = r['produk'];
+              bool match = false;
+              if (produkField is List) {
+                match = produkField.any(
+                    (p) => p.toString().trim().toLowerCase() == namaProdukSearch);
+              } else if (produkField is String) {
+                match = produkField.trim().toLowerCase() == namaProdukSearch;
+              }
+
+              if (match) {
+                final String trxId = r['id_transaksi']?.toString() ??
+                    r['id']?.toString() ??
+                    r['transaksi_id']?.toString() ??
+                    r.hashCode.toString();
+                if (!processedTrxIds.contains(trxId)) {
+                  compiledReviews.add({
+                    'id_transaksi':
+                        r['id_transaksi'] ?? r['id'] ?? r['transaksi_id'],
+                    'skor_review': r['skor_review'],
+                    'komentar_review': r['comment'],
+                    'gambar_review': r['gambar_review'],
+                    'pengguna': {
+                      'nama': r['user'],
+                      'gambar_profile': r['gambar_profile'],
+                    }
+                  });
+                  processedTrxIds.add(trxId);
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     if (!mounted) return;
 
     setState(() {
       _gambarList = semuaGambarSet.toList();
-      _totalTerjual = results[0] as int;
-      _transaksiList = results[1] as List<Map<String, dynamic>>;
+      _totalTerjual = totalTerjualLocal;
+      _reviews = compiledReviews;
       _loadingData = false;
       _currentGambarIndex = 0;
     });
@@ -111,8 +186,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF1A2236),
-        title: const Text('Hapus Produk',
-            style: TextStyle(color: Colors.white)),
+        title:
+            const Text('Hapus Produk', style: TextStyle(color: Colors.white)),
         content: Text(
           'Hapus "${_produkLokal.namaProduk}" dari SEMUA cabang?',
           style: const TextStyle(color: Colors.white70),
@@ -120,12 +195,11 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal',
-                style: TextStyle(color: Colors.white54)),
+            child:
+                const Text('Batal', style: TextStyle(color: Colors.white54)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
               Navigator.pop(dialogContext);
               final ok = await widget.service.hapusProdukSemuaCabang(
@@ -138,8 +212,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                 widget.onRefresh?.call();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text(
-                        'Produk berhasil dihapus dari semua cabang'),
+                    content:
+                        Text('Produk berhasil dihapus dari semua cabang'),
                     backgroundColor: Colors.green,
                   ),
                 );
@@ -176,6 +250,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     }
   }
 
+  // ── Carousel ──────────────────────────────────────────────────
   Widget _buildCarousel() {
     if (_gambarList.isEmpty) {
       return Container(
@@ -193,32 +268,40 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
           height: 280,
           child: PageView.builder(
             itemCount: _gambarList.length,
+            // FIX #2: pakai _currentGambarIndex bukan _currentPage
             onPageChanged: (index) =>
                 setState(() => _currentGambarIndex = index),
             itemBuilder: (context, index) {
-              return Image.network(
-                _gambarList[index],
-                fit: BoxFit.cover,
+              final url = _gambarList[index];
+              return Container(
                 width: double.infinity,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    color: const Color(0xFF1A2236),
-                    child: const Center(
-                      child: Icon(Icons.broken_image,
-                          color: Colors.white30, size: 50),
-                    ),
-                  );
-                },
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0A192F),
+                  image: url.isNotEmpty
+                      ? DecorationImage(
+                          image: NetworkImage(url),
+                          fit: BoxFit.cover,
+                          onError: (_, __) {},
+                        )
+                      : null,
+                ),
+                child: url.isEmpty
+                    ? const Center(
+                        child: Icon(Icons.memory,
+                            color: Colors.white24, size: 80),
+                      )
+                    : null,
               );
             },
           ),
         ),
+        // Counter kanan bawah
         Positioned(
           bottom: 16,
           right: 16,
           child: Container(
-            padding: const EdgeInsets.symmetric(
-                horizontal: 12, vertical: 6),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: Colors.black.withOpacity(0.6),
               borderRadius: BorderRadius.circular(20),
@@ -233,6 +316,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
             ),
           ),
         ),
+        // Dot indicator bawah tengah
         if (_gambarList.length > 1)
           Positioned(
             bottom: 16,
@@ -261,70 +345,68 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     );
   }
 
-  Widget _stokCard() {
+  // FIX #3: _stokCard diberi parameter yang benar
+  Widget _stokCard({
+    required String text,
+    required Color color,
+    bool isSolid = true,
+  }) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2236),
-        borderRadius: BorderRadius.circular(12),
+        color: isSolid ? color : Colors.transparent,
+        border: isSolid ? null : Border.all(color: Colors.white24),
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.layers_outlined,
-              color: Color(0xFFE8A020), size: 22),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Stok',
-                  style: TextStyle(
-                      color: Colors.white38, fontSize: 11)),
-              const SizedBox(height: 2),
-              Text(
-                '${_produkLokal.stok} unit',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-            ],
-          ),
-        ],
+      child: Text(
+        text,
+        style: const TextStyle(
+            color: Colors.white,
+            fontSize: 10,
+            fontWeight: FontWeight.bold),
       ),
     );
   }
 
+  // FIX #4: _infoCard pakai parameter yang konsisten (label & value)
   Widget _infoCard({
     required IconData icon,
     required String label,
     required String value,
+    Color color = const Color(0xFF1A2236),
   }) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2236),
+        color: color,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          Icon(icon, color: const Color(0xFFE8A020), size: 22),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(label,
                     style: const TextStyle(
-                        color: Colors.white38, fontSize: 11)),
-                const SizedBox(height: 2),
+                        color: Colors.white70, fontSize: 9)),
                 Text(
-                  value.isEmpty ? '-' : value,
+                  value,
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -335,19 +417,24 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
     );
   }
 
+  // FIX #5: _buildTransaksiCard — ambil namaUser & fotoUser dari data, fix bracket
   Widget _buildTransaksiCard(Map<String, dynamic> item, int index) {
-    final transaksi =
-        item['transaksi'] as Map<String, dynamic>? ?? {};
+    final transaksi = item['transaksi'] as Map<String, dynamic>? ?? {};
     final jumlah = item['jumlah'] as int? ?? 0;
     final harga = (item['harga_produk'] as num?)?.toDouble() ?? 0;
     final status = transaksi['status_servis']?.toString() ?? '-';
-    final tanggal =
-        _formatTanggal(transaksi['tanggal_order']?.toString());
     final skor = transaksi['skor_review'] as int?;
     final komentar = transaksi['komentar_review']?.toString();
     final gambarReview = transaksi['gambar_review']?.toString();
     final totalBayar =
         (transaksi['total_bayar'] as num?)?.toDouble() ?? 0;
+
+    // Ambil data pengguna dari nested map
+    final pengguna = item['pengguna'] as Map<String, dynamic>? ??
+        transaksi['pengguna'] as Map<String, dynamic>? ??
+        {};
+    final namaUser = pengguna['nama']?.toString() ?? 'Pengguna';
+    final fotoUser = pengguna['gambar_profile']?.toString() ?? '';
 
     Color statusColor;
     switch (status.toLowerCase()) {
@@ -368,48 +455,62 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
         locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2236),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFF0A192F),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header pengguna
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(tanggal,
+              CircleAvatar(
+                radius: 16,
+                backgroundImage:
+                    fotoUser.isNotEmpty ? NetworkImage(fotoUser) : null,
+                child: fotoUser.isEmpty
+                    ? const Icon(Icons.person,
+                        color: Colors.white38, size: 18)
+                    : null,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  namaUser,
                   style: const TextStyle(
-                      color: Colors.white54, fontSize: 12)),
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13),
+                ),
+              ),
+              // Badge status
               Container(
                 padding: const EdgeInsets.symmetric(
                     horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: statusColor.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: statusColor),
                 ),
                 child: Text(
-                  status.toUpperCase(),
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  status,
+                  style: TextStyle(color: statusColor, fontSize: 11),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
+
+          // Info produk
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 '$jumlah unit × ${formatHarga.format(harga)}',
-                style: const TextStyle(
-                    color: Colors.white, fontSize: 13),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
               ),
               Text(
                 formatHarga.format(totalBayar),
@@ -421,6 +522,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
               ),
             ],
           ),
+
+          // Review (hanya tampil jika ada skor)
           if (skor != null) ...[
             const SizedBox(height: 12),
             const Divider(color: Colors.white12),
@@ -454,35 +557,33 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                 ),
               ),
             ],
+            // FIX #6: bracket ditutup dengan benar (] bukan ))
             if (gambarReview != null && gambarReview.isNotEmpty) ...[
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(
-                  gambarReview,
+                  gambarReview, // FIX #7: pakai variabel yang benar
                   height: 100,
-                  width: double.infinity,
+                  width: 100,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) =>
-                      const SizedBox.shrink(),
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
               ),
             ],
-          ] else ...[
-            const SizedBox(height: 8),
-            const Text('Belum ada review',
-                style: TextStyle(
-                    color: Colors.white24, fontSize: 12)),
           ],
         ],
       ),
     );
   }
 
+  // ── FIX #8: hanya satu build() ────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    const Color primaryBg = Color(0xFF020C1B);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0E1A),
+      backgroundColor: primaryBg,
       appBar: AppBar(
         backgroundColor: const Color(0xFF0A0E1A),
         elevation: 0,
@@ -500,8 +601,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
         ),
         title: const Text(
           'Detail Produk',
-          style: TextStyle(
-              color: Colors.white, fontWeight: FontWeight.bold),
+          style:
+              TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         actions: [
           PopupMenuButton<String>(
@@ -557,8 +658,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
       ),
       body: _loadingData
           ? const Center(
-              child: CircularProgressIndicator(
-                  color: Color(0xFFE8A020)))
+              child: CircularProgressIndicator(color: Color(0xFFE8A020)))
           : SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -569,10 +669,9 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Nama + Status
+                        // Nama + badge status
                         Row(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Text(
@@ -592,8 +691,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                                 color: _isAktif
                                     ? Colors.green.withOpacity(0.2)
                                     : Colors.grey.withOpacity(0.2),
-                                borderRadius:
-                                    BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
                                     color: _isAktif
                                         ? Colors.green
@@ -681,10 +779,18 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                         ),
                         const SizedBox(height: 20),
 
-                        // Stok + Garansi
+                        // FIX #9: _stokCard & _infoCard dipanggil dengan parameter yang benar
                         Row(
                           children: [
-                            Expanded(child: _stokCard()),
+                            Expanded(
+                              child: _stokCard(
+                                text: 'Stok: ${_produkLokal.stok}',
+                                color: _produkLokal.stok > 0
+                                    ? Colors.green.withOpacity(0.3)
+                                    : Colors.red.withOpacity(0.3),
+                                isSolid: true,
+                              ),
+                            ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: _infoCard(
@@ -707,10 +813,8 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(
-                                  Icons.shopping_bag_outlined,
-                                  color: Color(0xFFE8A020),
-                                  size: 22),
+                              const Icon(Icons.shopping_bag_outlined,
+                                  color: Color(0xFFE8A020), size: 22),
                               const SizedBox(width: 10),
                               Column(
                                 crossAxisAlignment:
@@ -751,47 +855,17 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            _produkLokal.deskripsi.isNotEmpty
-                                ? _produkLokal.deskripsi
-                                : 'Belum ada deskripsi.',
+                            _produkLokal.deskripsi,
                             style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 14,
                                 height: 1.6),
                           ),
                         ),
-                        const SizedBox(height: 16),
-
-                        // ── Spesifikasi ──────────────────────────
-                        if (_produkLokal.spesifikasi.isNotEmpty) ...[
-                          const Text(
-                            'Spesifikasi',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1A2236),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              _produkLokal.spesifikasi,
-                              style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 14,
-                                  height: 1.6),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                        ] else
-                          const SizedBox(height: 8),
+                        const SizedBox(height: 24),
 
                         // Riwayat Transaksi & Review
+                        // FIX: pakai _reviews, bukan _transaksiList
                         Row(
                           mainAxisAlignment:
                               MainAxisAlignment.spaceBetween,
@@ -809,11 +883,10 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                               decoration: BoxDecoration(
                                 color: const Color(0xFFE8A020)
                                     .withOpacity(0.15),
-                                borderRadius:
-                                    BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                '${_transaksiList.length} transaksi',
+                                '${_reviews.length} transaksi',
                                 style: const TextStyle(
                                     color: Color(0xFFE8A020),
                                     fontSize: 12),
@@ -823,7 +896,7 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                         ),
                         const SizedBox(height: 12),
 
-                        _transaksiList.isEmpty
+                        _reviews.isEmpty
                             ? Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(20),
@@ -844,11 +917,10 @@ class _OwnerProdukDetailPageState extends State<OwnerProdukDetailPage> {
                                 shrinkWrap: true,
                                 physics:
                                     const NeverScrollableScrollPhysics(),
-                                itemCount: _transaksiList.length,
+                                itemCount: _reviews.length,
                                 itemBuilder: (context, index) =>
                                     _buildTransaksiCard(
-                                        _transaksiList[index],
-                                        index),
+                                        _reviews[index], index),
                               ),
 
                         const SizedBox(height: 30),
