@@ -397,18 +397,30 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 ),
                 if ((rating != null && reviewCount != null) || teknisiCount != null) ...[
                   const SizedBox(height: 6),
-                  Row(
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (rating != null && reviewCount != null) ...[
-                        const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
-                        const SizedBox(width: 4),
-                        Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
-                        const SizedBox(width: 12),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded, color: Color(0xFFFF8C00), size: 14),
+                            const SizedBox(width: 4),
+                            Text("$rating ($reviewCount Review)", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
                       ],
                       if (teknisiCount != null) ...[
-                        const Icon(Icons.people_alt_rounded, color: Colors.green, size: 14),
-                        const SizedBox(width: 4),
-                        Text("$teknisiCount Teknisi Aktif", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.people_alt_rounded, color: Colors.green, size: 14),
+                            const SizedBox(width: 4),
+                            Text("$teknisiCount Teknisi Aktif", style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
                       ],
                     ],
                   ),

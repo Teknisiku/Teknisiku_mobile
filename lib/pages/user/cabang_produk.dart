@@ -445,9 +445,13 @@ class _ProdukCard extends StatelessWidget {
                         ),
                       ),
                       if (reviewCount > 0)
-                        Text(
-                          "  •  $reviewCount review",
-                          style: const TextStyle(color: Colors.white38, fontSize: 10),
+                        Flexible(
+                          child: Text(
+                            "  •  $reviewCount review",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white38, fontSize: 10),
+                          ),
                         ),
                     ],
                   ),
