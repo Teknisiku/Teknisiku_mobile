@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
+import 'package:teknisiku/service/cabangdetail_service.dart';
 
 class DetailProdukTeknisiPage extends StatefulWidget {
   final String idKatalogProduk;
@@ -19,6 +20,7 @@ class DetailProdukTeknisiPage extends StatefulWidget {
 
 class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
   final TeknisiKatalogService _service = TeknisiKatalogService();
+  final CabangDetailService _cabangDetailService = CabangDetailService();
 
   final PageController _pageController = PageController();
 
@@ -63,22 +65,12 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
       debugPrint('🔄 _cleanIdKatalog: $_cleanIdKatalog');
       debugPrint('🔄 _cleanIdCabang: $_cleanIdCabang');
 
-      // Ambil data produk dan transaksi secara paralel
-      debugPrint('🔄 Memanggil Future.wait...');
-      final results = await Future.wait([
-        _service.getProdukByCabang(_cleanIdCabang),
-        _service.getTransaksiProduk(_cleanIdKatalog),
-      ]);
+      final listProduk = await _service.getProdukByCabang(_cleanIdCabang);
 
       if (!mounted) return;
 
-      final listProduk = results[0] as List<Map<String, dynamic>>;
-      final transaksiList = results[1] as List<Map<String, dynamic>>;
-
       debugPrint('🔄 listProduk length: ${listProduk.length}');
-      debugPrint('🔄 transaksiList length: ${transaksiList.length}');
 
-      // ── Cari produk yang cocok ─────────────────────────────────────
       final matched = listProduk.where(
         (p) => (p['id_katalog_produk'] ?? '')
             .toString()
@@ -91,22 +83,50 @@ class _DetailProdukTeknisiPageState extends State<DetailProdukTeknisiPage> {
 
       debugPrint('🔄 produkData found: ${produkData != null}');
 
-      // ── Ambil ulasan dari transaksiList ──────────────────────────
       final List<Map<String, dynamic>> reviews = [];
-      for (final transaksi in transaksiList) {
-        if (transaksi['skor_review'] != null) {
-          final Map<String, dynamic> reviewData = {
-            'id_transaksi': transaksi['id_transaksi'],
-            'skor_review': transaksi['skor_review'],
-            'komentar_review': transaksi['komentar_review'] ?? '',
-            'gambar_review': transaksi['gambar_review'] ?? '',
-            'tanggal': transaksi['tanggal_order'] ?? transaksi['created_at'],
-            'deskripsi_konsultasi': transaksi['deskripsi_konsultasi'] ?? '',
-            'nama_produk': transaksi['nama_produk'] ?? '',
-            'pengguna': transaksi['pengguna'] ?? {},
-          };
-          reviews.add(reviewData);
-          debugPrint('📝 Review ditemukan: skor=${reviewData['skor_review']}, komentar=${reviewData['komentar_review']}');
+      final String namaProdukSearch =
+          (produkData?['nama_produk'] ?? '').toString().trim().toLowerCase();
+
+      if (namaProdukSearch.isNotEmpty) {
+        try {
+          final detailCabang =
+              await _cabangDetailService.getDetailCabang(_cleanIdCabang);
+
+          if (detailCabang != null && detailCabang['reviews'] is List) {
+            final allReviews = detailCabang['reviews'] as List;
+
+            for (final r in allReviews) {
+              if (r is! Map) continue;
+
+              final produkField = r['produk'];
+              bool match = false;
+
+              if (produkField is List) {
+                match = produkField.any((p) =>
+                    p.toString().trim().toLowerCase() == namaProdukSearch);
+              } else if (produkField is String) {
+                match = produkField.trim().toLowerCase() == namaProdukSearch;
+              }
+
+              if (match) {
+                reviews.add({
+                  'id_transaksi': r['id_transaksi'] ?? r['id'] ?? r['transaksi_id'],
+                  'skor_review': r['skor_review'],
+                  'komentar_review': r['komentar_review'] ?? r['comment'] ?? '',
+                  'gambar_review': r['gambar_review'] ?? '',
+                  'tanggal': r['tanggal'] ?? r['created_at'] ?? '',
+                  'deskripsi_konsultasi': r['deskripsi_konsultasi'] ?? '',
+                  'nama_produk': produkData?['nama_produk'] ?? '',
+                  'pengguna': {
+                    'nama': r['user'] ?? r['nama'] ?? 'Pengguna',
+                    'gambar_profile': r['gambar_profile'] ?? '',
+                  },
+                });
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint('❌ Error ambil reviews dari CabangDetailService: $e');
         }
       }
 
