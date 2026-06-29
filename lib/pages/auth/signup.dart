@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teknisiku/pages/auth/costumize_profile.dart';
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/theme/app_colors.dart';
 import 'otp_verification.dart';
 
 class SignUpPage extends StatefulWidget {
@@ -35,7 +36,8 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
 
-    if (!email.contains('@')) {
+    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+    if (!emailRegex.hasMatch(email)) {
       _showMessage("Format email belum valid.");
       return;
     }
@@ -46,7 +48,7 @@ class _SignUpPageState extends State<SignUpPage> {
     }
 
     setState(() => _isLoading = true);
-    final success = await _authService.signUpWithEmail(
+    final errorMessage = await _authService.signUpWithEmail(
       email: email,
       password: password,
     );
@@ -54,8 +56,8 @@ class _SignUpPageState extends State<SignUpPage> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (!success) {
-      _showMessage("Gagal mengirim kode OTP. Coba lagi.");
+    if (errorMessage != null) {
+      _showMessage("Gagal mengirim OTP: $errorMessage");
       return;
     }
 
@@ -71,78 +73,78 @@ class _SignUpPageState extends State<SignUpPage> {
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: const Color(0xFF0A192F),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        backgroundColor: Colors.redAccent,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color primaryBg = Color(0xFF020C1B);
-    const Color cardBg = Color(0xFF0A192F);
-    const Color accentOrange = Color(0xFFFF8C00);
-
     return Scaffold(
-      backgroundColor: primaryBg,
-      body: SafeArea(
+      backgroundColor: AppColors.primaryBg,
+      body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const SizedBox(height: 60),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Icon(
-                    Icons.settings_suggest_rounded,
-                    color: accentOrange,
-                    size: 60,
+              Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  color: AppColors.accentOrange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: AppColors.accentOrange.withValues(alpha: 0.2),
                   ),
                 ),
+                child: const Icon(
+                  Icons.settings_suggest_rounded,
+                  size: 50,
+                  color: AppColors.accentOrange,
+                ),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 32),
               const Text(
                 "Buat akun Sekarang",
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 26,
+                  fontSize: 28,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               const Text(
-                "Buat akun dan mulai memperbaiki dan upgrade PC anda!",
+                "Buat akun dan mulai memperbaiki dan\nupgrade perangkat anda!",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54, fontSize: 13),
+                style: TextStyle(color: Colors.grey, fontSize: 14, height: 1.5),
               ),
-              const SizedBox(height: 50),
+              const SizedBox(height: 48),
               _buildTextField(
                 controller: _emailController,
                 icon: Icons.email,
                 hint: "email@example.com",
-                bgColor: cardBg,
+                bgColor: AppColors.cardBg,
                 keyboardType: TextInputType.emailAddress,
               ),
               const SizedBox(height: 20),
-              _buildPasswordField(cardBg, accentOrange),
+              _buildPasswordField(AppColors.cardBg, AppColors.accentOrange),
               const SizedBox(height: 40),
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E6AFB),
-                    disabledBackgroundColor: const Color(0xFF1E6AFB).withValues(alpha: 0.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+              ElevatedButton(
+                onPressed: _isLoading ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentBlue,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: AppColors.accentBlue.withValues(
+                    alpha: 0.5,
                   ),
+                  minimumSize: const Size(double.infinity, 60),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
                   child: _isLoading
                       ? const SizedBox(
                           width: 22,
@@ -153,7 +155,7 @@ class _SignUpPageState extends State<SignUpPage> {
                           ),
                         )
                       : const Text(
-                          "Selanjutnya",
+                          "Buat Akun",
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -161,19 +163,18 @@ class _SignUpPageState extends State<SignUpPage> {
                           ),
                         ),
                 ),
-              ),
-              const SizedBox(height: 25),
+              const SizedBox(height: 24),
               const Text(
                 "Atau dengan",
-                style: TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: Colors.grey, fontSize: 12),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               // Google Login Button
               Container(
                 height: 55,
                 width: 55,
                 decoration: BoxDecoration(
-                  color: accentOrange,
+                  color: AppColors.accentOrange,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: IconButton(
@@ -185,15 +186,14 @@ class _SignUpPageState extends State<SignUpPage> {
                   onPressed: _isLoading ? null : _handleGoogleLogin,
                 ),
               ),
-              const SizedBox(height: 20),
-              GestureDetector(
-                onTap: () => Navigator.pop(context),
+              const SizedBox(height: 32),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
                 child: const Text(
-                  "Sudah punya akun? Klik di sini",
+                  "Sudah punya akun? klik di sini",
                   style: TextStyle(
-                    color: accentOrange,
-                    fontSize: 12,
-                    decoration: TextDecoration.underline,
+                    color: AppColors.accentOrange,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
