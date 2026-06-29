@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 // Pastikan path ini sesuai dengan struktur folder Anda
+import 'package:teknisiku/pages/nonuser/teknisi_produk_page.dart';
 import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart'; 
 
 class TeknisiItemPage extends StatefulWidget {
@@ -46,14 +47,8 @@ class _TeknisiItemPageState extends State<TeknisiItemPage> with SingleTickerProv
       body: TabBarView(
         controller: _tabController,
         children: [
-          // TAB 1: PRODUK (Placeholder sampai API produk siap)
-          const Center(
-            child: Text(
-              "Daftar Produk Cabang\n(Belum Tersedia)", 
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey),
-            )
-          ),
+          // TAB 1: PRODUK (Memanggil file teknisi_produk_page.dart)
+          const TeknisiProdukPage(),
           
           // TAB 2: JASA (Memanggil file teknisi_jasa_tab.dart)
           const TeknisiJasaTab(),
