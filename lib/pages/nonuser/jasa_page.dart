@@ -25,8 +25,8 @@ class _JasaPageState extends State<JasaPage> {
 
   // Getter SEMUA ID CABANG
   List<String> get _semuaIdCabang => _cabangList
-      .map((c) => (c['id_cabang'] ?? c['id']).toString().replaceAll('"', '').trim())
-      .where((id) => id.isNotEmpty)
+      .map((c) => (c['id_cabang'] ?? c['id'] ?? '').toString().replaceAll('"', '').trim())
+      .where((id) => id.isNotEmpty && id != 'null')
       .toList();
 
   @override

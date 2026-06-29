@@ -62,6 +62,21 @@ class _OwnerPengaturanPembayaranPageState extends State<OwnerPengaturanPembayara
   Future<void> _toggleMethod(String jenis, String penyedia, bool currentStatus, {String? rek, String? qr, String? merchant}) async {
     if (_idToko == null) return;
 
+    // Cegah user menonaktifkan metode terakhir (minimal 1 aktif)
+    if (currentStatus == true) {
+      final activeCount = _activeMethods.where((m) => m['is_aktif'] == true).length;
+      if (activeCount <= 1) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Minimal harus ada 1 metode pembayaran yang aktif!"),
+            backgroundColor: Colors.redAccent,
+          )
+        );
+        return;
+      }
+    }
+
     final success = await _transaksiService.togglePaymentMethod(
       idToko: _idToko!,
       jenisPembayaran: jenis,

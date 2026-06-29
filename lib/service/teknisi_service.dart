@@ -252,4 +252,58 @@ class TeknisiService {
       return null;
     }
   }
+
+
+  // ── FUNGSI BARU: PERSETUJUAN TEKNISI OLEH OWNER ──
+  Future<bool> approveTeknisi(String idTeknisi) async {
+    try {
+      final token = AuthService.accessToken;
+      if (token == null) return false;
+      final cleanToken = token.replaceAll('"', '').trim();
+
+      final response = await http.post(
+        Uri.parse("$gatewayUrl/teknisi/$idTeknisi/approve"),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $cleanToken',
+        },
+      );
+      
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return true;
+      } else {
+        debugPrint("Gagal approve teknisi: ${response.body}");
+        return false;
+      }
+    } catch (e) {
+      debugPrint("Exception di approveTeknisi: $e");
+      return false;
+    }
+  }
+
+  Future<bool> rejectTeknisi(String idTeknisi) async {
+    try {
+      final token = AuthService.accessToken;
+      if (token == null) return false;
+      final cleanToken = token.replaceAll('"', '').trim();
+
+      final response = await http.post(
+        Uri.parse("$gatewayUrl/teknisi/$idTeknisi/reject"),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $cleanToken',
+        },
+      );
+      
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return true;
+      } else {
+        debugPrint("Gagal reject teknisi: ${response.body}");
+        return false;
+      }
+    } catch (e) {
+      debugPrint("Exception di rejectTeknisi: $e");
+      return false;
+    }
+  }
 }

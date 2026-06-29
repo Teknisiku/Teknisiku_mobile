@@ -140,12 +140,13 @@ class AjuanService {
     try {
       final cleanToken = token.replaceAll('"', '').trim();
       final response = await http.get(
-        Uri.parse("$gatewayUrl/cabang"),
+        Uri.parse("$gatewayUrl/cabang?all=true"),
         headers: {'Authorization': 'Bearer $cleanToken'},
       );
 
       if (response.statusCode == 200) {
-        return json.decode(response.body) ?? [];
+        final List<dynamic> branches = json.decode(response.body) ?? [];
+        return branches.where((b) => b['status_approval'] == 'aktif').toList();
       }
     } catch (e) {
       debugPrint("DEBUG ERROR getAllCabang: $e");

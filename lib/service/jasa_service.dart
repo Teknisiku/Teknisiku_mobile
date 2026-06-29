@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teknisiku/service/auth_service.dart';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 class JasaService {
   final String _baseUrl = dotenv.env['GATEWAY_URL'] ?? "";
 
@@ -24,7 +24,7 @@ class JasaService {
     return _baseUrl;
   }
 
-  // GET cabang milik owner yang login
+  // GET cabang milik owner yang login melalui API Gateway
   Future<List<Map<String, dynamic>>> getCabangOwner() async {
     try {
       final token = await _getToken();
@@ -33,24 +33,25 @@ class JasaService {
       final idOwner = AuthService.currentUserProfile?['id_user']?.toString();
       if (idOwner == null) return [];
 
-      final response = await http.get(Uri.parse('$_baseUrlClean/cabang'), headers: _headers(token));
+      // Memanggil endpoint API Gateway spesifik owner agar tidak terfilter status_approval (seperti di endpoint /cabang utama)
+      final response = await http.get(Uri.parse('$_baseUrlClean/cabang/owner/$idOwner'), headers: _headers(token));
 
       if (response.statusCode == 200) {
         final dynamic decoded = json.decode(response.body);
         List<dynamic> data = [];
+        
+        // Mengolah data mentah dari API Gateway (di endpoint owner/:id format responsenya { data: [...] } atau { status: 'success', data: [...] })
         if (decoded is Map && decoded.containsKey('data')) {
           data = decoded['data'] ?? [];
         } else if (decoded is List) {
           data = decoded;
         }
-        return data
-            .map((e) => Map<String, dynamic>.from(e))
-            .where((c) => c['id_owner']?.toString() == idOwner)
-            .toList();
+
+        return data.map((e) => Map<String, dynamic>.from(e)).toList();
       }
       return [];
     } catch (e) {
-      debugPrint('ERROR getCabangOwner: $e');
+      debugPrint('ERROR getCabangOwner (API Gateway): $e');
       return [];
     }
   }

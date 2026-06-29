@@ -44,7 +44,9 @@ class _TokoLengkapPageState extends State<TokoLengkapPage> {
     final results = await _service.getTokoList();
     if (!mounted) return;
     setState(() {
-      _allToko = List<Map<String, dynamic>>.from(results);
+      _allToko = List<Map<String, dynamic>>.from(results)
+          .where((toko) => (toko['total_cabang'] as int? ?? 0) > 0)
+          .toList();
       _applyFilters();
       _isLoading = false;
     });
