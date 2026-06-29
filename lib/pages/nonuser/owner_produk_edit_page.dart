@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/models/katalog_produk_model.dart';
 import 'package:teknisiku/service/katalog_produk_service.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class OwnerProdukEditPage extends StatefulWidget {
   final KatalogProdukService service;
@@ -83,8 +84,7 @@ class _OwnerProdukEditPageState extends State<OwnerProdukEditPage> {
       return;
     }
 
-    final picker = ImagePicker();
-    final pickedList = await picker.pickMultiImage();
+    final pickedList = await FileHelper.pickMultiImageWithValidation(context);
     
     if (pickedList.isNotEmpty) {
       // Potong list jika user memilih melebihi sisa slot yang tersedia

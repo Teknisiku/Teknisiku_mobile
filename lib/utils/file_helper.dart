@@ -44,6 +44,51 @@ class FileHelper {
     return pickedFile;
   }
 
+  // Digunakan untuk Image Picker (Multiple Image)
+  static Future<List<XFile>> pickMultiImageWithValidation(BuildContext context) async {
+    final ImagePicker picker = ImagePicker();
+    final List<XFile> pickedFiles = await picker.pickMultiImage(
+      imageQuality: 80,
+      maxWidth: 1200,
+      maxHeight: 1200,
+    );
+
+    if (pickedFiles.isEmpty) return [];
+
+    List<XFile> validatedFiles = [];
+    bool hasShownWarning = false;
+
+    for (var pickedFile in pickedFiles) {
+      File file = File(pickedFile.path);
+      
+      // Validasi Ekstensi
+      String ext = file.path.split('.').last.toLowerCase();
+      if (ext != 'jpg' && ext != 'jpeg' && ext != 'png') {
+        if (context.mounted) _showError(context, 'Beberapa file dilewati. Hanya file JPG, JPEG, dan PNG yang diperbolehkan.');
+        continue;
+      }
+
+      int length = await file.length();
+      if (length > maxSize) {
+        if (!hasShownWarning) {
+          if (context.mounted) _showWarning(context, 'Menyesuaikan ukuran gambar yang melebihi 2 MB...');
+          hasShownWarning = true;
+        }
+        
+        File? compressedFile = await _compressImage(file);
+        if (compressedFile == null) {
+          if (context.mounted) _showError(context, 'Gagal mengompresi salah satu gambar. Gambar tersebut dilewati.');
+          continue;
+        }
+        validatedFiles.add(XFile(compressedFile.path));
+      } else {
+        validatedFiles.add(pickedFile);
+      }
+    }
+
+    return validatedFiles;
+  }
+
   // Digunakan untuk File Picker (Document)
   static Future<FilePickerResult?> pickFileWithValidation(BuildContext context) async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
