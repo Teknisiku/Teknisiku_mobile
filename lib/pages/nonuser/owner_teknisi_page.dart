@@ -198,6 +198,7 @@ class _OwnerTeknisiPageState extends State<OwnerTeknisiPage> {
     final cabang = teknisi['cabang'] ?? {};
     final bool isAktif = teknisi['status_aktif'] == true;
     final String createdAtStr = teknisi['created_at'] ?? "";
+    final bool isPending = teknisi['status_aktif'] == null;
     
     bool isNew = false;
     if (createdAtStr.isNotEmpty) {
@@ -288,12 +289,18 @@ class _OwnerTeknisiPageState extends State<OwnerTeknisiPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: (isAktif ? Colors.green : Colors.redAccent).withOpacity(0.1),
+                          color: isPending 
+                              ? Colors.orange.withOpacity(0.1) 
+                              : (isAktif ? Colors.green : Colors.redAccent).withOpacity(0.1),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          isAktif ? "Aktif" : "Nonaktif",
-                          style: TextStyle(color: isAktif ? Colors.green : Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                          isPending ? "Pengajuan" : (isAktif ? "Aktif" : "Nonaktif"),
+                          style: TextStyle(
+                            color: isPending ? Colors.orange : (isAktif ? Colors.green : Colors.redAccent),
+                            fontSize: 10, 
+                            fontWeight: FontWeight.bold
+                          ),
                         ),
                       ),
                     ],
