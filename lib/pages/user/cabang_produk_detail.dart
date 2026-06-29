@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:teknisiku/service/cabang_service.dart';
 import 'package:teknisiku/service/katalog_produk_detail_service.dart';
+import 'package:teknisiku/service/cabangdetail_service.dart';
 
 class CabangProdukDetailPage extends StatefulWidget {
   final Map<String, dynamic> produk;
@@ -14,6 +15,7 @@ class CabangProdukDetailPage extends StatefulWidget {
 class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
   final CabangService _cabangService = CabangService();
   final KatalogProdukDetailService _detailService = KatalogProdukDetailService();
+  final CabangDetailService _cabangDetailService = CabangDetailService();
 
   Map<String, dynamic>? _produk;
   List<String> _gambarList = [];
@@ -44,8 +46,64 @@ class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
 
     if (!mounted) return;
 
+    final rawProduk = results[0] as Map<String, dynamic>? ?? widget.produk;
+    final String? idCabang = widget.produk['id_cabang']?.toString() ?? rawProduk['id_cabang']?.toString();
+    
+    List<Map<String, dynamic>> compiledReviews = [];
+    Set<String> processedTrxIds = {};
+
+    // 1. Ambil ulasan dari transaksi produk langsung
+    final rawTransaksi = results[3] as List<Map<String, dynamic>>;
+    for (var dt in rawTransaksi) {
+      if (dt['transaksi'] is Map) {
+        final t = Map<String, dynamic>.from(dt['transaksi'] as Map);
+        if (t['skor_review'] != null) {
+          final String trxId = t['id_transaksi']?.toString() ?? t['id']?.toString() ?? t.hashCode.toString();
+          compiledReviews.add(t);
+          processedTrxIds.add(trxId);
+        }
+      }
+    }
+
+    // 2. Ambil ulasan dari detail cabang (seperti cabang_jasa_detail)
+    if (idCabang != null) {
+      try {
+        final detailCabang = await _cabangDetailService.getDetailCabang(idCabang);
+        if (detailCabang != null && detailCabang['reviews'] is List) {
+          final String namaProdukSearch = (rawProduk['nama_produk'] ?? widget.produk['nama_produk'] ?? '').toString().trim().toLowerCase();
+          for (var r in (detailCabang['reviews'] as List)) {
+            if (r is Map) {
+              final produkField = r['produk'];
+              bool match = false;
+              if (produkField is List) {
+                match = produkField.any((p) => p.toString().trim().toLowerCase() == namaProdukSearch);
+              } else if (produkField is String) {
+                match = produkField.trim().toLowerCase() == namaProdukSearch;
+              }
+
+              if (match) {
+                final String trxId = r['id_transaksi']?.toString() ?? r['id']?.toString() ?? r['transaksi_id']?.toString() ?? r.hashCode.toString();
+                if (!processedTrxIds.contains(trxId)) {
+                  compiledReviews.add({
+                    'id_transaksi': trxId,
+                    'skor_review': r['skor_review'],
+                    'komentar_review': r['comment'],
+                    'gambar_review': r['gambar_review'],
+                    'pengguna': {
+                      'nama': r['user'],
+                      'gambar_profile': r['gambar_profile'],
+                    }
+                  });
+                  processedTrxIds.add(trxId);
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     setState(() {
-      final rawProduk = results[0] as Map<String, dynamic>? ?? widget.produk;
       _produk = rawProduk;
 
       final gambar = results[1] as List<String>;
@@ -58,14 +116,7 @@ class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
       }
 
       _totalTerjual = results[2] as int;
-
-      final rawTransaksi = results[3] as List<Map<String, dynamic>>;
-      _reviews = rawTransaksi
-          .where((dt) => dt['transaksi'] is Map)
-          .map((dt) => Map<String, dynamic>.from(dt['transaksi'] as Map))
-          .where((t) => t['skor_review'] != null)
-          .toList();
-
+      _reviews = compiledReviews;
       _isLoading = false;
     });
   }
@@ -327,10 +378,10 @@ class _CabangProdukDetailPageState extends State<CabangProdukDetailPage> {
   // ═════════════════════════════════════════════════════════════════════════
   Widget _buildReviewCard(Map<String, dynamic> review, Color accentOrange) {
     final skor = int.tryParse(review['skor_review'].toString()) ?? 0;
-    final komentar = review['komentar_review']?.toString() ?? '';
+    final komentar = review['komentar_review']?.toString() ?? review['comment']?.toString() ?? '';
     final gambar = review['gambar_review']?.toString() ?? '';
-    final namaUser = review['pengguna']?['nama']?.toString() ?? 'Pengguna';
-    final fotoUser = review['pengguna']?['gambar_profile']?.toString() ?? '';
+    final namaUser = review['pengguna']?['nama']?.toString() ?? review['user']?.toString() ?? 'Pengguna';
+    final fotoUser = review['pengguna']?['gambar_profile']?.toString() ?? review['gambar_profile']?.toString() ?? '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
