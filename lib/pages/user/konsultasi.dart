@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/konsultasi_service.dart';
 import 'package:teknisiku/components/device_picker_modal.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class KonsultasiPage extends StatefulWidget {
   final String? idCabang;
@@ -19,7 +20,6 @@ class KonsultasiPage extends StatefulWidget {
 class _KonsultasiPageState extends State<KonsultasiPage> {
   final AuthService _authService = AuthService();
   final KonsultasiService _konsultasiService = KonsultasiService();
-  final ImagePicker _picker = ImagePicker();
   
   // Controller & State Form
   final TextEditingController _deskripsiController = TextEditingController();
@@ -81,7 +81,7 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
       return;
     }
 
-    final XFile? image = await _picker.pickImage(source: source);
+    final XFile? image = await FileHelper.pickImageWithValidation(context, source);
     if (image != null) {
       setState(() {
         _listGambarKonsultasi.add(File(image.path));

@@ -1,11 +1,12 @@
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:teknisiku/service/cabangdetail_service.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class CabangPageDetail extends StatefulWidget {
   final String idCabang;
@@ -75,13 +76,11 @@ class _CabangPageDetailState extends State<CabangPageDetail> {
     if (_isUploadingGambar) return;
 
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-      );
+      final pickedFile = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
 
-      if (result == null || result.files.single.path == null) return;
+      if (pickedFile == null) return;
 
-      final file = File(result.files.single.path!);
+      final file = File(pickedFile.path);
 
       setState(() => _isUploadingGambar = true);
 

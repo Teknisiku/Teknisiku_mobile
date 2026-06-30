@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 import 'package:teknisiku/service/auth_service.dart';
 
 // ── Helper class koordinat
@@ -1285,8 +1286,9 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                     ),
 
                   // ── Deskripsi status ────────────────────────────────────────
-                  const SizedBox(height: 10),
-                  Container(
+                  if (statusServis != 'dibatalkan' && statusServis != 'verifikasi_perubahan') ...[
+                    const SizedBox(height: 10),
+                    Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -1318,6 +1320,8 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                       ],
                     ),
                   ),
+
+                  ],
 
                   // ── 4. PERANGKAT ──────────────────────────────────────────
                   _buildSectionTitle("Perangkat yang digunakan"),
@@ -1707,10 +1711,12 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     String statusServis,
     Map<String, dynamic> data,
   ) {
+    final bool belumAdaTeknisi = data['id_teknisi'] == null || data['id_teknisi'].toString().trim().isEmpty;
     final bool bisaBatalkan =
         statusServis == 'menunggu' ||
         statusServis == 'menunggu verifikasi' ||
-        statusServis == 'menunggu aproval pengguna';
+        statusServis == 'menunggu aproval pengguna' ||
+        (belumAdaTeknisi && statusServis != 'selesai' && statusServis != 'dibatalkan');
     final bool bisaSetujui =
         statusServis == 'menunggu verifikasi' ||
         statusServis == 'menunggu aproval pengguna';
@@ -2335,12 +2341,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                                           onTap: () async {
                                             Navigator.pop(ctx2);
                                             setSheetState(() => isUploading = true);
-                                            final picker = ImagePicker();
-                                            final picked = await picker.pickImage(
-                                              source: ImageSource.gallery,
-                                              maxWidth: 1200,
-                                              imageQuality: 80,
-                                            );
+                                            final picked = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
                                             if (picked == null) {
                                               setSheetState(() => isUploading = false);
                                               return;
@@ -2361,12 +2362,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
                                           onTap: () async {
                                             Navigator.pop(ctx2);
                                             setSheetState(() => isUploading = true);
-                                            final picker = ImagePicker();
-                                            final picked = await picker.pickImage(
-                                              source: ImageSource.camera,
-                                              maxWidth: 1200,
-                                              imageQuality: 80,
-                                            );
+                                            final picked = await FileHelper.pickImageWithValidation(context, ImageSource.camera);
                                             if (picked == null) {
                                               setSheetState(() => isUploading = false);
                                               return;
@@ -2666,13 +2662,14 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
     final int currentIdx = _statusSteps.indexWhere(
       (s) => s['key'] == statusServis,
     );
-    return _statusSteps.asMap().entries.map((entry) {
-      final int idx = entry.key;
-      final Map<String, String> step = entry.value;
-      final bool isActive = currentIdx >= 0 && idx <= currentIdx;
-      final bool isCurrent = step['key'] == statusServis;
-      return _buildStatusItem(step['label']!, isActive, isCurrent: isCurrent);
-    }).toList();
+    
+    final Map<String, String> step = currentIdx >= 0 
+        ? _statusSteps[currentIdx] 
+        : {'key': statusServis, 'label': statusServis.toUpperCase()};
+        
+    return [
+      _buildStatusItem(step['label']!, true, isCurrent: true)
+    ];
   }
 
   // ═════════════════════════════════════════════════════════════════════════

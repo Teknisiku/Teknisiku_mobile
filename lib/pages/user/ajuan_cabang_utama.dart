@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:teknisiku/service/ajuan_service.dart';
 import 'package:teknisiku/service/auth_service.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class AjuanCabangUtamaPage extends StatefulWidget {
   final String namaToko;
@@ -38,8 +39,6 @@ class _AjuanCabangUtamaPageState extends State<AjuanCabangUtamaPage> {
   final TextEditingController _alamatController = TextEditingController();
   final TextEditingController _gpsController = TextEditingController();
   LatLng? _pickedLocation;
-  
-  final ImagePicker _imagePicker = ImagePicker();
   Uint8List? _gambarCabangBytes;
   String? _gambarCabangName;
 
@@ -56,7 +55,7 @@ class _AjuanCabangUtamaPageState extends State<AjuanCabangUtamaPage> {
   }
 
   Future<void> _pickGambarCabang() async {
-    final pickedImage = await _imagePicker.pickImage(source: ImageSource.gallery);
+    final pickedImage = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
     if (pickedImage == null) return;
 
     final bytes = await pickedImage.readAsBytes();

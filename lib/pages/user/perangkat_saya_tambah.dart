@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/perangkat_service.dart';
-
+import 'package:teknisiku/utils/file_helper.dart';
 class TambahPerangkatUtuhPage extends StatefulWidget {
   final Map<String, dynamic>? device; // Parameter opsional untuk mode edit
 
@@ -27,7 +27,6 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
   String? _networkImageUrl;
   bool _imageDeleted = false; 
 
-  final ImagePicker _picker = ImagePicker();
   bool _isLoading = false;
   bool _isEditMode = false;
   bool _canEdit = true;
@@ -93,7 +92,7 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
                 title: const Text("Galeri Foto", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
                 onTap: () async {
                   Navigator.pop(context);
-                  final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+                  final XFile? pickedFile = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
                   if (pickedFile != null) {
                     final bytes = await pickedFile.readAsBytes();
                     setState(() {
@@ -109,7 +108,7 @@ class _TambahPerangkatUtuhPageState extends State<TambahPerangkatUtuhPage> {
                 title: const Text("Kamera", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
                 onTap: () async {
                   Navigator.pop(context);
-                  final XFile? pickedFile = await _picker.pickImage(source: ImageSource.camera);
+                  final XFile? pickedFile = await FileHelper.pickImageWithValidation(context, ImageSource.camera);
                   if (pickedFile != null) {
                     final bytes = await pickedFile.readAsBytes();
                     setState(() {

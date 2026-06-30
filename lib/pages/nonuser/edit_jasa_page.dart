@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:teknisiku/service/jasa_service.dart';
+import 'package:teknisiku/utils/file_helper.dart';
 
 class EditJasaPage extends StatefulWidget {
   final Map<String, dynamic> jasaData;
@@ -53,8 +54,7 @@ class _EditJasaPageState extends State<EditJasaPage> {
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final XFile? pickedFile = await picker.pickImage(source: ImageSource.gallery);
+    final XFile? pickedFile = await FileHelper.pickImageWithValidation(context, ImageSource.gallery);
     if (pickedFile != null) {
       final bytes = await pickedFile.readAsBytes();
       setState(() { 
