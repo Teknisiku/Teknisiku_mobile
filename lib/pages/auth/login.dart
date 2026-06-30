@@ -30,18 +30,18 @@ class _LoginPageState extends State<LoginPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Logo Placeholder dengan aksen Orange
-              // --- Logo dengan Background Orange ---
+              // Logo Placeholder dengan aksen 
+              // --- Logo dengan Background  ---
               Container(
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.accentOrange, // Memberikan background orange
+                  color: Colors.white, // Memberikan background orange
                   borderRadius: BorderRadius.circular(24),
                   // Opsional: Tambahkan shadow agar lebih menonjol
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.accentOrange.withValues(alpha: 0.3),
+                      color: Colors.white.withValues(alpha: 0.3),
                       blurRadius: 15,
                       offset: const Offset(0, 5),
                     ),
