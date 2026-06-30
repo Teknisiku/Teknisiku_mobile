@@ -399,6 +399,7 @@ class _PerangkatSayaPageState extends State<PerangkatSayaPage> {
 
     switch (status) {
       case "normal":
+      case "selesai":
         backgroundColor = Colors.green.withOpacity(0.1);
         textColor = Colors.greenAccent;
         label = "Normal"; 
@@ -409,11 +410,6 @@ class _PerangkatSayaPageState extends State<PerangkatSayaPage> {
         backgroundColor = const Color(0xFFFF8C00).withOpacity(0.1);
         textColor = const Color(0xFFFF9E22);
         label = "Sedang Diperbaiki";
-        break;
-      case "selesai":
-        backgroundColor = const Color(0xFF1E6AFB).withOpacity(0.1);
-        textColor = const Color(0xFF5393FF);
-        label = "Selesai Servis";
         break;
       case "dibatalkan":
         backgroundColor = Colors.red.withOpacity(0.1);

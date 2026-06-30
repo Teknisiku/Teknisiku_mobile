@@ -2906,6 +2906,7 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
 
     switch (status.toLowerCase()) {
       case "normal":
+      case "selesai":
         backgroundColor = Colors.green.withOpacity(0.15);
         textColor = Colors.green;
         label = "Normal";
@@ -2916,11 +2917,6 @@ class _InvoiceDetailPageState extends State<InvoiceDetailPage> {
         backgroundColor = const Color(0xFFFF8C00).withOpacity(0.15);
         textColor = const Color(0xFFFF8C00);
         label = "Sedang Diperbaiki";
-        break;
-      case "selesai":
-        backgroundColor = const Color(0xFF1E6AFB).withOpacity(0.15);
-        textColor = const Color(0xFF1E6AFB);
-        label = "Selesai Servis";
         break;
       case "dibatalkan":
         backgroundColor = Colors.red.withOpacity(0.15);

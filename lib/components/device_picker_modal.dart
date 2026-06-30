@@ -168,7 +168,7 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
     final String brand = device['merk'] ?? '-';
     final String model = device['model'] ?? '-';
     final String? image = device['foto_perangkat'];
-    final String status = (device['status'] ?? 'normal').toString().toLowerCase();
+    final String status = (device['status'] ?? 'normal').toString().trim().toLowerCase();
     
     // Perangkat hanya bisa dipilih jika statusnya "normal" atau "selesai"
     final bool isSelectable = status == 'normal' || status == 'selesai';
@@ -251,6 +251,7 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
 
     switch (status) {
       case "normal":
+      case "selesai":
         backgroundColor = Colors.green.withOpacity(0.15);
         textColor = Colors.green;
         label = "Normal";
@@ -261,11 +262,6 @@ class _DevicePickerModalState extends State<DevicePickerModal> {
         backgroundColor = const Color(0xFFFF8C00).withOpacity(0.15);
         textColor = const Color(0xFFFF8C00);
         label = "Sedang Diperbaiki";
-        break;
-      case "selesai":
-        backgroundColor = const Color(0xFF1E6AFB).withOpacity(0.15);
-        textColor = const Color(0xFF1E6AFB);
-        label = "Selesai Servis";
         break;
       case "dibatalkan":
         backgroundColor = Colors.red.withOpacity(0.15);

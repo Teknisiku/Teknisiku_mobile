@@ -137,7 +137,7 @@ class _KonsultasiPageState extends State<KonsultasiPage> {
           scrollController: scrollController,
           onDeviceSelected: (device) {
             setState(() {
-              _selectedPerangkat = device['id_perangkat'];
+              _selectedPerangkat = device['id_perangkat']?.toString();
             });
           },
         ),
