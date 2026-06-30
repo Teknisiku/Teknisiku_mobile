@@ -94,11 +94,11 @@ class _SignUpPageState extends State<SignUpPage> {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.accentOrange, // Background orange solid
+                  color: Colors.white, // Background orange solid
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.accentOrange.withValues(alpha: 0.3),
+                      color: Colors.white.withValues(alpha: 0.3),
                       blurRadius: 15,
                       offset: const Offset(0, 5),
                     ),
