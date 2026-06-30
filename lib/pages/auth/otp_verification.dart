@@ -144,11 +144,11 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
                 height: 100,
                 padding: const EdgeInsets.all(20), // Memberi ruang agar logo tidak mepet
                 decoration: BoxDecoration(
-                  color: AppColors.accentOrange, // Warna background solid
+                  color: Colors.white, // Warna background solid
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.accentOrange.withValues(alpha: 0.3),
+                      color: Colors.white.withValues(alpha: 0.3),
                       blurRadius: 15,
                       offset: const Offset(0, 5),
                     ),
