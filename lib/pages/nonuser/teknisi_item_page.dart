@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:teknisiku/service/teknisi_katalog_service.dart';
 import 'package:teknisiku/pages/nonuser/teknisi_jasa_tab.dart';
+import 'package:teknisiku/pages/nonuser/detail_produk_teknisi_page.dart';
 
 class TeknisiItemPage extends StatefulWidget {
   const TeknisiItemPage({super.key});

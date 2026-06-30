@@ -4,6 +4,7 @@ import 'package:teknisiku/pages/auth/costumize_profile.dart';
 import 'package:teknisiku/pages/mainscreen.dart';
 import 'package:teknisiku/service/auth_service.dart';
 import 'package:teknisiku/service/push_notification_service.dart';
+import 'package:teknisiku/theme/app_colors.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -22,7 +23,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       // Background Deep Blue sesuai tema utama
-      backgroundColor: const Color(0xFF020C1B),
+      backgroundColor: AppColors.primaryBg,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -34,16 +35,16 @@ class _LoginPageState extends State<LoginPage> {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF8C00).withOpacity(0.1),
+                  color: AppColors.accentOrange.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: const Color(0xFFFF8C00).withOpacity(0.2),
+                    color: AppColors.accentOrange.withValues(alpha: 0.2),
                   ),
                 ),
                 child: const Icon(
                   Icons.phonelink_setup_rounded,
                   size: 50,
-                  color: Color(0xFFFF8C00),
+                  color: AppColors.accentOrange,
                 ),
               ),
               const SizedBox(height: 32),
@@ -87,7 +88,7 @@ class _LoginPageState extends State<LoginPage> {
                     height: 58,
                     width: 58,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFF8C00),
+                      color: AppColors.accentOrange,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: IconButton(
@@ -105,22 +106,32 @@ class _LoginPageState extends State<LoginPage> {
                 ],
               ),
 
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {},
-                  child: const Text(
-                    "Lupa password? ketik disini",
-                    style: TextStyle(color: Color(0xFFFF8C00), fontSize: 12),
-                  ),
-                ),
-              ),
+              // Align(
+              //   alignment: Alignment.centerRight,
+              //   child: TextButton(
+              //     onPressed: () {
+              //       ScaffoldMessenger.of(context).showSnackBar(
+              //         const SnackBar(
+              //           content: Text("Fitur segera hadir"),
+              //           backgroundColor: AppColors.cardBg,
+              //         ),
+              //       );
+              //     },
+              //     child: const Text(
+              //       "Lupa password? ketik disini",
+              //       style: TextStyle(
+              //         color: AppColors.accentOrange,
+              //         fontSize: 12,
+              //       ),
+              //     ),
+              //   ),
+              // ),
               const SizedBox(height: 24),
 
               // Tombol Login Biru (Utama)
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E6AFB),
+                  backgroundColor: AppColors.accentBlue,
                   foregroundColor: Colors.white,
                   minimumSize: const Size(double.infinity, 60),
                   shape: RoundedRectangleBorder(
@@ -159,7 +170,7 @@ class _LoginPageState extends State<LoginPage> {
                 height: 55,
                 width: 55,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF8C00),
+                  color: AppColors.accentOrange,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: IconButton(
@@ -183,7 +194,7 @@ class _LoginPageState extends State<LoginPage> {
                 child: const Text(
                   "Tidak punya akun? buat sekarang",
                   style: TextStyle(
-                    color: Color(0xFFFF8C00),
+                    color: AppColors.accentOrange,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -209,7 +220,7 @@ class _LoginPageState extends State<LoginPage> {
         hintText: hint,
         hintStyle: const TextStyle(color: Colors.grey),
         filled: true,
-        fillColor: const Color(0xFF0A192F),
+        fillColor: AppColors.cardBg,
         prefixIcon: Icon(icon, color: Colors.grey),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -228,7 +239,9 @@ class _LoginPageState extends State<LoginPage> {
         if (nextRoute == '/customize-profile') {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => const CustomizeProfilePage()),
+            MaterialPageRoute(
+              builder: (context) => const CustomizeProfilePage(),
+            ),
           );
         } else {
           Navigator.pushReplacement(

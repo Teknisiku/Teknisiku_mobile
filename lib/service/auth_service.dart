@@ -203,22 +203,30 @@ class AuthService {
     }
   }
 
-  Future<bool> signUpWithEmail({
+  Future<String?> signUpWithEmail({
     required String email,
     required String password,
   }) async {
     try {
-      await supabase.auth.signUp(
+      final response = await supabase.auth.signUp(
         email: email,
         password: password,
         data: {'nama': email.split('@').first, 'role': 'user'},
       );
 
+      // Deteksi jika email sudah terdaftar (Supabase Email Enumeration Protection)
+      if (response.user != null && response.user!.identities != null && response.user!.identities!.isEmpty) {
+        return "Email sudah terdaftar. Silakan menuju halaman Login.";
+      }
+
       debugPrint("DEBUG: OTP signup dikirim ke $email.");
-      return true;
+      return null;
+    } on AuthException catch (e) {
+      debugPrint("DEBUG ERROR signUpWithEmail AuthException: ${e.message}");
+      return e.message;
     } catch (e) {
       debugPrint("DEBUG ERROR signUpWithEmail: $e");
-      return false;
+      return e.toString();
     }
   }
 
@@ -268,7 +276,7 @@ class AuthService {
     }
   }
 
-  Future<bool> resendSignUpOtp({
+  Future<String?> resendSignUpOtp({
     required String email,
     required String password,
   }) async {
