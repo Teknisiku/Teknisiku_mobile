@@ -89,20 +89,27 @@ class _SignUpPageState extends State<SignUpPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              // --- Ganti bagian ini ---
               Container(
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.accentOrange.withValues(alpha: 0.1),
+                  color: Colors.white, // Background orange solid
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: AppColors.accentOrange.withValues(alpha: 0.2),
-                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      blurRadius: 15,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.settings_suggest_rounded,
-                  size: 50,
-                  color: AppColors.accentOrange,
+                child: Padding(
+                  padding: const EdgeInsets.all(15.0), // Jarak agar logo tidak mepet
+                  child: Image.asset(
+                    'assets/logo2.png',
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
               const SizedBox(height: 32),

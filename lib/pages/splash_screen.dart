@@ -53,44 +53,15 @@ class _SplashScreenState extends State<SplashScreen> {
               children: [
                 // --- Logo ---
                 Container(
-                  width: 130,
-                  height: 130,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [
-                        Color(0xFFFF8C00),
-                        Color(0xFFE67A00),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFF8C00).withValues(alpha: 0.4),
-                        blurRadius: 30,
-                        spreadRadius: 5,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.build_rounded,
-                    size: 64,
-                    color: Colors.white,
+                  width: 150, // Kamu bisa sesuaikan ukurannya jika perlu
+                  height: 150,
+                  child: Image.asset(
+                    'assets/logo1.png',
+                    fit: BoxFit.contain,
                   ),
                 ),
                 const SizedBox(height: 32),
-                // --- Title ---
-                const Text(
-                  'Teknisiku',
-                  style: TextStyle(
-                    fontSize: 34,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                    letterSpacing: 3,
-                  ),
-                ),
-                const SizedBox(height: 12),
+                  
                 // --- Tagline ---
                 const Text(
                   'Solusi Service & Perbaikan',
